@@ -22,6 +22,11 @@ export const MERGE_CHOICES = [
     detail: msg("Adds the queue and urgent labels"),
     labels: ["queue", "urgent"],
   },
+  {
+    label: msg("Queue as super-urgent"),
+    detail: msg("Adds the queue and super-urgent labels"),
+    labels: ["queue", "super-urgent"],
+  },
 ] as const;
 export type MergeChoice = (typeof MERGE_CHOICES)[number];
 

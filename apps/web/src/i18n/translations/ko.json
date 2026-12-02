@@ -21054,6 +21054,8 @@
   "24a2db3d1b53c79e": "Adds the queue label",
   "0e222484aa679866": "Queue as urgent",
   "c62982d6376e1997": "Adds the queue and urgent labels",
+  "d52162d597559a31": "최우선 순위로 대기열에 추가",
+  "cfb3fc6871b5af3d": "queue 및 super-urgent 레이블을 추가합니다",
   "54be3592ceac7c09": [
     [
       "total",

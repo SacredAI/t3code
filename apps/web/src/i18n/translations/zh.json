@@ -20673,6 +20673,8 @@
   "24a2db3d1b53c79e": "Adds the queue label",
   "0e222484aa679866": "Queue as urgent",
   "c62982d6376e1997": "Adds the queue and urgent labels",
+  "d52162d597559a31": "以最高优先级加入队列",
+  "cfb3fc6871b5af3d": "添加 queue 和 super-urgent 标签",
   "54be3592ceac7c09": [
     [
       "total",
