@@ -4,7 +4,7 @@ import {
   type AtomCommandResult,
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
-import { T, useGT, useMessages } from "gt-react";
+import { part, plural, T, useGT, useMessages } from "gt-react";
 import { ChevronDownIcon, ListChecksIcon } from "lucide-react";
 import { useState } from "react";
 
@@ -56,7 +56,7 @@ export function PullRequestChecklistActions({
   const [running, setRunning] = useState<Flow | null>(null);
   const gt = useGT();
   const messages = useMessages();
-  const flowName = { checklist: gt("PR checklist"), approve: gt("Approve & merge") };
+  const flowName = { checklist: gt`PR checklist`, approve: gt`Approve & merge` };
 
   if (detail.state !== "open") return null;
   const isAuthor = detail.viewer === undefined || detail.author?.login === detail.viewer;
@@ -69,7 +69,7 @@ export function PullRequestChecklistActions({
       ? []
       : [
           {
-            label: gt("Update the description"),
+            label: gt`Update the description`,
             run: () => update({ environmentId, input: { ...reference, body } }),
           },
         ];
@@ -79,10 +79,13 @@ export function PullRequestChecklistActions({
       ? []
       : [
           {
-            label: gt(
-              "{count, plural, =1 {Add the {labels} label} other {Add the {labels} labels}}",
-              { count: missing.length, labels: missing.join(", ") },
-            ),
+            label: gt`${plural(
+              { count: missing.length },
+              {
+                "=1": part`Add the ${{ labels: missing.join(", ") }} label`,
+                other: part`Add the ${{ labels: missing.join(", ") }} labels`,
+              },
+            )}`,
             run: () =>
               setLabels({ environmentId, input: { ...reference, labels: missing, applied: true } }),
           },
@@ -93,7 +96,7 @@ export function PullRequestChecklistActions({
       ? []
       : [
           {
-            label: gt("Enable rebase auto-merge"),
+            label: gt`Enable rebase auto-merge`,
             run: () =>
               runAction({
                 environmentId,
@@ -111,10 +114,10 @@ export function PullRequestChecklistActions({
         onActed();
         toastManager.add({
           type: "error",
-          title: gt("{flow} stopped at: {step}", { flow: flowName[flow], step: step.label }),
+          title: gt`${{ flow: flowName[flow] }} stopped at: ${{ step: step.label }}`,
           description: readableFailure(
             squashAtomCommandFailure(result),
-            gt("The host refused it. The steps before it are done. Run it again to finish."),
+            gt`The host refused it. The steps before it are done. Run it again to finish.`,
           ),
         });
         return false;
@@ -137,7 +140,7 @@ export function PullRequestChecklistActions({
       ...(detail.isDraft
         ? [
             {
-              label: gt("Mark ready for review"),
+              label: gt`Mark ready for review`,
               run: () => runAction({ environmentId, input: { ...reference, action: "ready" } }),
             },
           ]
@@ -147,10 +150,8 @@ export function PullRequestChecklistActions({
     if (done) {
       toastManager.add({
         type: "success",
-        title: gt("PR checklist done"),
-        description: copied
-          ? gt('Copied "{link}"', { link })
-          : gt("Could not copy the review link."),
+        title: gt`PR checklist done`,
+        description: copied ? gt`Copied "${{ link }}"` : gt`Could not copy the review link.`,
       });
     }
   };
@@ -168,7 +169,7 @@ export function PullRequestChecklistActions({
         ? []
         : [
             {
-              label: gt("Approve", { $context: "verb, approve a pull request" }),
+              label: gt({ context: "verb, approve a pull request" })`Approve`,
               run: () =>
                 submitReview({
                   environmentId,
@@ -182,13 +183,13 @@ export function PullRequestChecklistActions({
     if (done) {
       toastManager.add({
         type: "success",
-        title: gt("Approved: {choice}", { choice: messages(choice.label) }),
+        title: gt`Approved: ${{ choice: messages(choice.label) }}`,
       });
     }
   };
 
-  const checklistLabel = running === "checklist" ? gt("Running checklist...") : flowName.checklist;
-  const approveLabel = running === "approve" ? gt("Approving...") : flowName.approve;
+  const checklistLabel = running === "checklist" ? gt`Running checklist...` : flowName.checklist;
+  const approveLabel = running === "approve" ? gt`Approving...` : flowName.approve;
   const checklistContent = (
     <>
       <ListChecksIcon aria-hidden className="size-3.5" />
@@ -250,7 +251,7 @@ export function PullRequestChecklistActions({
           />
           <MenuPopup align="end" side="bottom">
             {MERGE_CHOICES.map((choice) => (
-              <MenuItem key={choice.label} onClick={() => void approveAndMerge(choice)}>
+              <MenuItem key={choice.labels.join(",")} onClick={() => void approveAndMerge(choice)}>
                 <span className="flex min-w-0 flex-col">
                   <span>{messages(choice.label)}</span>
                   <span className="text-xs text-muted-foreground">{messages(choice.detail)}</span>

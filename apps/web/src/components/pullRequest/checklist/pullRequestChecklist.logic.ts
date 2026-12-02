@@ -8,12 +8,12 @@ export type ChecklistRisk = (typeof CHECKLIST_RISKS)[number];
 
 export const MERGE_CHOICES = [
   {
-    label: msg("Merge", { $context: "verb, merge a pull request" }),
+    label: msg({ context: "verb, merge a pull request" })`Merge`,
     detail: msg("Adds the merge label"),
     labels: ["merge"],
   },
   {
-    label: msg("Queue", { $context: "verb, add a pull request to the merge queue" }),
+    label: msg({ context: "verb, add a pull request to the merge queue" })`Queue`,
     detail: msg("Adds the queue label"),
     labels: ["queue"],
   },
