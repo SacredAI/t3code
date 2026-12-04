@@ -916,27 +916,25 @@ const make = Effect.fn("WorkflowEngine.make")(function* (
     yield* prune(at);
   }).pipe(Effect.withSpan("Workflows.sweep"));
 
-  const questions = Effect.flatMap(store.requests, (waits) =>
-    Effect.forEach(
-      waits.filter((wait) => wait.request_json !== null),
-      (wait) =>
-        Effect.map(store.latestThread(wait.run_id), (thread) => {
-          const request = WorkflowStore.jsonValue(wait.request_json ?? "null");
-          const kind =
-            request !== null && typeof request === "object" && !Array.isArray(request)
-              ? (request as { readonly kind?: unknown }).kind
-              : undefined;
-          return {
-            runId: wait.run_id,
-            name: wait.name,
-            request,
-            ...(typeof kind === "string" ? { kind } : {}),
-            askedAt: wait.opened_at,
-            thread,
-          };
-        }),
-    ),
-  );
+  const questions = Effect.gen(function* () {
+    const waits = (yield* store.requests).filter((wait) => wait.request_json !== null);
+    const threads = yield* store.latestThreads(waits.map((wait) => wait.run_id));
+    return waits.map((wait) => {
+      const request = WorkflowStore.jsonValue(wait.request_json ?? "null");
+      const kind =
+        request !== null && typeof request === "object" && !Array.isArray(request)
+          ? (request as { readonly kind?: unknown }).kind
+          : undefined;
+      return {
+        runId: wait.run_id,
+        name: wait.name,
+        request,
+        ...(typeof kind === "string" ? { kind } : {}),
+        askedAt: wait.opened_at,
+        thread: threads.get(wait.run_id) ?? null,
+      };
+    });
+  });
   const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
   const triggerText = (trigger: WorkflowDefinition["triggers"][number]) => {
     if (trigger.kind === "webhook") return `webhook ${trigger.name}`;
@@ -1081,9 +1079,9 @@ const make = Effect.fn("WorkflowEngine.make")(function* (
     value: Parameters<Workflows["Service"]["signal"]>[1],
     options: Parameters<Workflows["Service"]["signal"]>[2],
     grant = false,
-  ): Effect.fn.Return<"delivered" | "buffered", WorkflowInputError> {
+  ): Effect.fn.Return<"delivered" | "buffered" | "already_delivered", WorkflowInputError> {
     // A sender's retry of a signal that already woke a wait is not a second signal.
-    if (yield* store.signalSeen(options.id)) return "delivered" as const;
+    if (yield* store.signalSeen(options.id)) return "already_delivered" as const;
     const valueJson = WorkflowStore.jsonText(value);
     const woke = { expired: false, value };
     // Who sent it and when it came, said once here and by no one else, however it is delivered.
@@ -1119,7 +1117,7 @@ const make = Effect.fn("WorkflowEngine.make")(function* (
         return "delivered" as const;
       }
       // Refused for its id: the same signal, sent again at once, woke a wait.
-      if (yield* store.signalSeen(options.id)) return "delivered" as const;
+      if (yield* store.signalSeen(options.id)) return "already_delivered" as const;
     }
     const expiresAt = DateTime.formatIso(
       DateTime.addDuration(
@@ -1127,7 +1125,7 @@ const make = Effect.fn("WorkflowEngine.make")(function* (
         Duration.fromInputUnsafe(options.ttl ?? DEFAULT_SIGNAL_TTL),
       ),
     );
-    if (yield* store.signalSeen(options.id)) return "delivered" as const;
+    if (yield* store.signalSeen(options.id)) return "already_delivered" as const;
     yield* store.mailPut({ signalId: options.id, address, valueJson, expiresAt, sender });
     // A copy the same signal kept first, while this one looked for a wait, is the one that stays.
     sender = (yield* store.mailSender(options.id)) ?? sender;
@@ -1152,6 +1150,7 @@ const make = Effect.fn("WorkflowEngine.make")(function* (
         return "delivered" as const;
       }
       if (outcome === "claimed") continue;
+      // Not called a repeat: the opening wait may have taken this call's own kept copy.
       if (yield* store.signalSeen(options.id)) return "delivered" as const;
       return yield* new WorkflowInputError({ problem: "Buffered signal expired or was removed." });
     }
@@ -1336,7 +1335,11 @@ const make = Effect.fn("WorkflowEngine.make")(function* (
 
   // Steps were registered before this engine existed; now they can reach it.
   link.current = {
-    signal,
+    // A retried step sends its numbered signals again; to its code they were delivered.
+    signal: (address, value, options) =>
+      Effect.map(signal(address, value, options), (delivery) =>
+        delivery === "already_delivered" ? "delivered" : delivery,
+      ),
     signalAll,
     start,
     ended,
