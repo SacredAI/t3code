@@ -111,7 +111,7 @@ export function useBranchCommits(
     onMenuOpenChange: (open: boolean) => {
       setMenuOpen(open);
       // The menu keeps the list it opened with; the refreshed one shows next time.
-      if (open) query.refresh();
+      if (open && !query.isPending) query.refresh();
     },
   };
 }
