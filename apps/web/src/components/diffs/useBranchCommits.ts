@@ -6,7 +6,7 @@ import {
   type ReviewBranchCommitsResult,
 } from "@t3tools/contracts";
 import { useContext, useState } from "react";
-import { type MessageResolver, m } from "~/i18n/messages";
+import type { MessageResolver } from "~/i18n/messages";
 import { useEnvironmentQuery } from "~/state/query";
 import { reviewEnvironment } from "~/state/review";
 import { waitForQuerySettled } from "~/state/waitForQuerySettled";
@@ -38,7 +38,7 @@ function branchCommitsQuery(target: BranchCommitsTarget, limit: number) {
 export function useBranchCommits(
   target: BranchCommitsTarget | null,
   include: string | null,
-  resolve: MessageResolver = m,
+  resolve: MessageResolver,
 ) {
   const registry = useContext(RegistryContext);
   const listKey = target
