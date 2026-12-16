@@ -4549,14 +4549,6 @@
       }
     ]
   ],
-  "e0fed7acaa0b6589": "合并",
-  "42571516523b5400": "Adds the merge label",
-  "8805032e9a093850": "Queue",
-  "24a2db3d1b53c79e": "Adds the queue label",
-  "0e222484aa679866": "Queue as urgent",
-  "c62982d6376e1997": "Adds the queue and urgent labels",
-  "d52162d597559a31": "以最高优先级加入队列",
-  "cfb3fc6871b5af3d": "添加 queue 和 super-urgent 标签",
   "59f4536684883ae6": ["此环境中没有项目能读取 ", ["host"], "/", ["repository"], "。"],
   "932382623564401f": "请粘贴完整的 pull request URL；此会话没有可用于解析编号的仓库。",
   "5bff70a6466d1937": ["请粘贴完整 URL；此项目的托管平台没有已知的 ", ["changeRequest"], " URL。"],
@@ -10488,20 +10480,6 @@
   "3b89afbe41e33667": "文件夹路径",
   "d9d9a3d7a0cf8739": ["PR #", ["number"]],
   "a648ff3ea5ccb1f3": "无法复制",
-  "5175b0f90d94f6e8": "Update the description",
-  "d83c080e2f24bb9f": "Approve",
-  "522968ae06a14f2c": "Enable rebase auto-merge",
-  "24ff6e28ea6ca5e4": [
-    [
-      "count",
-      "plural",
-      { "=1": ["Add the ", ["labels"], " label"], "other": ["Add the ", ["labels"], " labels"] }
-    ]
-  ],
-  "53080d6c6b1b104c": ["Approve & merge stopped at: ", ["step"]],
-  "39e7a1c4d81c9c69": "The host refused it. The steps before it are done. Run it again to finish.",
-  "93f4aac81b25d992": "Approve & merge",
-  "5bfd2fec5d870931": "正在批准…",
   "3446540566683f55": "提及用户",
   "1e69f6a7c7aabdb9": "正在搜索用户…",
   "ed3ad83cd5f9a146": "无法在托管平台上搜索用户",

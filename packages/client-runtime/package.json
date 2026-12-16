@@ -739,10 +739,6 @@
       "types": "./src/pullRequestMarkdown.ts",
       "default": "./src/pullRequestMarkdown.ts"
     },
-    "./pull-request-checklist": {
-      "types": "./src/pullRequestChecklist.ts",
-      "default": "./src/pullRequestChecklist.ts"
-    },
     "./pull-request-checks": {
       "types": "./src/pullRequestChecks.ts",
       "default": "./src/pullRequestChecks.ts"

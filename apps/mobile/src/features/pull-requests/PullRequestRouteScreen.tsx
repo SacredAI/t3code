@@ -150,7 +150,6 @@ import {
   PullRequestBranchRow,
   PullRequestReviewersRow,
 } from "./PullRequestStatusRows";
-import { PullRequestApproveAndMerge } from "./PullRequestApproveAndMerge";
 import { PullRequestMergeControls } from "./PullRequestMergeControls";
 import { PullRequestStackCard } from "./PullRequestStackCard";
 import { usePullRequestStack, type PullRequestStackState } from "./usePullRequestStack";
@@ -386,7 +385,6 @@ function PullRequestOverview(props: {
         </Animated.View>
         <Animated.View layout={PR_ROW_LAYOUT}>
           <PullRequestMergeControls pr={pr} params={props.params} stack={props.stack} />
-          <PullRequestApproveAndMerge pr={pr} params={props.params} body={props.description.body} />
         </Animated.View>
       </PullRequestCardGroup>
       <PullRequestLabels pr={pr} params={props.params} />
