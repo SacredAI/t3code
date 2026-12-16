@@ -1,4 +1,14 @@
 import { useAtomValue } from "@effect/atom-react";
+import {
+  MERGE_CHOICES,
+  CHECKLIST_RISKS,
+  type MergeChoice,
+  type ChecklistRisk,
+  allowsAutoMerge,
+  completeRequesterChecklist,
+  completeReviewerChecklist,
+  hasRiskField,
+} from "@t3tools/client-runtime/pull-request-checklist";
 import type { EnvironmentId, PullRequestDetailView, PullRequestRef } from "@t3tools/contracts";
 import {
   type AtomCommandResult,
@@ -16,16 +26,6 @@ import { Menu, MenuGroup, MenuGroupLabel, MenuItem, MenuPopup, MenuTrigger } fro
 import { toastManager } from "../../ui/toast";
 import { latestPullRequestReviewOutcomes, readableFailure } from "../pullRequestDetail.logic";
 import { PullRequestGlyph } from "../pullRequestIcons";
-import {
-  MERGE_CHOICES,
-  CHECKLIST_RISKS,
-  type MergeChoice,
-  type ChecklistRisk,
-  allowsAutoMerge,
-  completeRequesterChecklist,
-  completeReviewerChecklist,
-  hasRiskField,
-} from "./pullRequestChecklist.logic";
 
 interface Step {
   readonly label: string;

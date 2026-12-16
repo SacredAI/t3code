@@ -1,9 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
 
-import {
-  completeRequesterChecklist,
-  completeReviewerChecklist,
-} from "./pullRequestChecklist.logic";
+import { completeRequesterChecklist, completeReviewerChecklist } from "./pullRequestChecklist.ts";
 
 const TEMPLATE = [
   "**Issues Fixed**",

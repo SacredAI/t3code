@@ -1,4 +1,4 @@
-import { msg } from "gt-react";
+import { msg } from "gt-i18n";
 
 /** Head branches that deploy, so the checklist never arms auto-merge on them. */
 const PROTECTED_HEAD_BRANCHES = new Set(["develop", "demo", "rc", "master"]);
