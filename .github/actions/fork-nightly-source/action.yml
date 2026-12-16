@@ -18,7 +18,7 @@ runs:
         git fetch --no-tags upstream main "refs/tags/$TAG:refs/upstream-nightly"
         git config user.name "github-actions[bot]"
         git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-        echo 'apps/web/src/i18n/translations/*.json merge=nightly-catalog' >> .git/info/attributes
+        echo 'apps/*/src/i18n/translations/*.json merge=nightly-catalog' >> .git/info/attributes
         git config merge.nightly-catalog.driver 'jq -s add %B %A > %A.tmp && mv %A.tmp %A'
         if ! git merge-base --is-ancestor "$(git merge-base upstream/main HEAD)" refs/upstream-nightly; then
           echo "The fork includes upstream changes newer than $TAG." >&2
@@ -33,4 +33,5 @@ runs:
       shell: bash
       run: |
         (cd apps/web && vp run i18n:generate)
+        (cd apps/mobile && vp run i18n:generate)
         node scripts/i18n-check.ts

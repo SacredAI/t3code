@@ -69,8 +69,8 @@ jobs:
       - name: List the fork's commits
         run: |
           mkdir -p "$RUNNER_TEMP/notes"
-          git log --no-merges --format='- %s' refs/upstream-nightly..HEAD -- . \
-            ':(exclude).github/workflows/fork-nightly.yml' > "$RUNNER_TEMP/notes/fork-commits.md"
+          git log --no-merges --format='- %s' refs/upstream-nightly..HEAD -- . ':(exclude).github' \
+            > "$RUNNER_TEMP/notes/fork-commits.md"
 
       - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # master
         with:
@@ -141,6 +141,17 @@ jobs:
         with:
           name: notes
           path: ${{ runner.temp }}/notes/fork-commits.md
+
+  # `publish` does not wait for this: a failed iOS build must not hold back the desktop release.
+  ios:
+    needs: check
+    if: needs.check.outputs.tag != '' && vars.APPLE_TEAM_ID != ''
+    permissions:
+      contents: read
+    uses: ./.github/workflows/fork-ios.yml
+    with:
+      tag: ${{ needs.check.outputs.tag }}
+    secrets: inherit
 
   publish:
     needs: [check, build]
