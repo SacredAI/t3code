@@ -1,0 +1,36 @@
+name: Fork nightly source
+description: Puts this fork's commits on an upstream nightly and installs its dependencies. Needs a checkout with full history.
+
+inputs:
+  tag:
+    description: Upstream nightly tag, such as v0.1.17-nightly.20261215.6288
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - name: Put the fork's commits on the upstream nightly
+      shell: bash
+      env:
+        TAG: ${{ inputs.tag }}
+      run: |
+        git remote add upstream https://github.com/pingdotgg/t3code.git
+        git fetch --no-tags upstream main "refs/tags/$TAG:refs/upstream-nightly"
+        git config user.name "github-actions[bot]"
+        git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+        echo 'apps/web/src/i18n/translations/*.json merge=nightly-catalog' >> .git/info/attributes
+        git config merge.nightly-catalog.driver 'jq -s add %B %A > %A.tmp && mv %A.tmp %A'
+        if ! git merge-base --is-ancestor "$(git merge-base upstream/main HEAD)" refs/upstream-nightly; then
+          echo "The fork includes upstream changes newer than $TAG." >&2
+          exit 1
+        fi
+        git checkout --detach refs/upstream-nightly
+        git merge --no-edit "$GITHUB_SHA"
+
+    - uses: ./.github/actions/setup-ci-deps
+
+    - name: Generate the translation catalogs
+      shell: bash
+      run: |
+        (cd apps/web && vp run i18n:generate)
+        node scripts/i18n-check.ts
