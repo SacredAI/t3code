@@ -86,7 +86,10 @@ import { useAtomCommand } from "~/state/use-atom-command";
 import { PullRequestStackMenu } from "./PullRequestStackMenu";
 import { pullRequestCompletionScope } from "./PullRequestMarkdownTextarea";
 import { PullRequestChangeBreakdownStat } from "./PullRequestChangeBreakdownStat";
-import { sourceControlClients } from "@t3tools/client-runtime/source-control-clients";
+import {
+  pullRequestAuthenticationSettingsProvider,
+  sourceControlClients,
+} from "@t3tools/client-runtime/source-control-clients";
 import { PullRequestThreadLinks } from "./PullRequestThreadLinks";
 import { vcsEnvironment } from "~/state/vcs";
 import { RelativeTime } from "~/components/RelativeTime";
@@ -317,11 +320,13 @@ const TABS: ReadonlyArray<{ value: PullRequestDetailTab; label: string | Msg }> 
   { value: "guide", label: msg({ context: "pull request tab" })`Guide` },
   { value: "timeline", label: msg({ context: "pull request tab" })`Timeline` },
   { value: "code", label: msg({ context: "pull request tab" })`Code` },
+  { value: "artifacts", label: msg({ context: "pull request tab" })`Artifacts` },
 ];
 
 // Defer the diff viewer's worker pool until Code is approached.
 const loadCodeTab = () => import("./PullRequestCodeTab");
 const PullRequestCodeTab = lazy(loadCodeTab);
+const PullRequestArtifactsTab = lazy(() => import("./PullRequestArtifactsTab"));
 
 function reportCheckoutCommandError(error: Error, m: MessageResolver) {
   toastManager.add({
@@ -534,10 +539,19 @@ export function PullRequestDetailPanel({
     observedAt,
   } = usePullRequestDetail(environmentId, reference, matchingListEntry, { loadActivity });
   const codeTabAvailable = detail === null || detail.capabilities.diff;
+  const hostClient = sourceControlClients.get(detail?.provider);
+  const artifactsUrl = detail?.capabilities.artifacts
+    ? hostClient.changeRequestArtifactsUrl?.(detail.url)
+    : null;
   const isTabAvailable = (value: PullRequestDetailTab) =>
-    (value !== "code" || codeTabAvailable) && (value !== "guide" || reviewGuidesEnabled);
+    (value !== "code" || codeTabAvailable) &&
+    (value !== "guide" || reviewGuidesEnabled) &&
+    (value !== "artifacts" || !!artifactsUrl);
   // An unavailable tab falls back without overwriting the saved selection.
-  const tab = isTabAvailable(requestedTab) ? requestedTab : "summary";
+  const tab =
+    detail === null || isTabAvailable(effectiveTabBeforeDetail)
+      ? effectiveTabBeforeDetail
+      : "summary";
   const selectTab = (next: PullRequestDetailTab) => {
     if (tabOnPage) useGuideRunStore.getState().showPageDetailTab(guideKey, next);
     else setTab(next);
@@ -752,7 +766,6 @@ export function PullRequestDetailPanel({
     detail === null
       ? null
       : (sourceControlClients.parseChangeRequestUrl(detail.url)?.link.repositoryUrl ?? null);
-  const hostClient = sourceControlClients.get(detail?.provider);
   const openOnHostText = openOnHostLabel(hostClient, resolve);
   const markdownContext = pullRequestMarkdownContext(
     detail?.provider ?? null,
@@ -882,8 +895,10 @@ export function PullRequestDetailPanel({
     setIsInvalidating(false);
     return invalidated._tag === "Success";
   };
+  const refreshArtifacts = useRef<(() => void) | null>(null);
   const refreshFromHost = async () => {
     await refetchFromHost();
+    refreshArtifacts.current?.();
   };
   const timelineAnchor =
     revealAnchor?.kind !== "timeline"
@@ -1039,7 +1054,7 @@ export function PullRequestDetailPanel({
       toastManager.add({ type: "success", title: resolve(msg("Branch deleted")) });
     }
     if (pullRequestActionNeedsHostRefresh(action)) {
-      void refreshFromHost();
+      void refetchFromHost();
     } else {
       // The action command already showed the reply in the detail or re-read it.
       activityQuery.refresh();
@@ -1780,6 +1795,9 @@ export function PullRequestDetailPanel({
     );
   }
 
+  const detailFailure = detailQuery.failure;
+  const settingsProvider = pullRequestAuthenticationSettingsProvider(detailFailure);
+
   return (
     <div className="relative flex h-full min-h-0 w-full flex-col bg-background">
       {threadPickerOpen && detail ? (
@@ -2272,18 +2290,14 @@ export function PullRequestDetailPanel({
                         : gt`${plural(
                             { count: detail.commentCount },
                             {
-                              one: part`${{ formatted: detail.commentCount.toLocaleString() }} comment`,
-                              other: part`${{ formatted: detail.commentCount.toLocaleString() }} comments`,
+                              one: part`${{ formatted: formatCount(detail.commentCount) }} comment`,
+                              other: part`${{ formatted: formatCount(detail.commentCount) }} comments`,
                             },
                           )}`
                     }
                   >
                     <MessageSquareIcon aria-hidden className="size-3" />
-                    {activityError
-                      ? "-"
-                      : activityPending
-                        ? "…"
-                        : detail.commentCount.toLocaleString()}
+                    {activityError ? "-" : activityPending ? "…" : formatCount(detail.commentCount)}
                   </span>
                   <span
                     className="inline-flex items-center gap-1"
@@ -2293,8 +2307,8 @@ export function PullRequestDetailPanel({
                         : gt`${plural(
                             { count: detail.commits.length },
                             {
-                              one: part`${{ formatted: detail.commits.length.toLocaleString() }} commit`,
-                              other: part`${{ formatted: detail.commits.length.toLocaleString() }} commits`,
+                              one: part`${{ formatted: formatCount(detail.commits.length) }} commit`,
+                              other: part`${{ formatted: formatCount(detail.commits.length) }} commits`,
                             },
                           )}`
                     }
@@ -2304,7 +2318,7 @@ export function PullRequestDetailPanel({
                       ? "-"
                       : activityPending
                         ? "…"
-                        : detail.commits.length.toLocaleString()}
+                        : formatCount(detail.commits.length)}
                   </span>
                   {detail.reviewDecision ? (
                     <PullRequestReviewDecisionGlyph decision={detail.reviewDecision} labeled />
@@ -2316,13 +2330,13 @@ export function PullRequestDetailPanel({
                       )}
                     >
                       <PullRequestReviewOutcomeIcon outcome="approved" className="size-3" />
-                      <span aria-hidden>{approvalCount.toLocaleString()}</span>
+                      <span aria-hidden>{formatCount(approvalCount)}</span>
                       <span className="sr-only">
                         {gt`${plural(
                           { count: approvalCount },
                           {
-                            one: part`${{ formatted: approvalCount.toLocaleString() }} approval`,
-                            other: part`${{ formatted: approvalCount.toLocaleString() }} approvals`,
+                            one: part`${{ formatted: formatCount(approvalCount) }} approval`,
+                            other: part`${{ formatted: formatCount(approvalCount) }} approvals`,
                           },
                         )}`}
                       </span>
@@ -2381,7 +2395,7 @@ export function PullRequestDetailPanel({
       >
         {detailQuery.error && !detail ? (
           <PullRequestsUnavailableState
-            {...(isPullRequestNotFound(detailQuery.failure)
+            {...(isPullRequestNotFound(detailFailure)
               ? {
                   title: gt`${select(
                     { term: changeRequestTermKind(terminology) },
@@ -2401,6 +2415,7 @@ export function PullRequestDetailPanel({
                   )}, or this account can't see it.`,
                 }
               : { error: detailQuery.error })}
+            {...(settingsProvider === undefined ? {} : { settingsEnvironmentId: environmentId })}
             refreshing={detailQuery.isPending}
             onRetry={refreshDetail}
             {...(unavailableHostUrl
@@ -2418,6 +2433,22 @@ export function PullRequestDetailPanel({
           />
         ) : detail ? (
           <PullRequestMarkdownContext value={markdownContext}>
+            {mountedTabs.has("artifacts") && artifactsUrl && !backgroundThread ? (
+              <Suspense
+                fallback={tab === "artifacts" && <DiffPanelLoadingState label={gt`Loading…`} />}
+              >
+                <PullRequestArtifactsTab
+                  key={`${tabScopeKey}:${shownHeadSha}`}
+                  active={tab === "artifacts"}
+                  refreshRef={refreshArtifacts}
+                  environmentId={environmentId}
+                  reference={reference}
+                  headSha={shownHeadSha}
+                  cwd={detail.workspaceRoot}
+                  host={{ url: artifactsUrl, openLabel: openOnHostText, threadRef }}
+                />
+              </Suspense>
+            ) : null}
             {mountedTabs.has("summary") ? (
               <div className={cn("absolute inset-0", tab !== "summary" && "invisible")}>
                 <PullRequestSummaryTab
