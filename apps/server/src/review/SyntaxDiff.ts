@@ -82,7 +82,19 @@ export function toSyntaxLines(
       line: row + 1,
       text: (lines[row] ?? "").replace(/\r$/, ""),
       ranges: rowRanges,
-    }));
+    }))
+    .filter((line) => !changesWholeLine(line));
+}
+
+/** The row's own background already marks a line changed in full. */
+function changesWholeLine({ text, ranges }: ReviewSyntaxLine): boolean {
+  if (ranges.length === 0) return false;
+  const covered = new Array<boolean>(text.length).fill(false);
+  for (const { start, end } of ranges) covered.fill(true, start, end);
+  for (let index = 0; index < text.length; index += 1) {
+    if (!covered[index] && text[index]?.trim() !== "") return false;
+  }
+  return true;
 }
 
 export interface SyntaxDiffContents {
