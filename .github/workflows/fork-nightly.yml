@@ -1,7 +1,7 @@
 name: Fork nightly
 
-# Builds the newest upstream nightly with this fork's commits on top, and
-# publishes it here so the desktop app's update button installs it.
+# Builds the newest upstream nightly and stable releases with this fork's commits
+# on top, and publishes them here, where the desktop updater and the installer look.
 on:
   schedule:
     - cron: "17 * * * *"
@@ -22,31 +22,71 @@ jobs:
   check:
     runs-on: ubuntu-latest
     outputs:
-      tag: ${{ steps.find.outputs.tag }}
+      # Each entry is an upstream tag and the fork commit to merge onto it.
+      releases: ${{ steps.find.outputs.releases }}
     steps:
-      - name: Find an upstream nightly this fork has not built
+      - name: Find upstream releases this fork has not built
         id: find
         env:
           GH_TOKEN: ${{ github.token }}
           REBUILD: ${{ inputs.rebuild }}
         run: |
-          tag="$(gh release list -R pingdotgg/t3code --exclude-drafts --limit 30 --json tagName \
+          set -euo pipefail
+          upstream=pingdotgg/t3code
+          releases='[]'
+          add() {
+            releases="$(jq -c --arg tag "$1" --arg source "$2" '. + [{tag: $tag, source: $source}]' <<<"$releases")"
+          }
+          released() { gh release view "$1" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; }
+
+          nightly="$(gh release list -R "$upstream" --exclude-drafts --limit 30 --json tagName \
             --jq '[.[].tagName | select(test("^v[0-9]+\\.[0-9]+\\.[0-9]+-nightly\\."))][0] // ""')"
-          if [ -z "$tag" ]; then
+          if [ -z "$nightly" ]; then
             echo "No upstream nightly release found." >&2
             exit 1
           fi
-          if gh release view "$tag" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1 && [ "$REBUILD" != "true" ]; then
-            echo "$tag is already released here."
+          if released "$nightly" && [ "$REBUILD" != "true" ]; then
+            echo "$nightly is already released here."
           else
-            echo "tag=$tag" >> "$GITHUB_OUTPUT"
+            add "$nightly" "$GITHUB_SHA"
           fi
 
+          # Upstream marks its newest stable release latest.
+          stable="$(gh release view -R "$upstream" --json tagName --jq .tagName)"
+          if ! [[ "$stable" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "Upstream's latest release $stable is not a stable version." >&2
+            exit 1
+          fi
+          if released "$stable"; then
+            echo "$stable is already released here."
+          else
+            # Upstream promotes a nightly's commit to stable, and the fork may have merged newer
+            # upstream commits since. Build the fork commit of this fork's release of that nightly.
+            tags="$(git ls-remote --tags "https://github.com/$upstream.git")"
+            commit="$(awk -v ref="refs/tags/$stable" '$2 == ref || $2 == ref "^{}" { c = $1 } END { print c }' <<<"$tags")"
+            source=""
+            for tag in $(awk -v c="$commit" '$1 == c && $2 ~ /-nightly\./ { sub(/^refs\/tags\//, "", $2); sub(/\^\{\}$/, "", $2); print $2 }' <<<"$tags"); do
+              source="$(gh release view "$tag" -R "$GITHUB_REPOSITORY" --json targetCommitish --jq .targetCommitish 2>/dev/null)" && break
+            done
+            if [ -n "$source" ]; then
+              add "$stable" "$source"
+            else
+              # Failing here would also hold back the nightly.
+              echo "::error::This fork has no nightly built from $stable's commit $commit, so it cannot build $stable."
+            fi
+          fi
+          echo "releases=$releases" | tee -a "$GITHUB_OUTPUT"
+
   build:
+    name: Build ${{ matrix.release.tag }} ${{ matrix.platform }}
     needs: check
-    if: needs.check.outputs.tag != ''
+    if: needs.check.outputs.releases != '[]'
     strategy:
+      # Each release publishes on its own, so one failed build must not cancel the other.
+      fail-fast: false
       matrix:
+        release: ${{ fromJSON(needs.check.outputs.releases) }}
+        platform: [mac, linux]
         include:
           - platform: mac
             # The Apple Speech helper needs Xcode 26, the default here.
@@ -56,28 +96,29 @@ jobs:
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 90
     env:
-      TAG: ${{ needs.check.outputs.tag }}
+      TAG: ${{ matrix.release.tag }}
+      SOURCE: ${{ matrix.release.source }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           fetch-depth: 0
 
-      - name: Put the fork's commits on the upstream nightly
+      - name: Put the fork's commits on the upstream release
         run: |
           git remote add upstream https://github.com/pingdotgg/t3code.git
-          git fetch --no-tags upstream main "refs/tags/$TAG:refs/upstream-nightly"
+          git fetch --no-tags upstream main "refs/tags/$TAG:refs/upstream-release"
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           echo 'apps/web/src/i18n/translations/*.json merge=nightly-catalog' >> .git/info/attributes
           git config merge.nightly-catalog.driver 'jq -s add %B %A > %A.tmp && mv %A.tmp %A'
-          if ! git merge-base --is-ancestor "$(git merge-base upstream/main HEAD)" refs/upstream-nightly; then
+          if ! git merge-base --is-ancestor "$(git merge-base upstream/main "$SOURCE")" refs/upstream-release; then
             echo "The fork includes upstream changes newer than $TAG." >&2
             exit 1
           fi
-          git checkout --detach refs/upstream-nightly
-          git merge --no-edit "$GITHUB_SHA"
+          git checkout --detach refs/upstream-release
+          git merge --no-edit "$SOURCE"
           mkdir -p "$RUNNER_TEMP/notes"
-          git log --no-merges --format='- %s' refs/upstream-nightly..HEAD -- . \
+          git log --no-merges --format='- %s' refs/upstream-release..HEAD -- . \
             ':(exclude).github/workflows/fork-nightly.yml' > "$RUNNER_TEMP/notes/fork-commits.md"
 
       - uses: ./.github/actions/setup-ci-deps
@@ -204,7 +245,7 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: matrix.platform == 'linux'
         with:
-          name: windows
+          name: windows-${{ matrix.release.tag }}
           if-no-files-found: error
           retention-days: 1
           compression-level: 1
@@ -212,35 +253,43 @@ jobs:
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: release-${{ matrix.platform }}
+          name: release-${{ matrix.release.tag }}-${{ matrix.platform }}
           if-no-files-found: error
           compression-level: 0
+          # builder-debug.yml is electron-builder's config dump, not an update feed.
           path: |
             release/*.dmg
             release/*.zip
             release/*.blockmap
-            release/nightly-*.yml
+            release/*.yml
+            !release/builder-debug.yml
             release/t3-*.tar.gz
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: matrix.platform == 'mac'
         with:
-          name: notes
+          name: notes-${{ matrix.release.tag }}
           path: ${{ runner.temp }}/notes/fork-commits.md
 
   windows:
+    name: Check ${{ matrix.release.tag }} windows
     needs: [check, build]
+    if: ${{ !cancelled() && needs.check.result == 'success' && needs.check.outputs.releases != '[]' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        release: ${{ fromJSON(needs.check.outputs.releases) }}
     runs-on: windows-2025
     timeout-minutes: 15
     defaults:
       run:
         shell: bash
     env:
-      TAG: ${{ needs.check.outputs.tag }}
+      TAG: ${{ matrix.release.tag }}
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: windows
+          name: windows-${{ matrix.release.tag }}
           path: windows
 
       - name: Check the packaged natives
@@ -257,7 +306,7 @@ jobs:
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: release-windows
+          name: release-${{ matrix.release.tag }}-windows
           if-no-files-found: error
           compression-level: 0
           # builder-debug.yml is electron-builder's config dump, not an update feed.
@@ -268,21 +317,38 @@ jobs:
             windows/release/*.zip
             !windows/release/builder-debug.yml
 
+  # A release publishes only when every one of its builds uploaded, even if another release failed.
   publish:
+    name: Publish ${{ matrix.release.tag }}
     needs: [check, build, windows]
+    if: ${{ !cancelled() && needs.check.result == 'success' && needs.check.outputs.releases != '[]' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        release: ${{ fromJSON(needs.check.outputs.releases) }}
     runs-on: ubuntu-latest
     env:
-      TAG: ${{ needs.check.outputs.tag }}
+      TAG: ${{ matrix.release.tag }}
+      SOURCE: ${{ matrix.release.source }}
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          pattern: release-*
+          name: release-${{ matrix.release.tag }}-mac
           path: release
-          merge-multiple: true
 
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: notes
+          name: release-${{ matrix.release.tag }}-linux
+          path: release
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-${{ matrix.release.tag }}-windows
+          path: release
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: notes-${{ matrix.release.tag }}
           path: notes
 
       - name: Publish the release
@@ -301,10 +367,15 @@ jobs:
           } > "$RUNNER_TEMP/notes.md"
           # The CLI installer verifies its archive against this file.
           (cd release && sha256sum t3-*.tar.gz t3-*.zip > SHA256SUMS && cat SHA256SUMS)
-          # A rebuild replaces the release, so its tag must point at this run's commit.
+          if [[ "$TAG" == *-nightly.* ]]; then
+            channel=(--prerelease) title="T3 Code Nightly ${TAG#v} (fork)"
+          else
+            # Stable installs and updates follow the release marked latest.
+            channel=(--latest) title="T3 Code $TAG (fork)"
+          fi
+          # A rebuild replaces the release, so its tag must point at the fork commit this run built.
           if gh release view "$TAG" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             gh release delete "$TAG" -R "$GITHUB_REPOSITORY" --yes --cleanup-tag
           fi
-          gh release create "$TAG" -R "$GITHUB_REPOSITORY" --prerelease --target "$GITHUB_SHA" \
-            --title "T3 Code Nightly ${TAG#v} (fork)" --notes-file "$RUNNER_TEMP/notes.md" \
-            release/*
+          gh release create "$TAG" -R "$GITHUB_REPOSITORY" "${channel[@]}" --target "$SOURCE" \
+            --title "$title" --notes-file "$RUNNER_TEMP/notes.md" release/*
