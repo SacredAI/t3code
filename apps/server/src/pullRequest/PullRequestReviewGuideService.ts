@@ -37,7 +37,7 @@ import * as ServerSettings from "../serverSettings.ts";
 import * as TextGeneration from "../textGeneration/TextGeneration.ts";
 import * as GitVcsDriver from "../vcs/GitVcsDriver.ts";
 import { resolveWorktreesDirectory } from "../worktreesDirectory.ts";
-import { PATCH_RENDER_PREFIX_ARGS } from "../vcs/GitVcsDriverCore.ts";
+import { PATCH_RENDER_ARGS } from "../vcs/GitVcsDriverCore.ts";
 import * as PullRequestService from "./PullRequestService.ts";
 import { ownPullRequestRepositories, pullRequestSyncKey } from "./pullRequestSyncKey.ts";
 import { reviewGuideInputFromPullRequest } from "./pullRequestReviewGuideInput.ts";
@@ -377,7 +377,7 @@ const make = Effect.gen(function* () {
             "-c",
             "core.quotePath=false",
             "diff",
-            ...PATCH_RENDER_PREFIX_ARGS,
+            ...PATCH_RENDER_ARGS,
             ...args,
             `${baseCommit}...HEAD`,
           ],

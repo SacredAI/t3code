@@ -187,7 +187,12 @@ const truncateReviewSubject = (subject: string) => {
 };
 const REVIEW_BRANCH_COMMIT_MAX_OUTPUT_BYTES_PER_PAGE = 128 * 1024;
 // Client patch parsers require a/ and b/ prefixes; override user diff prefix settings.
-export const PATCH_RENDER_PREFIX_ARGS = ["--src-prefix=a/", "--dst-prefix=b/"] as const;
+// Histogram anchors hunks on rare lines, not on stray braces, and overrides the user's diff.algorithm.
+export const PATCH_RENDER_ARGS = [
+  "--src-prefix=a/",
+  "--dst-prefix=b/",
+  "--diff-algorithm=histogram",
+] as const;
 // Client patch parsers drop blank context lines under diff.suppressBlankEmpty and summaries under diff.submodule.
 const REVIEW_DIFF_ARGS = [
   ...WORKSPACE_GIT_HARDENED_CONFIG_ARGS,
@@ -199,7 +204,7 @@ const REVIEW_DIFF_ARGS = [
   "--no-ext-diff",
   "--no-textconv",
   "--submodule=short",
-  ...PATCH_RENDER_PREFIX_ARGS,
+  ...PATCH_RENDER_ARGS,
 ];
 const STATUS_UPSTREAM_REFRESH_INTERVAL = Duration.seconds(15);
 const STATUS_UPSTREAM_REFRESH_TIMEOUT = Duration.seconds(5);
