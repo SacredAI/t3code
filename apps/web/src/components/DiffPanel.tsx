@@ -115,6 +115,7 @@ import { DiffFileTree } from "./diffs/DiffFileTree";
 import {
   applySyntaxOverlay,
   readySyntaxOverlay,
+  reviewSyntaxOverlayQueries,
   SYNTAX_OVERLAY_CSS,
   SyntaxOverlayBadge,
   syntaxOverlayKey,
@@ -1058,12 +1059,14 @@ export default function DiffPanel({
     previewInput: branchDiffPreviewInput,
     preview: renderablePatch,
   });
-  const syntaxOverlays = useSyntaxOverlays({
-    environmentId: activeThread?.environmentId,
-    cwd: preview?.cwd,
-    source: isGitSelection && canReadFiles ? (selectedGitSource ?? null) : null,
-    files: renderableFiles,
-  });
+  const syntaxOverlays = useSyntaxOverlays(
+    reviewSyntaxOverlayQueries({
+      environmentId: activeThread?.environmentId,
+      cwd: preview?.cwd,
+      source: isGitSelection && canReadFiles ? (selectedGitSource ?? null) : null,
+      files: renderableFiles,
+    }),
+  );
   const refreshBranchDiffPreview = refreshPreviewQuery;
   const diffRefreshKey = `diff:${activeThreadRefreshKey ?? ""}`;
 

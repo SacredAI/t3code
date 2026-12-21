@@ -22,6 +22,7 @@ import {
   type PullRequestListStatsResult,
   type PullRequestUpdateInput,
   type PullRequestDetail,
+  type PullRequestDiffFileContentsInput,
   type PullRequestDiffInput,
   type PullRequestListEntry,
   type PullRequestRef,
@@ -2062,6 +2063,13 @@ export function createPullRequestEnvironmentAtoms<R, E>(
             input.newPath,
           ]),
       },
+    }),
+    syntaxOverlay: createEnvironmentQueryAtomFamily(runtime, {
+      label: "environment-data:pull-requests:syntax-overlay",
+      staleTimeMs: 5 * 60_000,
+      // The key changes when the pull request does; the request alone names no revision.
+      execute: (input: { request: PullRequestDiffFileContentsInput; cacheKey: string }) =>
+        routedRequest(WS_METHODS.pullRequestsSyntaxOverlay, input.request),
     }),
     // Normalized like `detail`, whose answer handlers refresh this query when the head moves:
     // queries are keyed by the serialized input, so another field order is another query.

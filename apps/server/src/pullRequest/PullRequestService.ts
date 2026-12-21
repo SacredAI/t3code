@@ -78,6 +78,8 @@ import {
   type PullRequestThreadCommentsInput,
   type PullRequestThreadCommentsResult,
   type PullRequestUpdateInput,
+  type ReviewSyntaxOverlay,
+  type ReviewSyntaxOverlayError,
   type SourceControlProviderInfo,
   SourceControlProviderKind,
   type ThreadPullRequestKey,
@@ -114,6 +116,7 @@ import * as PullRequestReadCache from "./PullRequestReadCache.ts";
 import * as PullRequestProviderRegistry from "./PullRequestProviderRegistry.ts";
 import * as ViewedFiles from "./pullRequestViewedFiles.ts";
 import { toChangeBreakdown } from "./pullRequestChangeBreakdown.ts";
+import * as SyntaxDiff from "../review/SyntaxDiff.ts";
 
 export interface PullRequestMergeEvent extends PullRequestRef {
   readonly mergedAt: string;
@@ -303,6 +306,9 @@ export class PullRequestService extends Context.Service<
     readonly diffFileContents: (
       input: PullRequestDiffFileContentsInput,
     ) => Effect.Effect<PullRequestDiffFileContentsResult, PullRequestError>;
+    readonly syntaxOverlay: (
+      input: PullRequestDiffFileContentsInput,
+    ) => Effect.Effect<ReviewSyntaxOverlay, PullRequestError | ReviewSyntaxOverlayError>;
     readonly filesViewed: (
       input: PullRequestRef,
     ) => Effect.Effect<PullRequestFilesViewedResult, PullRequestError>;
@@ -948,6 +954,7 @@ const make = Effect.gen(function* () {
   const rateLimits = yield* SourceControlRateLimit.SourceControlRateLimit;
   const filesViewedStore = yield* PullRequestFilesViewed.PullRequestFilesViewedRepository;
   const readCache = yield* PullRequestReadCache.PullRequestReadCache;
+  const syntaxDiff = yield* SyntaxDiff.SyntaxDiff;
   const clock = yield* Clock.Clock;
 
   /**
@@ -5127,6 +5134,15 @@ const make = Effect.gen(function* () {
   };
   // PR read access does not grant arbitrary repository reads with the project credential; restrict to changed files.
   const listedActivity = credentialCached(activity);
+  const syntaxOverlay: PullRequestService["Service"]["syntaxOverlay"] = Effect.fn(
+    "PullRequestService.syntaxOverlay",
+  )(function* (input) {
+    return yield* syntaxDiff.overlay({
+      oldPath: input.oldPath,
+      newPath: input.newPath,
+      contents: diffFileContents(input),
+    });
+  });
   const diffFileContents: PullRequestService["Service"]["diffFileContents"] = (input) =>
     withListedCommit("diffFileContents", input, listedActivity).pipe(
       Effect.flatMap((input) =>
@@ -5224,6 +5240,7 @@ const make = Effect.gen(function* () {
     threadComments,
     diff: credentialCached(diff),
     diffFileContents,
+    syntaxOverlay,
     filesViewed: credentialCached(filesViewed),
     setFilesViewed,
     changeBreakdown: credentialCached((input) =>
@@ -5247,4 +5264,4 @@ const make = Effect.gen(function* () {
   });
 });
 
-export const layer = Layer.effect(PullRequestService, make);
+export const layer = Layer.effect(PullRequestService, make).pipe(Layer.provide(SyntaxDiff.layer));

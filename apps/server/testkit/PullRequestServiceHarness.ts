@@ -255,7 +255,10 @@ export function makePullRequestServiceHarness(
       PullRequestFilesViewed.layer.pipe(Layer.provide(layerDatabase)),
     ).pipe(Layer.provideMerge(NodeCrypto.layer));
 
-    const layerAll = PullRequestService.layer.pipe(Layer.provideMerge(layerDeps));
+    const layerAll = PullRequestService.layer.pipe(
+      Layer.provide(NodeServices.layer),
+      Layer.provideMerge(layerDeps),
+    );
     const context = yield* Layer.build(layerAll).pipe(Effect.orDie);
 
     const projectStore = Context.get(context, ProjectStore.ProjectStoreV2);

@@ -3,6 +3,7 @@ import type { FileDiffMetadata } from "@pierre/diffs";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import type {
   EnvironmentId,
+  PullRequestRef,
   ReviewDiffPreviewSource,
   ReviewSyntaxLine,
   ReviewSyntaxOverlay,
@@ -13,25 +14,55 @@ import { useGT, useMessages } from "gt-react";
 import { InfoIcon, TriangleAlertIcon } from "lucide-react";
 
 import { resolveFileDiffPath } from "~/lib/diffRendering";
+import { pullRequestEnvironment } from "~/state/pullRequests";
 import { reviewEnvironment } from "~/state/review";
 import { Badge } from "../ui/badge";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 
-type SyntaxOverlayTarget = Parameters<typeof reviewEnvironment.syntaxOverlay>[0];
+type SyntaxOverlayQuery =
+  | {
+      readonly kind: "review";
+      readonly target: Parameters<typeof reviewEnvironment.syntaxOverlay>[0];
+    }
+  | {
+      readonly kind: "pullRequest";
+      readonly target: Parameters<typeof pullRequestEnvironment.syntaxOverlay>[0];
+    };
 type ReadyOverlay = Extract<ReviewSyntaxOverlay, { _tag: "ready" }>;
 
 const overlaysAtom = Atom.family((key: string) => {
-  const entries = JSON.parse(key) as ReadonlyArray<readonly [string, SyntaxOverlayTarget]>;
+  const entries = JSON.parse(key) as ReadonlyArray<readonly [string, SyntaxOverlayQuery]>;
   return Atom.make(
     (get) =>
       new Map(
-        entries.map(([path, target]) => [path, get(reviewEnvironment.syntaxOverlay(target))]),
+        entries.map(([path, query]) => [
+          path,
+          query.kind === "review"
+            ? get(reviewEnvironment.syntaxOverlay(query.target))
+            : get(pullRequestEnvironment.syntaxOverlay(query.target)),
+        ]),
       ),
   );
 });
 
-/** Syntax overlays of the loaded, edited files of a Git source, by file path. */
-export function useSyntaxOverlays({
+/** Syntax overlays by file path. */
+export function useSyntaxOverlays(queries: ReadonlyArray<readonly [string, SyntaxOverlayQuery]>) {
+  return useAtomValue(overlaysAtom(JSON.stringify(queries)));
+}
+
+/** The paths a syntax diff compares, or null when one side is missing or has no patch yet. */
+function comparedFile(fileDiff: FileDiffMetadata) {
+  if (fileDiff.type !== "change" && fileDiff.type !== "rename-changed") return null;
+  if (fileDiff.hunks.length === 0) return null;
+  const newPath = resolveFileDiffPath(fileDiff);
+  const oldPath = fileDiff.prevName
+    ? resolveFileDiffPath({ ...fileDiff, name: fileDiff.prevName })
+    : newPath;
+  return { changeType: fileDiff.type, oldPath, newPath };
+}
+
+/** Queries for the loaded, edited files of a Git source. */
+export function reviewSyntaxOverlayQueries({
   environmentId,
   cwd,
   source,
@@ -41,40 +72,54 @@ export function useSyntaxOverlays({
   cwd: string | undefined;
   source: ReviewDiffPreviewSource | null;
   files: ReadonlyArray<FileDiffMetadata>;
-}) {
-  const entries =
-    environmentId === undefined || cwd === undefined || source === null
-      ? []
-      : files.flatMap((fileDiff): Array<readonly [string, SyntaxOverlayTarget]> => {
-          // An added or deleted file has nothing to compare, and a pending one has no patch yet.
-          if (fileDiff.type !== "change" && fileDiff.type !== "rename-changed") return [];
-          if (fileDiff.hunks.length === 0) return [];
-          const newPath = resolveFileDiffPath(fileDiff);
-          const oldPath = fileDiff.prevName
-            ? resolveFileDiffPath({ ...fileDiff, name: fileDiff.prevName })
-            : newPath;
-          return [
-            [
-              newPath,
-              {
-                environmentId,
-                input: {
-                  cacheKey: source.diffHash,
-                  request: {
-                    cwd,
-                    sourceKind: source.kind,
-                    changeType: fileDiff.type,
-                    baseRef: source.baseRef,
-                    headRef: source.headRef,
-                    oldPath,
-                    newPath,
-                  },
-                },
-              },
-            ],
-          ];
-        });
-  return useAtomValue(overlaysAtom(JSON.stringify(entries)));
+}): Array<readonly [string, SyntaxOverlayQuery]> {
+  if (environmentId === undefined || cwd === undefined || source === null) return [];
+  return files.flatMap((fileDiff) => {
+    const compared = comparedFile(fileDiff);
+    if (compared === null) return [];
+    const target = {
+      environmentId,
+      input: {
+        cacheKey: source.diffHash,
+        request: {
+          cwd,
+          sourceKind: source.kind,
+          baseRef: source.baseRef,
+          headRef: source.headRef,
+          ...compared,
+        },
+      },
+    };
+    return [[compared.newPath, { kind: "review", target }] as const];
+  });
+}
+
+/** Queries for edited pull request files; each reads both sides from the host. */
+export function pullRequestSyntaxOverlayQueries({
+  environmentId,
+  reference,
+  commit,
+  cacheKey,
+  files,
+}: {
+  environmentId: EnvironmentId;
+  reference: PullRequestRef;
+  commit: string | null;
+  cacheKey: string;
+  files: ReadonlyArray<FileDiffMetadata>;
+}): Array<readonly [string, SyntaxOverlayQuery]> {
+  return files.flatMap((fileDiff) => {
+    const compared = comparedFile(fileDiff);
+    if (compared === null) return [];
+    const target = {
+      environmentId,
+      input: {
+        cacheKey,
+        request: { ...reference, ...(commit === null ? {} : { commit }), ...compared },
+      },
+    };
+    return [[compared.newPath, { kind: "pullRequest", target }] as const];
+  });
 }
 
 export type SyntaxOverlays = ReturnType<typeof useSyntaxOverlays>;

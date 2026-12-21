@@ -19,6 +19,7 @@ import type {
   CodeViewItem,
   DiffLineAnnotation,
   FileDiffMetadata,
+  PostRenderPhase,
   SelectedLineRange,
 } from "@pierre/diffs";
 import type { CodeViewAnnotationArgs, CodeViewDiffItem, CodeViewHandle } from "@pierre/diffs/react";
@@ -124,6 +125,15 @@ import { useCodeViewScrollRestore } from "../diffs/useCodeViewScrollRestore";
 import { useHideTestFiles } from "../diffs/useHideTestFiles";
 import { diffFileTreeEntries } from "../diffs/diffFileTree.logic";
 import { StyledDiffCodeView } from "../diffs/StyledDiffCodeView";
+import {
+  applySyntaxOverlay,
+  pullRequestSyntaxOverlayQueries,
+  readySyntaxOverlay,
+  SYNTAX_OVERLAY_CSS,
+  SyntaxOverlayBadge,
+  syntaxOverlayKey,
+  useSyntaxOverlays,
+} from "../diffs/syntaxOverlay";
 import { Button, InlineButton } from "../ui/button";
 import { Checkbox } from "../ui/checkbox";
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "../ui/collapsible";
@@ -717,11 +727,12 @@ function PullRequestCodeTab({
   const codeViewReveal = useCodeViewFileReveal();
   const answeredRevealNonce = useRef<number | null>(null);
 
+  const diffFileContentsCacheKey = `pull-request:${referenceKey}:${detail.updatedAt}:${commit ?? "all"}`;
   const loadDiffFiles = createPullRequestDiffFileContentsLoader(getDiffFileContents, {
     environmentId,
     reference,
     commit,
-    cacheKey: `pull-request:${referenceKey}:${detail.updatedAt}:${commit ?? "all"}`,
+    cacheKey: diffFileContentsCacheKey,
   });
   const completionScope = pullRequestCompletionScope(detail, environmentId, reference);
   const hostReview = detail.capabilities.review;
@@ -1032,15 +1043,25 @@ function PullRequestCodeTab({
 
   const foldsAsViewed = (path: string) =>
     filesViewedEnabled && isFileViewed(path) && !isFileViewedStale(path);
+  const isCollapsed = ({ foldKey, path }: { foldKey: string; path: string }) => {
+    const group = foldGroup(path);
+    return isFileDiffCollapsed(foldKey, group.override, group.choices, foldsAsViewed(path));
+  };
+  // Each overlay reads both sides from the host, so only files the reader opened ask for one.
+  const syntaxOverlays = useSyntaxOverlays(
+    pullRequestSyntaxOverlayQueries({
+      environmentId,
+      reference,
+      commit,
+      cacheKey: diffFileContentsCacheKey,
+      files: annotatedFiles
+        .filter((file) => !isCollapsed(file) && !cutFiles.has(file.fileDiff))
+        .map((file) => file.fileDiff),
+    }),
+  );
   const items: CodeViewDiffItem<ReviewAnnotationGroup>[] = annotatedFiles.map(
     ({ fileKey, foldKey, path, fileDiff, annotations, annotationsVersion }) => {
-      const group = foldGroup(path);
-      const collapsed = isFileDiffCollapsed(
-        foldKey,
-        group.override,
-        group.choices,
-        foldsAsViewed(path),
-      );
+      const collapsed = isCollapsed({ foldKey, path });
       const viewedMark = filesViewedEnabled
         ? `e${isFileViewed(path) ? "v" : ""}${isFileViewedStale(path) ? "s" : ""}`
         : "";
@@ -1050,7 +1071,10 @@ function PullRequestCodeTab({
         fileDiff,
         annotations,
         collapsed,
-        version: fnv1a32(`${collapsed ? "1" : "0"}:${viewedMark}:${annotationsVersion}`),
+        // The overlay key redraws a file on screen when its overlay arrives.
+        version: fnv1a32(
+          `${collapsed ? "1" : "0"}:${viewedMark}:${annotationsVersion}:${syntaxOverlayKey(syntaxOverlays, path)}`,
+        ),
       };
     },
   );
@@ -1302,7 +1326,12 @@ function PullRequestCodeTab({
       range: SelectedLineRange | null,
       context: { item: CodeViewItem<ReviewAnnotationGroup> },
     ) => beginComment(range, context, true),
-    onPostRender: (fileContainer: HTMLElement, instance: object) => {
+    onPostRender: (
+      fileContainer: HTMLElement,
+      instance: object,
+      phase: PostRenderPhase,
+      { item }: { item: CodeViewItem<ReviewAnnotationGroup> },
+    ) => {
       codeViewScroll.flush();
       codeViewReveal.flush();
       // Containers are reused across files, so the flag is set or cleared on every render.
@@ -1311,6 +1340,12 @@ function PullRequestCodeTab({
         "fileDiff" in instance && cutFiles.has(instance.fileDiff),
       );
       if (withheldFiles.size > 0) markCutLineNotes(fileContainer);
+      applySyntaxOverlay(
+        fileContainer,
+        phase !== "unmount" && item.type === "diff"
+          ? readySyntaxOverlay(syntaxOverlays, resolveFileDiffPath(item.fileDiff))
+          : undefined,
+      );
     },
     onItemCollapsedChange: (
       _item: CodeViewItem<ReviewAnnotationGroup>,
@@ -2160,8 +2195,15 @@ function PullRequestCodeTab({
               renderCodeViewFooter={renderCodeViewFooter}
               renderHeaderPrefix={renderHeaderPrefix}
               renderHeaderMetadata={renderHeaderMetadata}
+              renderHeaderFilenameSuffix={(item) =>
+                item.type === "diff" ? (
+                  <SyntaxOverlayBadge
+                    result={syntaxOverlays.get(resolveFileDiffPath(item.fileDiff))}
+                  />
+                ) : null
+              }
               renderAnnotation={renderAnnotation}
-              unsafeCSSExtra={`${REPLACE_FILE_COUNTS_CSS}\n${CUT_LINES_CSS}`}
+              unsafeCSSExtra={`${REPLACE_FILE_COUNTS_CSS}\n${CUT_LINES_CSS}\n${SYNTAX_OVERLAY_CSS}`}
             />
           </FileViewedToggleContext>
         </div>
