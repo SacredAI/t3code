@@ -87,6 +87,10 @@ jobs:
           (cd apps/web && vp run i18n:generate)
           node scripts/i18n-check.ts
 
+      # The public T3 Connect identifiers, as upstream preview builds use them.
+      - name: Load the T3 Connect identifiers
+        run: grep -E '^T3CODE_(CLERK_PUBLISHABLE_KEY|CLERK_JWT_TEMPLATE|CLERK_CLI_OAUTH_CLIENT_ID|RELAY_URL)=' .env.example >> "$GITHUB_ENV"
+
       - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # master
         with:
           toolchain: stable
@@ -101,8 +105,6 @@ jobs:
             echo "Set the CSC_LINK and CSC_KEY_PASSWORD secrets. Unsigned builds cannot update in place." >&2
             exit 1
           fi
-          # The public T3 Connect identifiers, as upstream preview builds use them.
-          eval "$(grep -E '^T3CODE_(CLERK_PUBLISHABLE_KEY|CLERK_JWT_TEMPLATE|CLERK_CLI_OAUTH_CLIENT_ID|RELAY_URL)=' .env.example | sed 's/^/export /')"
           node scripts/build-desktop-artifact.ts --platform mac --target dmg --arch arm64 \
             --signed --build-version "${TAG#v}"
           # An ad-hoc signature has no Authority, and the installed app refuses it as an update.
@@ -126,7 +128,6 @@ jobs:
             # Without a Developer ID identity the binary is signed ad hoc, which t3's own installer accepts.
             arch=arm64 key=darwin-arm64 rust_target=aarch64-apple-darwin
           fi
-          eval "$(grep -E '^T3CODE_(CLERK_PUBLISHABLE_KEY|CLERK_JWT_TEMPLATE|CLERK_CLI_OAUTH_CLIENT_ID|RELAY_URL)=' .env.example | sed 's/^/export /')"
           node scripts/update-release-package-versions.ts "$version"
           vp run --filter t3 build
           node apps/server/scripts/cli.ts build-exe --verbose
