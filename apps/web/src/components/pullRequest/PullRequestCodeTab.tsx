@@ -1282,7 +1282,6 @@ function PullRequestCodeTab({
 
   const diffViewOptions = {
     diffStyle: diffLayout === "split" ? ("split" as const) : ("unified" as const),
-    lineDiffType: "none" as const,
     overflow: wordWrap ? ("wrap" as const) : ("scroll" as const),
     theme: diffThemeName,
     preferredHighlighter: PREFERRED_HIGHLIGHTER,
