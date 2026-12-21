@@ -364,6 +364,8 @@ jobs:
             echo "Added on top of upstream [\`$TAG\`](https://github.com/pingdotgg/t3code/releases/tag/$TAG):"
             echo
             cat notes/fork-commits.md
+            echo
+            echo "Built from fork commit [\`${SOURCE:0:10}\`](https://github.com/$GITHUB_REPOSITORY/commit/$SOURCE)."
           } > "$RUNNER_TEMP/notes.md"
           # The CLI installer verifies its archive against this file.
           (cd release && sha256sum t3-*.tar.gz t3-*.zip > SHA256SUMS && cat SHA256SUMS)
@@ -373,9 +375,11 @@ jobs:
             # Stable installs and updates follow the release marked latest.
             channel=(--latest) title="T3 Code $TAG (fork)"
           fi
-          # A rebuild replaces the release, so its tag must point at the fork commit this run built.
+          # A rebuild replaces the release and its tag.
           if gh release view "$TAG" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             gh release delete "$TAG" -R "$GITHUB_REPOSITORY" --yes --cleanup-tag
           fi
-          gh release create "$TAG" -R "$GITHUB_REPOSITORY" "${channel[@]}" --target "$SOURCE" \
+          # GITHUB_TOKEN may not tag an older commit whose workflows differ, so a stable tag marks
+          # this run's commit; the notes name the commit it was built from.
+          gh release create "$TAG" -R "$GITHUB_REPOSITORY" "${channel[@]}" --target "$GITHUB_SHA" \
             --title "$title" --notes-file "$RUNNER_TEMP/notes.md" release/*
