@@ -58,13 +58,13 @@ If you haven't added the Extras bucket, run `scoop bucket add extras` before ins
 This installs the `t3` command. Run `t3` to start the server and open the web app.
 
 ```bash
-curl -fsSL https://t3.codes/install.sh | sh
+curl -fsSL https://raw.githubusercontent.com/SacredAI/t3code/main/scripts/install.sh | sh
 ```
 
 On Windows, in PowerShell:
 
 ```powershell
-irm https://t3.codes/install.ps1 | iex
+irm https://raw.githubusercontent.com/SacredAI/t3code/main/scripts/install.ps1 | iex
 ```
 
 To try it once without an install, run `npx t3@latest`.
