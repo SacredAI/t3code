@@ -355,18 +355,26 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          # Upstream's notes come first and unchanged, so the update dialog shows them as upstream does.
-          {
-            gh release view "$TAG" -R pingdotgg/t3code --json body --jq .body
-            echo
+          upstream_url="https://github.com/pingdotgg/t3code/releases/tag/$TAG"
+          fork="$(
             echo "## Fork commits"
             echo
-            echo "Added on top of upstream [\`$TAG\`](https://github.com/pingdotgg/t3code/releases/tag/$TAG):"
+            echo "Added on top of upstream [\`$TAG\`]($upstream_url):"
             echo
             cat notes/fork-commits.md
             echo
             echo "Built from fork commit [\`${SOURCE:0:10}\`](https://github.com/$GITHUB_REPOSITORY/commit/$SOURCE)."
-          } > "$RUNNER_TEMP/notes.md"
+          )"
+          # Upstream's notes come first, so the update dialog shows them as upstream does.
+          upstream="$(gh release view "$TAG" -R pingdotgg/t3code --json body --jq .body)"
+          # GitHub refuses notes over 125000 characters, and upstream's stable notes can fill that alone.
+          more=$'\n\n'"[Full upstream notes]($upstream_url)"
+          room=$((125000 - ${#fork} - 3))
+          if ((${#upstream} > room)); then
+            upstream="${upstream:0:room-${#more}}"
+            upstream="${upstream%$'\n'*}$more"
+          fi
+          printf '%s\n\n%s\n' "$upstream" "$fork" > "$RUNNER_TEMP/notes.md"
           # The CLI installer verifies its archive against this file.
           (cd release && sha256sum t3-*.tar.gz t3-*.zip > SHA256SUMS && cat SHA256SUMS)
           if [[ "$TAG" == *-nightly.* ]]; then
