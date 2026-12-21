@@ -26,6 +26,7 @@ import {
   Columns2Icon,
   FlaskConicalOffIcon,
   FolderTreeIcon,
+  HighlighterIcon,
   PilcrowIcon,
   Rows3Icon,
   TextWrapIcon,
@@ -350,6 +351,7 @@ export default function DiffPanel({
     diffFilesCollapsed: settings.diffFilesCollapsed,
     diffIgnoreWhitespace: settings.diffIgnoreWhitespace,
     diffLayout: settings.diffLayout,
+    diffSyntaxAware: settings.diffSyntaxAware,
     timestampFormat: settings.timestampFormat,
     wordWrap: settings.wordWrap,
   }));
@@ -1064,7 +1066,10 @@ export default function DiffPanel({
     reviewSyntaxOverlayQueries({
       environmentId: activeThread?.environmentId,
       cwd: preview?.cwd,
-      source: isGitSelection && canReadFiles ? (selectedGitSource ?? null) : null,
+      source:
+        settings.diffSyntaxAware && isGitSelection && canReadFiles
+          ? (selectedGitSource ?? null)
+          : null,
       files: renderableFiles,
     }),
   );
@@ -2033,6 +2038,28 @@ export default function DiffPanel({
               <Columns2Icon className="size-3.5" />
             </Toggle>
           </ToggleGroup>
+          {isGitSelection && (
+            <SharedTooltipTrigger
+              render={
+                <Toggle
+                  aria-label={gt`Syntax-aware diffs`}
+                  variant="ghost"
+                  size="sm"
+                  pressed={settings.diffSyntaxAware}
+                  onPressedChange={(pressed) =>
+                    updateClientSettings({ diffSyntaxAware: Boolean(pressed) })
+                  }
+                />
+              }
+              label={
+                settings.diffSyntaxAware
+                  ? gt`Turn off syntax-aware diffs`
+                  : gt`Turn on syntax-aware diffs`
+              }
+            >
+              <HighlighterIcon className="size-3.5" />
+            </SharedTooltipTrigger>
+          )}
         </span>
         <SharedTooltipTrigger
           render={

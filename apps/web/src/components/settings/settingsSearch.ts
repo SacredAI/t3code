@@ -938,6 +938,12 @@ const SETTINGS_SEARCH_ITEMS = [
     searchTerms: [msg("collapsed expanded collapse expand files pull request pr code tab")],
   },
   {
+    id: "syntax-aware-diffs",
+    title: msg("Syntax-aware diffs"),
+    to: "/settings/diffs",
+    searchTerms: [msg("omnidiff token highlight moved code whitespace comments only")],
+  },
+  {
     id: "diff-layout",
     title: msg("Diff layout"),
     to: "/settings/diffs",

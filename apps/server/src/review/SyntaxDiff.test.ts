@@ -1,5 +1,14 @@
-import { describe, expect, it } from "vite-plus/test";
+import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
+import * as NodeServices from "@effect/platform-node/NodeServices";
+import { describe, expect, it } from "@effect/vitest";
+import * as HostProcess from "@t3tools/shared/HostProcess";
+import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
+import { HttpClient, HttpClientResponse } from "effect/http";
+import * as Layer from "effect/Layer";
 
+import * as ProcessRunner from "../processRunner.ts";
+import { ensureOmnidiff } from "./omnidiffInstall.ts";
 import { toSyntaxLines } from "./SyntaxDiff.ts";
 
 const range = (start_row: number, start_column: number, end_row: number, end_column: number) => ({
@@ -29,4 +38,30 @@ describe("toSyntaxLines", () => {
       { line: 3, text: "  c + d", ranges: [{ start: 4, end: 7 }] },
     ]);
   });
+});
+
+describe("ensureOmnidiff", () => {
+  it.effect("keeps nothing of a download whose checksum is wrong", () =>
+    Effect.gen(function* () {
+      const fileSystem = yield* FileSystem.FileSystem;
+      const baseDir = yield* fileSystem.makeTempDirectoryScoped({ prefix: "t3-omnidiff-" });
+      const error = yield* ensureOmnidiff(baseDir).pipe(Effect.flip);
+      expect(error.step).toBe("verify");
+      expect(yield* fileSystem.readDirectory(baseDir)).toEqual([]);
+    }).pipe(
+      Effect.provideService(HostProcess.Platform, "linux"),
+      Effect.provideService(HostProcess.Architecture, "x64"),
+      Effect.provideService(
+        HttpClient.HttpClient,
+        HttpClient.make((request) =>
+          Effect.succeed(HttpClientResponse.fromWeb(request, new Response("tampered"))),
+        ),
+      ),
+      Effect.provide(
+        ProcessRunner.layer.pipe(
+          Layer.provideMerge(Layer.merge(NodeServices.layer, NodeCrypto.layer)),
+        ),
+      ),
+    ),
+  );
 });

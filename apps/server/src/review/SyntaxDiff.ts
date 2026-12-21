@@ -5,22 +5,20 @@ import {
   type ReviewSyntaxLine,
   type ReviewSyntaxRange,
 } from "@t3tools/contracts";
-import { compareSemverVersions } from "@t3tools/shared/semver";
-import { resolveCommandPath } from "@t3tools/shared/shell";
 import * as Cache from "effect/Cache";
 import * as Context from "effect/Context";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
 import * as Semaphore from "effect/Semaphore";
 
+import * as ServerConfig from "../config.ts";
 import * as ProcessRunner from "../processRunner.ts";
-
-// The first release whose JSON output matches OmnidiffOutput.
-const MINIMUM_VERSION = "0.8.0";
+import { ensureOmnidiff } from "./omnidiffInstall.ts";
 
 const OmnidiffHunk = Schema.Struct({
   operation: Schema.Literals(["delete", "insert", "update", "move"]),
@@ -102,11 +100,11 @@ export interface SyntaxDiffContents {
   readonly newContents: string;
 }
 
-/** omnidiff, when the server host has it on PATH: https://github.com/ivankovic/omnidiff */
+/** Syntax diffs by omnidiff, downloaded on first use: https://github.com/ivankovic/omnidiff */
 export class SyntaxDiff extends Context.Service<
   SyntaxDiff,
   {
-    /** Reads the contents only when a usable omnidiff is installed. */
+    /** Reads the contents only when this host can run omnidiff. */
     readonly overlay: <E>(input: {
       readonly oldPath: string;
       readonly newPath: string;
@@ -119,29 +117,19 @@ const make = Effect.gen(function* () {
   const runner = yield* ProcessRunner.ProcessRunner;
   const fileSystem = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
+  const { baseDir } = yield* ServerConfig.ServerConfig;
   // Each run parses both files; a large diff must not start one per file at once.
   const permits = yield* Semaphore.make(2);
 
-  // A version per binary, rechecked after an upgrade in place.
-  const versions = yield* Cache.make({
-    capacity: 4,
-    timeToLive: Duration.minutes(1),
-    lookup: Effect.fn("SyntaxDiff.version")(function* (binary: string) {
-      const output = yield* runner
-        .run({ command: binary, args: ["--version"], timeout: Duration.seconds(5) })
-        .pipe(
-          Effect.mapError(
-            (cause) =>
-              new ReviewSyntaxOverlayError({
-                path: binary,
-                detail: "omnidiff --version failed.",
-                cause,
-              }),
-          ),
-        );
-      return /\d+\.\d+\.\d+/.exec(output.stdout)?.[0] ?? null;
-    }),
-  });
+  const context = yield* Effect.context<Effect.Services<ReturnType<typeof ensureOmnidiff>>>();
+  // Every file of a diff asks, so a failed download waits before the next try.
+  const binaries = yield* Cache.makeWith(
+    (directory: string) => ensureOmnidiff(directory).pipe(Effect.provide(context)),
+    {
+      capacity: 1,
+      timeToLive: (exit) => (Exit.isSuccess(exit) ? Duration.infinity : Duration.minutes(10)),
+    },
+  );
 
   const run = Effect.fn("SyntaxDiff.run")(function* (
     binary: string,
@@ -195,16 +183,14 @@ const make = Effect.gen(function* () {
 
   const overlay: SyntaxDiff["Service"]["overlay"] = Effect.fn("SyntaxDiff.overlay")(
     function* (input) {
-      const binary = yield* resolveCommandPath("omnidiff").pipe(
-        Effect.provideService(FileSystem.FileSystem, fileSystem),
-        Effect.provideService(Path.Path, path),
+      const binary = yield* Cache.get(binaries, baseDir).pipe(
+        Effect.mapError(
+          (cause) =>
+            new ReviewSyntaxOverlayError({ path: input.newPath, detail: cause.message, cause }),
+        ),
       );
       if (binary === null) {
-        return { _tag: "missing" as const };
-      }
-      const version = yield* Cache.get(versions, binary);
-      if (version === null || compareSemverVersions(version, MINIMUM_VERSION) < 0) {
-        return { _tag: "outdated" as const, version };
+        return { _tag: "unsupported" as const };
       }
       const contents = yield* input.contents;
       return yield* run(binary, { oldPath: input.oldPath, newPath: input.newPath, ...contents });

@@ -42,6 +42,7 @@ import {
   Columns2Icon,
   FlaskConicalOffIcon,
   FolderTreeIcon,
+  HighlighterIcon,
   InfoIcon,
   MessageSquareOffIcon,
   PilcrowIcon,
@@ -501,6 +502,7 @@ function PullRequestCodeTab({
     diffFilesCollapsed: settings.diffFilesCollapsed,
     diffIgnoreWhitespace: settings.diffIgnoreWhitespace,
     diffLayout: settings.diffLayout,
+    diffSyntaxAware: settings.diffSyntaxAware,
     wordWrap: settings.wordWrap,
   }));
   const [lastViewedFileKey, setLastViewedFileKey] = useState<string | null>(null);
@@ -1039,9 +1041,11 @@ function PullRequestCodeTab({
       reference,
       commit,
       cacheKey: diffFileContentsCacheKey,
-      files: annotatedFiles
-        .filter((file) => !isCollapsed(file) && !cutFiles.has(file.fileDiff))
-        .map((file) => file.fileDiff),
+      files: settings.diffSyntaxAware
+        ? annotatedFiles
+            .filter((file) => !isCollapsed(file) && !cutFiles.has(file.fileDiff))
+            .map((file) => file.fileDiff)
+        : [],
     }),
   );
   const items: CodeViewDiffItem<ReviewAnnotationGroup>[] = annotatedFiles.map(
@@ -1797,6 +1801,12 @@ function PullRequestCodeTab({
             >
               <T>Wrap lines</T>
             </DropdownMenuCheckboxItem>
+            <DropdownMenuCheckboxItem
+              checked={settings.diffSyntaxAware}
+              onCheckedChange={(checked) => updateClientSettings({ diffSyntaxAware: checked })}
+            >
+              <T>Syntax-aware diffs</T>
+            </DropdownMenuCheckboxItem>
             <DropdownMenuSeparator />
             <DropdownMenuRadioGroup
               value={diffLayout}
@@ -1851,6 +1861,26 @@ function PullRequestCodeTab({
               <Columns2Icon className="size-3.5" />
             </Toggle>
           </ToggleGroup>
+          <SharedTooltipTrigger
+            render={
+              <Toggle
+                aria-label={gt`Syntax-aware diffs`}
+                variant="ghost"
+                size="sm"
+                pressed={settings.diffSyntaxAware}
+                onPressedChange={(pressed) =>
+                  updateClientSettings({ diffSyntaxAware: Boolean(pressed) })
+                }
+              />
+            }
+            label={
+              settings.diffSyntaxAware
+                ? gt`Turn off syntax-aware diffs`
+                : gt`Turn on syntax-aware diffs`
+            }
+          >
+            <HighlighterIcon className="size-3.5" />
+          </SharedTooltipTrigger>
           <SharedTooltipTrigger
             render={
               <Toggle

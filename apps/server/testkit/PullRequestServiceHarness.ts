@@ -18,6 +18,7 @@ import {
 import * as TestSourceControlHost from "@t3tools/source-control-testing/TestSourceControlHost";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
+import { FetchHttpClient } from "effect/http";
 import * as KeyValueStore from "effect/persistence/KeyValueStore";
 import * as Layer from "effect/Layer";
 import type * as Scope from "effect/Scope";
@@ -256,7 +257,7 @@ export function makePullRequestServiceHarness(
     ).pipe(Layer.provideMerge(NodeCrypto.layer));
 
     const layerAll = PullRequestService.layer.pipe(
-      Layer.provide(NodeServices.layer),
+      Layer.provide(Layer.mergeAll(NodeServices.layer, FetchHttpClient.layer, layerServerConfig)),
       Layer.provideMerge(layerDeps),
     );
     const context = yield* Layer.build(layerAll).pipe(Effect.orDie);

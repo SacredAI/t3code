@@ -34,6 +34,7 @@ const clientSettings: ClientSettings = {
   diffFilesCollapsed: true,
   diffIgnoreWhitespace: true,
   diffLayout: "stacked",
+  diffSyntaxAware: true,
   environmentIdentificationMode: "artwork",
   favorites: [],
   fontFamilyCode: "",

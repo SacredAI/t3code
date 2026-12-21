@@ -157,10 +157,8 @@ export const ReviewSyntaxOverlay = Schema.Union([
     old: Schema.Array(ReviewSyntaxLine),
     new: Schema.Array(ReviewSyntaxLine),
   }),
-  // The server host has no omnidiff.
-  Schema.TaggedStruct("missing", {}),
-  // The server host's omnidiff predates the output format this server reads.
-  Schema.TaggedStruct("outdated", { version: Schema.NullOr(Schema.String) }),
+  // omnidiff has no build for the server host.
+  Schema.TaggedStruct("unsupported", {}),
   // A side of the file exceeds the review file size limit.
   Schema.TaggedStruct("too-large", {}),
 ]);

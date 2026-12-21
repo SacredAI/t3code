@@ -588,6 +588,9 @@ export function useSettingsRestore(onRestored?: () => void) {
       ? [gt`Diff whitespace changes`]
       : []),
     ...(settings.diffLayout !== DEFAULT_UNIFIED_SETTINGS.diffLayout ? [gt`Diff layout`] : []),
+    ...(settings.diffSyntaxAware !== DEFAULT_UNIFIED_SETTINGS.diffSyntaxAware
+      ? [gt`Syntax-aware diffs`]
+      : []),
     ...(settings.proactivePanelsEnabled !== DEFAULT_UNIFIED_SETTINGS.proactivePanelsEnabled
       ? [gt`Open subagents, pull requests, and changes panels proactively`]
       : []),
@@ -742,6 +745,7 @@ export function useSettingsRestore(onRestored?: () => void) {
       diffFilesCollapsed: DEFAULT_UNIFIED_SETTINGS.diffFilesCollapsed,
       diffIgnoreWhitespace: DEFAULT_UNIFIED_SETTINGS.diffIgnoreWhitespace,
       diffLayout: DEFAULT_UNIFIED_SETTINGS.diffLayout,
+      diffSyntaxAware: DEFAULT_UNIFIED_SETTINGS.diffSyntaxAware,
       proactivePanelsEnabled: DEFAULT_UNIFIED_SETTINGS.proactivePanelsEnabled,
       showSkillsInSlashMenu: DEFAULT_UNIFIED_SETTINGS.showSkillsInSlashMenu,
       composerRichTextEnabled: DEFAULT_UNIFIED_SETTINGS.composerRichTextEnabled,
@@ -1859,6 +1863,27 @@ export function DiffsSettingsPanel() {
                 </SelectItem>
               </SelectPopup>
             </Select>
+          }
+        />
+        <SettingsRow
+          {...setting("syntax-aware-diffs")}
+          description={gt`Highlight only the code that changed and dim code that only moved. Each environment downloads omnidiff (about 12 MB) on first use.`}
+          resetAction={
+            settings.diffSyntaxAware !== DEFAULT_UNIFIED_SETTINGS.diffSyntaxAware ? (
+              <SettingResetButton
+                ariaLabel={gt`Reset syntax-aware diffs to default`}
+                onClick={() =>
+                  updateSettings({ diffSyntaxAware: DEFAULT_UNIFIED_SETTINGS.diffSyntaxAware })
+                }
+              />
+            ) : null
+          }
+          control={
+            <Switch
+              checked={settings.diffSyntaxAware}
+              onCheckedChange={(checked) => updateSettings({ diffSyntaxAware: Boolean(checked) })}
+              aria-label={gt`Syntax-aware diffs`}
+            />
           }
         />
         <SettingsRow

@@ -252,15 +252,11 @@ export function SyntaxOverlayBadge({ result }: { result: ReturnType<SyntaxOverla
     );
   }
   const overlay = result.value;
-  if (overlay._tag === "missing") return null;
-  if (overlay._tag !== "ready") {
+  if (overlay._tag === "unsupported") return null;
+  if (overlay._tag === "too-large") {
     return (
       <SharedTooltipTrigger
-        label={
-          overlay._tag === "outdated"
-            ? gt`omnidiff ${{ version: overlay.version ?? "?" }} is too old for syntax diffs. Install 0.8 or later.`
-            : gt`Too large for a syntax diff.`
-        }
+        label={gt`Too large for a syntax diff.`}
         render={<span className="inline-flex text-muted-foreground" />}
       >
         <InfoIcon className="size-3" />

@@ -32,6 +32,7 @@ Configure defaults in **Settings → Diffs & pull requests**:
 
 - **Diff layout**: Unified (stacked) or split (side-by-side).
 - **Diff colors**: Standard or colorblind-friendly palettes.
+- **Syntax-aware diffs**: Highlight only the code that changed, dim code that only moved, and label files with only whitespace, comment, or move changes. Applies to uncommitted, branch, commit, and pull request diffs. Each environment downloads [omnidiff](https://github.com/ivankovic/omnidiff) from GitHub (about 12 MB) on first use.
 - **Hide whitespace changes**: Ignore whitespace-only edits.
 - **Default diff file state**: Expanded or collapsed by default.
 - **Open pull requests and changes panels proactively**: Automatically open relevant panels when turns finish.

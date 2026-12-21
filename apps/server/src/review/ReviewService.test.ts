@@ -3,6 +3,7 @@ import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, describe, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
+import { FetchHttpClient } from "effect/http";
 import * as Layer from "effect/Layer";
 import * as SqlClient from "effect/sql/SqlClient";
 import { EventId, ProjectId } from "@t3tools/contracts";
@@ -138,6 +139,7 @@ function layer(input: {
       }),
     ),
     Layer.provide(serverConfig),
+    Layer.provide(Layer.merge(NodeCrypto.layer, FetchHttpClient.layer)),
     Layer.provideMerge(NodeServices.layer),
   );
 }
