@@ -94,6 +94,7 @@ jobs:
       - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # master
         with:
           toolchain: stable
+          targets: ${{ matrix.platform == 'linux' && 'x86_64-pc-windows-msvc' || '' }}
 
       - name: Build the signed macOS app
         if: matrix.platform == 'mac'
@@ -140,6 +141,75 @@ jobs:
             --resource-monitor-dir "$RUNNER_TEMP/cli-resource-monitor" --output-dir release
           node scripts/smoke-cli-archive.ts --archive release/t3-*.tar.gz --expect-version "$version"
 
+      # The Windows app embeds the Linux CLI archive for its WSL backend, so Windows builds in this job.
+      - name: Install cargo-xwin
+        if: matrix.platform == 'linux'
+        uses: taiki-e/install-action@cfdb7ed4ccc7c7dce37759eae89dc5674b469b39 # v2.90.3
+        with:
+          tool: cargo-xwin@0.23.1
+
+      # Unsigned: Windows SmartScreen warns on the first install. Updates still install,
+      # because the updater checks signatures only when the app names a publisher.
+      - name: Build the Windows CLI archive and app
+        if: matrix.platform == 'linux'
+        env:
+          T3CODE_DESKTOP_REUSE_RESOURCE_MONITOR: true
+        run: |
+          set -euo pipefail
+          version="${TAG#v}"
+          # The desktop bundle builds the Linux browser import helper on any Linux host.
+          sudo apt-get install -y libsecret-1-dev pkg-config
+          # tsdown downloads Windows Node once without a retry, and nodejs.org often drops it.
+          node_version="$(node -p 'require("./package.json").engines.node')"
+          name="node-v$node_version-win-x64"
+          fetch=(curl -fsSL --retry 5 --retry-all-errors --connect-timeout 10)
+          "${fetch[@]}" -o "$RUNNER_TEMP/$name.zip" "https://nodejs.org/dist/v$node_version/$name.zip"
+          "${fetch[@]}" -o "$RUNNER_TEMP/SHASUMS256.txt" "https://nodejs.org/dist/v$node_version/SHASUMS256.txt"
+          (cd "$RUNNER_TEMP" && grep " $name.zip\$" SHASUMS256.txt | sha256sum -c -)
+          node_dir="${XDG_CACHE_HOME:-$HOME/.cache}/tsdown/node/v$node_version/win-x64"
+          mkdir -p "$node_dir"
+          unzip -p "$RUNNER_TEMP/$name.zip" "$name/node.exe" > "$node_dir/node.exe"
+          node apps/server/scripts/cli.ts build-exe --verbose --target win-x64
+          cargo xwin build --locked --release --manifest-path native/resource-monitor/Cargo.toml \
+            --target x86_64-pc-windows-msvc
+          mkdir -p "$RUNNER_TEMP/cli-resource-monitor/win32-x64"
+          cp native/resource-monitor/target/x86_64-pc-windows-msvc/release/t3-resource-monitor.exe \
+            "$RUNNER_TEMP/cli-resource-monitor/win32-x64/"
+          out="$RUNNER_TEMP/windows/release"
+          node scripts/build-cli-archive.ts --platform win --arch x64 --version "$version" \
+            --resource-monitor-dir "$RUNNER_TEMP/cli-resource-monitor" --output-dir "$out"
+          node scripts/build-desktop-artifact.ts --platform win --target nsis --arch x64 \
+            --build-version "$version" --wsl-runtime "$PWD/release/t3-$version-linux-x64.tar.gz" \
+            --output-dir "$out" --keep-stage
+
+      # This host cannot run Windows code, so the windows job checks the build and
+      # hands its files to the release. The checks are bundled so that job needs no install.
+      - name: Stage the Windows checks
+        if: matrix.platform == 'linux'
+        run: |
+          set -euo pipefail
+          check="$RUNNER_TEMP/windows/check"
+          mkdir -p "$check"
+          unpacked="$(ls -d "${TMPDIR:-/tmp}"/t3code-desktop-win-stage-*/app/dist/win-unpacked)"
+          tar -C "$(dirname "$unpacked")" -cf "$check/unpacked.tar" win-unpacked
+          esbuild=scripts/node_modules/.bin/esbuild
+          banner="import{createRequire as __cr}from'node:module';const require=__cr(import.meta.url);"
+          # build-desktop-artifact.ts's own import.meta.main guard must not run its CLI in the bundle.
+          "$esbuild" scripts/verify-windows-desktop-artifact.ts --bundle --platform=node --format=esm \
+            --target=node24 --define:import.meta.main=false --banner:js="$banner" \
+            --outfile="$check/verify-windows-desktop-artifact.mjs"
+          "$esbuild" scripts/smoke-cli-archive.ts --bundle --platform=node --format=esm \
+            --target=node24 --banner:js="$banner" --outfile="$check/smoke-cli-archive.mjs"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: matrix.platform == 'linux'
+        with:
+          name: windows
+          if-no-files-found: error
+          retention-days: 1
+          compression-level: 1
+          path: ${{ runner.temp }}/windows/
+
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: release-${{ matrix.platform }}
@@ -158,8 +228,48 @@ jobs:
           name: notes
           path: ${{ runner.temp }}/notes/fork-commits.md
 
-  publish:
+  windows:
     needs: [check, build]
+    runs-on: windows-2025
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: bash
+    env:
+      TAG: ${{ needs.check.outputs.tag }}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: windows
+          path: windows
+
+      - name: Check the packaged natives
+        run: |
+          tar -C windows/check -xf windows/check/unpacked.tar
+          node windows/check/verify-windows-desktop-artifact.mjs \
+            --app-dir "$(cygpath -w "$PWD/windows/check/win-unpacked")" \
+            --arch x64 --build-version "${TAG#v}" --verbose
+
+      - name: Smoke-test the CLI archive
+        run: |
+          node windows/check/smoke-cli-archive.mjs --archive windows/release/t3-*-win32-x64.zip \
+            --expect-version "${TAG#v}"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-windows
+          if-no-files-found: error
+          compression-level: 0
+          # builder-debug.yml is electron-builder's config dump, not an update feed.
+          path: |
+            windows/release/*.exe
+            windows/release/*.blockmap
+            windows/release/*.yml
+            windows/release/*.zip
+            !windows/release/builder-debug.yml
+
+  publish:
+    needs: [check, build, windows]
     runs-on: ubuntu-latest
     env:
       TAG: ${{ needs.check.outputs.tag }}
@@ -190,7 +300,7 @@ jobs:
             cat notes/fork-commits.md
           } > "$RUNNER_TEMP/notes.md"
           # The CLI installer verifies its archive against this file.
-          (cd release && sha256sum t3-*.tar.gz > SHA256SUMS && cat SHA256SUMS)
+          (cd release && sha256sum t3-*.tar.gz t3-*.zip > SHA256SUMS && cat SHA256SUMS)
           # A rebuild replaces the release, so its tag must point at this run's commit.
           if gh release view "$TAG" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             gh release delete "$TAG" -R "$GITHUB_REPOSITORY" --yes --cleanup-tag
