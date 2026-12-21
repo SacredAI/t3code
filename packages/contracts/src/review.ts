@@ -1,5 +1,11 @@
 import * as Schema from "effect/Schema";
-import { GitRefName, NonBlankString, TrimmedNonEmptyString } from "./baseSchemas.ts";
+import {
+  GitRefName,
+  NonBlankString,
+  NonNegativeInt,
+  PositiveInt,
+  TrimmedNonEmptyString,
+} from "./baseSchemas.ts";
 import { GitCommandError } from "./git.ts";
 import { VcsError } from "./vcs.ts";
 
@@ -124,6 +130,54 @@ export const ReviewDiffFileContentsResult = Schema.Struct({
   newContents: Schema.String,
 });
 export type ReviewDiffFileContentsResult = typeof ReviewDiffFileContentsResult.Type;
+
+// A whole-file verdict from the syntax-aware diff; an ordinary mix of edits has none.
+export const ReviewSyntaxLabel = Schema.Literals(["whitespace-only", "comment-only", "moved-only"]);
+export type ReviewSyntaxLabel = typeof ReviewSyntaxLabel.Type;
+
+// Columns count UTF-16 code units; `end` is exclusive.
+export const ReviewSyntaxRange = Schema.Struct({
+  start: NonNegativeInt,
+  end: NonNegativeInt,
+});
+export type ReviewSyntaxRange = typeof ReviewSyntaxRange.Type;
+
+export const ReviewSyntaxLine = Schema.Struct({
+  line: PositiveInt,
+  // The line as the tool read it, so a client can skip a line that changed since.
+  text: Schema.String,
+  // Empty when the line only moved.
+  ranges: Schema.Array(ReviewSyntaxRange),
+});
+export type ReviewSyntaxLine = typeof ReviewSyntaxLine.Type;
+
+export const ReviewSyntaxOverlay = Schema.Union([
+  Schema.TaggedStruct("ready", {
+    label: Schema.NullOr(ReviewSyntaxLabel),
+    old: Schema.Array(ReviewSyntaxLine),
+    new: Schema.Array(ReviewSyntaxLine),
+  }),
+  // The server host has no omnidiff.
+  Schema.TaggedStruct("missing", {}),
+  // The server host's omnidiff predates the output format this server reads.
+  Schema.TaggedStruct("outdated", { version: Schema.NullOr(Schema.String) }),
+  // A side of the file exceeds the review file size limit.
+  Schema.TaggedStruct("too-large", {}),
+]);
+export type ReviewSyntaxOverlay = typeof ReviewSyntaxOverlay.Type;
+
+export class ReviewSyntaxOverlayError extends Schema.TaggedError<ReviewSyntaxOverlayError>()(
+  "ReviewSyntaxOverlayError",
+  {
+    path: Schema.String,
+    detail: Schema.String,
+    cause: Schema.optional(Schema.Defect()),
+  },
+) {
+  override get message(): string {
+    return `Syntax diff of ${this.path} failed: ${this.detail}`;
+  }
+}
 
 export const ReviewDiffPreviewResult = Schema.Struct({
   cwd: NonBlankString,

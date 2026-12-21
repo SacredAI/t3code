@@ -24003,5 +24003,16 @@
   "1c62629150f90c20": "Tous les dépôts de ce propriétaire",
   "d474542c17ada902": "Ajouter un remplacement",
   "8077d6efcae6cf94": "Chargement des tickets",
-  "cd87cdd348f8dc82": "Impossible de charger les tickets"
+  "cd87cdd348f8dc82": "Impossible de charger les tickets",
+  "d5673fb343e0df62": "Erreur inconnue.",
+  "4d82fa630ac57730": ["Échec du diff syntaxique : ", ["detail"]],
+  "224b53a17f590359": [
+    "omnidiff ",
+    ["version"],
+    " est trop ancien pour les diffs syntaxiques. Installez la version 0.8 ou ultérieure."
+  ],
+  "9ed20d476a39b2c8": "Espaces uniquement",
+  "74aa4e5be3365898": "Commentaires uniquement",
+  "2427743100d2b29e": "Déplacé uniquement",
+  "4488eda0d3daa897": "Trop volumineux pour un diff syntaxique."
 }

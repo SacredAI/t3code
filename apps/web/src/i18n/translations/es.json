@@ -23895,5 +23895,16 @@
   "1c62629150f90c20": "Todos los repositorios de este propietario",
   "d474542c17ada902": "Añadir anulación",
   "8077d6efcae6cf94": "Cargando issues",
-  "cd87cdd348f8dc82": "No se pudieron cargar las issues"
+  "cd87cdd348f8dc82": "No se pudieron cargar las issues",
+  "d5673fb343e0df62": "Error desconocido.",
+  "4d82fa630ac57730": ["Error en el diff sintáctico: ", ["detail"]],
+  "224b53a17f590359": [
+    "omnidiff ",
+    ["version"],
+    " es demasiado antiguo para los diffs sintácticos. Instala la versión 0.8 o posterior."
+  ],
+  "9ed20d476a39b2c8": "Solo espacios en blanco",
+  "74aa4e5be3365898": "Solo comentarios",
+  "2427743100d2b29e": "Solo movido",
+  "4488eda0d3daa897": "Demasiado grande para un diff sintáctico."
 }

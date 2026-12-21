@@ -65,6 +65,7 @@ vi.mock("~/state/review", () => ({
     branchCommits: () => state.commits,
     diffFilePatch: () => state.patch,
     diffFileContents: {},
+    syntaxOverlay: () => Atom.make(AsyncResult.initial()),
   },
 }));
 vi.mock("~/state/vcs", () => ({

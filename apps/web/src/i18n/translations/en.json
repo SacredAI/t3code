@@ -23589,5 +23589,16 @@
   "1c62629150f90c20": "All of this owner's repositories",
   "d474542c17ada902": "Add override",
   "8077d6efcae6cf94": "Loading issues",
-  "cd87cdd348f8dc82": "Could not load issues"
+  "cd87cdd348f8dc82": "Could not load issues",
+  "d5673fb343e0df62": "Unknown error.",
+  "4d82fa630ac57730": ["Syntax diff failed: ", ["detail"]],
+  "224b53a17f590359": [
+    "omnidiff ",
+    ["version"],
+    " is too old for syntax diffs. Install 0.8 or later."
+  ],
+  "9ed20d476a39b2c8": "Whitespace only",
+  "74aa4e5be3365898": "Comments only",
+  "2427743100d2b29e": "Moved only",
+  "4488eda0d3daa897": "Too large for a syntax diff."
 }

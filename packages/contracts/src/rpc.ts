@@ -196,6 +196,8 @@ import {
   ReviewDiffFileContentsInput,
   ReviewDiffFileContentsResult,
   ReviewDiffPreviewError,
+  ReviewSyntaxOverlay,
+  ReviewSyntaxOverlayError,
   ReviewDiffPreviewInput,
   ReviewDiffPreviewResult,
 } from "./review.ts";
@@ -613,6 +615,7 @@ export const WS_METHODS = {
   reviewGetBranchCommits: "review.getBranchCommits",
   reviewGetDiffPreview: "review.getDiffPreview",
   reviewGetDiffFileContents: "review.getDiffFileContents",
+  reviewGetSyntaxOverlay: "review.getSyntaxOverlay",
 
   terminalOpen: "terminal.open",
   terminalAttach: "terminal.attach",
@@ -2179,6 +2182,16 @@ const WsReviewGetDiffFileContentsRpc = Rpc.make(WS_METHODS.reviewGetDiffFileCont
   error: Schema.Union([ReviewDiffPreviewError, EnvironmentAuthorizationError]),
 });
 
+const WsReviewGetSyntaxOverlayRpc = Rpc.make(WS_METHODS.reviewGetSyntaxOverlay, {
+  payload: ReviewDiffFileContentsInput,
+  success: ReviewSyntaxOverlay,
+  error: Schema.Union([
+    ReviewDiffPreviewError,
+    ReviewSyntaxOverlayError,
+    EnvironmentAuthorizationError,
+  ]),
+});
+
 const WsTerminalOpenRpc = Rpc.make(WS_METHODS.terminalOpen, {
   payload: TerminalOpenInput,
   success: TerminalSessionSnapshot,
@@ -3000,6 +3013,7 @@ export const WsRpcGroup = RpcGroup.make(
   WsReviewGetBranchCommitsRpc,
   WsReviewGetDiffPreviewRpc,
   WsReviewGetDiffFileContentsRpc,
+  WsReviewGetSyntaxOverlayRpc,
   WsTerminalOpenRpc,
   WsTerminalAttachRpc,
   WsTerminalObserveRpc,

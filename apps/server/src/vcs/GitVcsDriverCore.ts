@@ -9205,10 +9205,13 @@ export const makeGitVcsDriverCore = Effect.fn("makeGitVcsDriverCore")(function* 
       return yield* fileError("fs.stat", `Diff path '${input.newPath}' is not a file.`);
     }
     if (info.size > BigInt(REVIEW_DIFF_FILE_MAX_OUTPUT_BYTES)) {
-      return yield* fileError(
-        "fs.stat",
-        `Diff file '${input.newPath}' exceeds the 1 MB expansion limit.`,
-      );
+      return yield* new GitCommandError({
+        operation: "GitVcsDriver.getReviewDiffFileContents.workingTree.fs.stat",
+        command: "fs.stat",
+        cwd: input.cwd,
+        detail: `Diff file '${input.newPath}' exceeds the 1 MB expansion limit.`,
+        outputLength: Number(info.size),
+      });
     }
 
     const bytes = yield* fileSystem

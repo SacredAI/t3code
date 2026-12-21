@@ -15,17 +15,21 @@ import {
   type ReviewDiffPreviewError,
   type ReviewDiffPreviewInput,
   type ReviewDiffPreviewResult,
+  type ReviewSyntaxOverlay,
+  type ReviewSyntaxOverlayError,
 } from "@t3tools/contracts";
 
 import * as ServerConfig from "../config.ts";
 import * as GitVcsDriver from "../vcs/GitVcsDriver.ts";
 import * as VcsDriverRegistry from "../vcs/VcsDriverRegistry.ts";
 import * as KnownWorkspaces from "../workspace/KnownWorkspaces.ts";
+import * as SyntaxDiff from "./SyntaxDiff.ts";
 
 const WORKSPACE_BOUND_SUBJECTS = {
   "ReviewService.getBranchCommits": "commit list",
   "ReviewService.getDiffPreview": "diff preview",
   "ReviewService.getDiffFileContents": "diff file contents",
+  "ReviewService.getSyntaxOverlay": "syntax overlay",
 } as const;
 
 export class ReviewService extends Context.Service<
@@ -40,6 +44,9 @@ export class ReviewService extends Context.Service<
     readonly getDiffFileContents: (
       input: ReviewDiffFileContentsInput,
     ) => Effect.Effect<ReviewDiffFileContentsResult, ReviewDiffPreviewError>;
+    readonly getSyntaxOverlay: (
+      input: ReviewDiffFileContentsInput,
+    ) => Effect.Effect<ReviewSyntaxOverlay, ReviewDiffPreviewError | ReviewSyntaxOverlayError>;
   }
 >()("t3/review/ReviewService") {}
 
@@ -51,6 +58,7 @@ export const make = Effect.gen(function* () {
   const vcsRegistry = yield* VcsDriverRegistry.VcsDriverRegistry;
   const git = yield* GitVcsDriver.GitVcsDriver;
   const knownWorkspaces = yield* KnownWorkspaces.KnownWorkspaces;
+  const syntaxDiff = yield* SyntaxDiff.SyntaxDiff;
 
   const canonicalizePath = (value: string) => {
     const resolvedPath = path.resolve(value);
@@ -144,11 +152,41 @@ export const make = Effect.gen(function* () {
     return yield* git.getReviewDiffFileContents(input);
   });
 
+  const getSyntaxOverlay: ReviewService["Service"]["getSyntaxOverlay"] = Effect.fn(
+    "ReviewService.getSyntaxOverlay",
+  )(function* (input) {
+    yield* assertWorkspaceBoundCwd("ReviewService.getSyntaxOverlay", input.cwd);
+
+    const handle = yield* vcsRegistry.detect({ cwd: input.cwd, requestedKind: "auto" });
+    if (handle?.kind !== "git") {
+      return yield* new VcsUnsupportedOperationError({
+        operation: "ReviewService.getSyntaxOverlay",
+        kind: handle?.kind ?? "unknown",
+        detail: "Syntax-aware diffs currently require a Git repository.",
+      });
+    }
+
+    return yield* syntaxDiff
+      .overlay({
+        oldPath: input.oldPath,
+        newPath: input.newPath,
+        contents: git.getReviewDiffFileContents(input),
+      })
+      .pipe(
+        // Git sets outputLength only when a read exceeds its output limit.
+        Effect.catchIf(
+          (error) => error._tag === "GitCommandError" && error.outputLength !== undefined,
+          () => Effect.succeed({ _tag: "too-large" as const }),
+        ),
+      );
+  });
+
   return ReviewService.of({
     getBranchCommits,
     getDiffPreview,
     getDiffFileContents,
+    getSyntaxOverlay,
   });
 });
 
-export const layer = Layer.effect(ReviewService, make);
+export const layer = Layer.effect(ReviewService, make).pipe(Layer.provide(SyntaxDiff.layer));

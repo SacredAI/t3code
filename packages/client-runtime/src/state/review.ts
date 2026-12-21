@@ -1,4 +1,5 @@
 import {
+  type ReviewDiffFileContentsInput,
   type ReviewDiffPreviewInput,
   type ReviewDiffPreviewResult,
   type ReviewDiffPreviewSource,
@@ -260,6 +261,13 @@ export function createReviewEnvironmentAtoms<R, E>(
                 );
           }),
         ),
+    }),
+    /** Keyed by `cacheKey` too, so a newer preview of the same file reads it again. */
+    syntaxOverlay: createEnvironmentQueryAtomFamily(runtime, {
+      label: "environment-data:review:syntax-overlay",
+      staleTimeMs: 5 * 60_000,
+      execute: (input: { request: ReviewDiffFileContentsInput; cacheKey: string }) =>
+        request(WS_METHODS.reviewGetSyntaxOverlay, input.request),
     }),
     diffFileContents: createEnvironmentRpcCommand(runtime, {
       label: "environment-data:review:diff-file-contents",

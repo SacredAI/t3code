@@ -167,6 +167,8 @@ interface AnnotatableCodeViewProps {
     fileKey: string;
     fileVersion: number;
     collapsed: boolean;
+    /** Changes to it redraw the file, for decorations its `onPostRender` adds. */
+    decorationKey?: string;
   }>;
   pendingFiles: ReadonlyArray<FileDiffMetadata>;
   sectionId: string;
@@ -319,7 +321,7 @@ export function AnnotatableCodeView({
     }
   }
   const items: CodeViewDiffItem<DiffCommentAnnotationGroup>[] = files.map(
-    ({ fileDiff, filePath, fileKey, fileVersion, collapsed }) => {
+    ({ fileDiff, filePath, fileKey, fileVersion, collapsed, decorationKey }) => {
       const fileComments = commentsByFilePath?.get(filePath);
       const hasDraftForFile = draftEntry !== null && draft?.fileKey === fileKey;
       const imagePath = imagePreviewPath?.(fileDiff) ?? null;
@@ -352,7 +354,7 @@ export function AnnotatableCodeView({
           });
         }
       }
-      let versionInput = `${fileVersion}:${collapsed ? "1" : "0"}:${imagePath ?? ""}:`;
+      let versionInput = `${fileVersion}:${collapsed ? "1" : "0"}:${imagePath ?? ""}:${decorationKey ?? ""}:`;
       if (annotations.length > 0) {
         let firstEntry = true;
         for (const annotation of annotations) {
