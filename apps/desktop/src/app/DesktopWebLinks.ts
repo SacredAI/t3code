@@ -23,7 +23,8 @@ export const isWebPageFile = (path: string) => /\.x?html?$/i.test(path);
 /** Teams and Outlook send a link through these Microsoft pages, which check it before it opens. */
 const isSafeLinksPage = ({ hostname, pathname }: URL) =>
   hostname.endsWith(".safelinks.protection.outlook.com") ||
-  (hostname === "statics.teams.cdn.office.net" &&
+  // Teams serves its page from several Microsoft CDN hosts.
+  ((hostname === "statics.teams.cdn.office.net" || hostname.endsWith(".static.microsoft")) &&
     pathname.startsWith("/evergreen-assets/safelinks/"));
 
 /** The pull request link that `url` is, or that it carries through a Microsoft link check. */

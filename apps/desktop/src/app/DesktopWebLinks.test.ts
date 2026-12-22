@@ -85,8 +85,14 @@ const makeWindow = (settings: Partial<ClientSettings> = {}) => {
 
 const externalLinkBrowser = { bundleId: "net.imput.helium", name: "Helium" };
 const pullRequest = "https://github.com/Effect-TS/effect/pull/9339";
-const inTeamsPage = (link: string, parameter = "url") =>
-  `https://statics.teams.cdn.office.net/evergreen-assets/safelinks/1/atp-safelinks.html?locale=en-us&${parameter}=${encodeURIComponent(link)}`;
+const inTeamsPage = (
+  link: string,
+  { host = "teams.public.onecdn.static.microsoft", parameter = "url" } = {},
+) =>
+  `https://${host}/evergreen-assets/safelinks/2/atp-safelinks.html?${parameter}=${encodeURIComponent(link)}` +
+  `&locale=en-us&dest=${encodeURIComponent("https://teams.microsoft.com/api/mt/part/au/beta/atpsafelinks/geturlreputationsitev2/")}` +
+  `&pc=abc&wau=${encodeURIComponent("https://aus01.safelinks.protection.outlook.com/GetUrlReputation")}` +
+  "&si=1&sd=1&ce=prod&cv=1&ssid=1&ring=general&clickparams=abc&bg=%23fff&fg=%23000&fg2=%23000";
 const inSafeLink = (link: string, host = "aus01.safelinks.protection.outlook.com") =>
   `https://${host}/?url=${encodeURIComponent(link)}&data=05%7C02&reserved=0`;
 
@@ -98,7 +104,8 @@ describe("DesktopWebLinks", () => {
       const offeredLinks = [
         pullRequest,
         inTeamsPage(pullRequest),
-        inTeamsPage(pullRequest, "undocumented"),
+        inTeamsPage(pullRequest, { host: "statics.teams.cdn.office.net" }),
+        inTeamsPage(pullRequest, { parameter: "undocumented" }),
         inSafeLink(pullRequest),
         inTeamsPage(inSafeLink(pullRequest)),
       ];
@@ -106,6 +113,8 @@ describe("DesktopWebLinks", () => {
         "https://example.com/docs",
         "https://github.com/Effect-TS/effect/issues/1",
         inTeamsPage("https://example.com/docs"),
+        inTeamsPage(pullRequest, { host: "evilstatic.microsoft" }),
+        inTeamsPage(pullRequest, { host: "onecdn.static.microsoft.example.com" }),
         inSafeLink("https://example.com/docs"),
         inSafeLink(pullRequest, "safelinks.protection.outlook.com.example.com"),
         inSafeLink(pullRequest, "evilsafelinks.protection.outlook.com"),
