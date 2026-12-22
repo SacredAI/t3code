@@ -3,6 +3,7 @@ import { type DeviceHubAccess, withDeviceHubQuery } from "../device/hubAccess.ts
 import {
   PREVIEW_STREAM_HOST_SETUP_CLOSE_CODE,
   PREVIEW_STREAM_UNAVAILABLE_CLOSE_CODE,
+  type DesktopPreviewAnnotationTheme,
   type PreviewStreamHostSetup,
   type PreviewViewportSetting,
 } from "@t3tools/contracts";
@@ -20,6 +21,8 @@ export type PreviewStreamMouseButton = "none" | "left" | "middle" | "right";
 
 export interface PreviewStreamControl {
   readonly canOperate: boolean;
+  /** Whether this viewer may put the annotation overlay on the page. */
+  readonly canAnnotate: boolean;
   readonly controller: "agent" | "you" | "another-viewer" | "unclaimed";
   readonly generation: number;
   readonly dialog: null | {
@@ -109,7 +112,17 @@ export type PreviewStreamInput =
   | { readonly type: "reload"; readonly ignoreCache?: boolean }
   | { readonly type: "stopLoading" }
   | { readonly type: "probe"; readonly x: number; readonly y: number }
-  | { readonly type: "selectMenu"; readonly id: string; readonly index: number };
+  | { readonly type: "selectMenu"; readonly id: string; readonly index: number }
+  /** Takes control, then puts the annotation overlay on the page until `onAnnotationEnded`. */
+  | {
+      readonly type: "annotate";
+      readonly id: string;
+      readonly theme: DesktopPreviewAnnotationTheme;
+      readonly sendEnabled: boolean;
+      readonly takeFocus: boolean;
+    }
+  | { readonly type: "annotateSendEnabled"; readonly enabled: boolean }
+  | { readonly type: "annotateCancel" };
 
 export interface PreviewStreamDownload {
   readonly fileName: string;
@@ -236,6 +249,8 @@ export interface PreviewStreamEvents {
   readonly onFileChooser?: (chooser: PreviewStreamFileChooser | null) => void;
   /** `null` when the page withdraws the menu or the connection that offered it ends. */
   readonly onSelectMenu?: (menu: PreviewStreamSelectMenu | null) => void;
+  /** The `annotate` input with this id is over; `result` is an encoded PreviewAnnotationPickResult. */
+  readonly onAnnotationEnded?: (id: string, result: unknown) => void;
   readonly onConnectedChange: (connected: boolean) => void;
   /** The upgrade was refused; refresh access and start a new client. */
   readonly onUnauthorized: () => void;
@@ -344,6 +359,7 @@ export function createPreviewStreamClient(
         height,
         editable,
         canOperate,
+        canAnnotate,
         controller,
         generation,
         dialog,
@@ -358,6 +374,7 @@ export function createPreviewStreamClient(
         tabId,
         options,
         selectedIndex,
+        result,
         message: reason,
       } = message as Record<string, unknown>;
       if (type === "frameCapSupported") {
@@ -393,6 +410,8 @@ export function createPreviewStreamClient(
         events.onSelectMenu?.({ id, options, selectedIndex, x, y, width, height });
       } else if (type === "selectMenuClosed" && typeof id === "string") {
         if (selectMenu === id) withdrawSelectMenu();
+      } else if (type === "annotationEnded" && typeof id === "string") {
+        events.onAnnotationEnded?.(id, result);
       } else if (type === "fileChooserClosed" && typeof id === "string") {
         if (fileChooser !== id) return;
         fileChooser = null;
@@ -442,6 +461,7 @@ export function createPreviewStreamClient(
       ) {
         const nextControl: PreviewStreamControl = {
           canOperate,
+          canAnnotate: canAnnotate === true,
           controller,
           generation,
           dialog,
@@ -491,7 +511,8 @@ export function createPreviewStreamClient(
     send: (input) => {
       if (socket?.readyState !== WebSocket.OPEN) return false;
       if (!control?.canOperate) return false;
-      if (input.type !== "takeControl" && control.controller !== "you") return false;
+      if (input.type !== "takeControl" && input.type !== "annotate" && control.controller !== "you")
+        return false;
       socket.send(JSON.stringify(input));
       return true;
     },

@@ -3147,6 +3147,82 @@ it.live("a click on a native select offers its options to the viewer and takes i
   ).pipe(Effect.provide(layer)),
 );
 
+it.live("a viewer annotates a streamed page with the desktop app's overlay", () =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const { page, viewer, click, evaluate } = yield* realSelectPage("");
+      const document = `data:text/html,${encodeURIComponent(
+        `<button id="save" style="position: absolute; left: 40px; top: 60px; width: 200px; height: 30px">Save</button>
+        <script>
+          const keys = [];
+          let saves = 0;
+          addEventListener("keydown", (event) => keys.push(event.key), true);
+          document.querySelector("#save").addEventListener("click", () => saves++);
+        </script>`,
+      )}`;
+      const open = Effect.promise(() => page.goto(document));
+      const overlay = (state: "attached" | "detached") =>
+        Effect.promise(() => page.waitForSelector("[data-t3code-annotation-ui]", { state }));
+      const annotate = (id: string) =>
+        viewer
+          .input({ type: "annotate", id, theme: {}, sendEnabled: false, takeFocus: true })
+          .pipe(Effect.andThen(overlay("attached")));
+      const press = (key: string, text?: string) =>
+        viewer.input({ type: "key", action: "down", key, code: "", text, modifiers: 0 });
+      const ended = Effect.gen(function* () {
+        for (;;) {
+          const next = yield* Queue.take(viewer.output);
+          if (next._tag === "annotationEnded") return next;
+        }
+      });
+      yield* open;
+      yield* viewer.input({ type: "releaseControl" });
+
+      yield* annotate("submitted");
+      yield* click(140, 75);
+      yield* Effect.promise(() => page.waitForSelector("[data-t3code-annotation-ui]:focus-within"));
+      for (const key of "Big") yield* press(key, key);
+      yield* press("Enter", "\r");
+      const submitted = yield* ended;
+      expect(submitted).toMatchObject({
+        id: "submitted",
+        result: {
+          submission: "attach",
+          annotation: {
+            comment: "Big",
+            elements: [
+              {
+                element: { selector: "#save" },
+                rect: { x: 40, y: 60, width: 200, height: 30 },
+              },
+            ],
+            screenshot: { dataUrl: expect.stringMatching(/^data:image\/png;base64,/) },
+          },
+        },
+      });
+      yield* overlay("detached");
+      expect(yield* evaluate("({ keys, saves })"), "the page saw none of it").toEqual({
+        keys: [],
+        saves: 0,
+      });
+
+      yield* annotate("left");
+      yield* open;
+      expect(yield* ended).toMatchObject({ id: "left", result: "interrupted" });
+
+      yield* annotate("closed");
+      yield* press("Escape");
+      expect(yield* ended).toMatchObject({ id: "closed", result: null });
+
+      yield* annotate("released");
+      yield* viewer.input({ type: "releaseControl" });
+      expect(yield* ended).toMatchObject({ id: "released", result: "interrupted" });
+      yield* Effect.promise(() => page.mouse.click(140, 75));
+      expect(yield* evaluate("saves"), "an agent's click reaches the page").toBe(1);
+    }),
+  ).pipe(Effect.provide(layer)),
+);
+
 it.live("a select in a same-origin frame is offered where the viewer sees it", () =>
   Effect.scoped(
     Effect.gen(function* () {

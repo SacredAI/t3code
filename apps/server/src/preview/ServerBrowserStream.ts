@@ -239,6 +239,7 @@ const makeHandler = Effect.fnUntraced(function* (browser: ServerBrowser.ServerBr
             case "fileChooserClosed":
             case "selectMenu":
             case "selectMenuClosed":
+            case "annotationEnded":
             case "popup":
             case "pointer":
             case "probe": {

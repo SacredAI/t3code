@@ -68,6 +68,14 @@ through `/api/preview/tunnel` on the environment's own origin:
   on Linux, `lsof` on macOS), and a connection whose owner cannot be read is refused. On Windows
   the listeners do not check the owner.
 
+## Streamed pages reuse the desktop's annotation overlay
+
+[`PickPreload.ts`](../../apps/desktop/src/preview/PickPreload.ts) is an Electron preload on the
+desktop, and the server also bundles it into the pages it streams. There
+[`StreamedGuest.ts`](../../apps/desktop/src/preview/StreamedGuest.ts) replaces `electron` and the
+page-world bridge, so the overlay may use Electron only through those two imports. It runs in an
+isolated world: in the page's own, a page could submit annotations as the person.
+
 ## Access and process ownership are separate
 
 - Tailscale supplies an endpoint for normal pairing; auth remains the environment's responsibility.

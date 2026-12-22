@@ -296,7 +296,7 @@ const VALUE_TOO_LONG = "A password field holds a value too long to hide, so no s
 const frameSessions = new WeakMap<Frame, Promise<CDPSession>>();
 
 /** Returns undefined on failure or frame timeout. */
-const answered = <A>(promise: Promise<A>, limitMs = FRAME_ANSWER_MS) => {
+export const answered = <A>(promise: Promise<A>, limitMs = FRAME_ANSWER_MS) => {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const late = new Promise<undefined>((resolve) => {
     timer = setTimeout(() => resolve(undefined), limitMs);
@@ -460,7 +460,7 @@ const maskTree = (tree: string, dotted: RegExp) =>
     .join("\n");
 
 /** Chromium sizes the capture, so the reported size is read from the PNG header. */
-const pngSize = (base64: string) => {
+export const pngSize = (base64: string) => {
   const header = Buffer.from(base64.slice(0, 32), "base64");
   return { width: header.readUInt32BE(16), height: header.readUInt32BE(20) };
 };
@@ -570,6 +570,14 @@ export const captureViewport = async (
   options: {
     readonly format: "png" | "jpeg";
     readonly quality?: number;
+    /** In CSS px from the document's top left; `scale` is relative to the device's pixels. */
+    readonly clip?: {
+      readonly x: number;
+      readonly y: number;
+      readonly width: number;
+      readonly height: number;
+      readonly scale: number;
+    };
     readonly maxWidth?: number;
     readonly maxHeight?: number;
     readonly timeoutMs?: number;
@@ -580,6 +588,7 @@ export const captureViewport = async (
   const capture = cdp.send("Page.captureScreenshot", {
     format: options.format,
     ...(options.quality === undefined ? {} : { quality: options.quality }),
+    ...(options.clip === undefined ? {} : { clip: options.clip }),
   });
   let timer: ReturnType<typeof setTimeout> | undefined;
   const expired = new Promise<never>((_, reject) => {

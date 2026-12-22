@@ -15,11 +15,14 @@ import {
   type PreviewStreamViewport,
   previewStreamHostSetupMessage,
 } from "@t3tools/client-runtime/preview/server-browser-stream";
-import type {
-  EnvironmentId,
-  PreviewStreamHostSetup,
-  PreviewViewportSetting,
+import {
+  type DesktopPreviewBridge,
+  type EnvironmentId,
+  PreviewAnnotationPickResultSchema,
+  type PreviewStreamHostSetup,
+  type PreviewViewportSetting,
 } from "@t3tools/contracts";
+import * as Schema from "effect/Schema";
 import {
   type ClipboardEvent,
   type FormEvent,
@@ -48,6 +51,12 @@ import { useStableCallback } from "~/hooks/useStableCallback";
 import { cn } from "~/lib/utils";
 import { refreshPreviewStreamAccess, usePreviewStreamAccess } from "~/state/previewStream";
 import { observeResize } from "~/lib/observeResize";
+import { randomUUID } from "~/lib/utils";
+import { readPreviewAnnotationTheme } from "./annotationTheme";
+
+const decodePickResult = Schema.decodeUnknownPromise(
+  Schema.NullOr(PreviewAnnotationPickResultSchema),
+);
 
 export interface ServerBrowserHandle {
   readonly navigate: (url: string) => void;
@@ -56,7 +65,14 @@ export interface ServerBrowserHandle {
   readonly stopLoading: () => void;
   readonly viewport: (setting: PreviewViewportSetting) => void;
   readonly canvas: () => HTMLCanvasElement | null;
+  /** The overlay as the desktop's bridge offers it, for this tab and without dictation. */
+  readonly annotation: PreviewAnnotationHost;
 }
+
+export type PreviewAnnotationHost = Pick<
+  DesktopPreviewBridge,
+  "pickElement" | "cancelPickElement" | "setAnnotationSendEnabled"
+>;
 
 const RESIZE_THROTTLE_MS = 150;
 // Shrink hysteresis avoids reconnecting the WS/CDP stream on small layout jitter.
@@ -230,6 +246,10 @@ export function ServerBrowserSurface(props: {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const inputRef = useRef<HTMLTextAreaElement | null>(null);
   const keySentRef = useRef(false);
+  const annotationSendRef = useRef(false);
+  const pickRef = useRef<{ readonly id: string; readonly end: (result: unknown) => void } | null>(
+    null,
+  );
   const clientRef = useRef<PreviewStreamClient | null>(null);
   const viewportRef = useRef<PreviewStreamViewport | null>(null);
   const sizeRef = useRef<{ width: number; height: number } | null>(null);
@@ -320,6 +340,11 @@ export function ServerBrowserSurface(props: {
   // Keep clearInput stable: a new identity reconnects the stream.
   const send = (input: PreviewStreamInput) => {
     clientRef.current?.send(input);
+  };
+
+  const endPick = (result: unknown) => {
+    pickRef.current?.end(result);
+    pickRef.current = null;
   };
 
   const clearInput = () => {
@@ -454,6 +479,32 @@ export function ServerBrowserSurface(props: {
       stopLoading: () => send({ type: "stopLoading" }),
       viewport: (setting) => send({ type: "viewport", setting }),
       canvas: () => (!pdfUrl && hasFrameRef.current ? canvasRef.current : null),
+      annotation: {
+        pickElement: (_tabId, _voice, takeFocus) => {
+          endPick(null);
+          const id = randomUUID();
+          const { promise, resolve } = Promise.withResolvers<unknown>();
+          pickRef.current = { id, end: resolve };
+          const sent = clientRef.current?.send({
+            type: "annotate",
+            id,
+            theme: readPreviewAnnotationTheme(),
+            sendEnabled: annotationSendRef.current,
+            takeFocus,
+          });
+          if (!sent) endPick("interrupted");
+          else if (takeFocus) focusInput();
+          return promise.then(decodePickResult);
+        },
+        cancelPickElement: async () => {
+          send({ type: "annotateCancel" });
+          endPick(null);
+        },
+        setAnnotationSendEnabled: async (_tabId, enabled) => {
+          annotationSendRef.current = enabled;
+          if (pickRef.current) send({ type: "annotateSendEnabled", enabled });
+        },
+      },
     }),
     [pdfUrl, send],
   );
@@ -570,6 +621,9 @@ export function ServerBrowserSurface(props: {
         onPopup: popupOpened,
         onFileChooser: setFileChooser,
         onSelectMenu: setSelectMenu,
+        onAnnotationEnded: (id, result) => {
+          if (pickRef.current?.id === id) endPick(result);
+        },
         onViewport: (viewport) => {
           viewportRef.current = viewport;
           viewportChanged(viewport);
@@ -615,6 +669,7 @@ export function ServerBrowserSurface(props: {
             return;
           }
           syncNoFrameTimer(true);
+          endPick("interrupted");
           setFileChooser(null);
           controlRef.current = null;
           setControl(null);
@@ -644,6 +699,7 @@ export function ServerBrowserSurface(props: {
       syncNoFrameTimer(true);
       if (refreshTimer !== null) clearTimeout(refreshTimer);
       client.stop();
+      endPick("interrupted");
       if (clientRef.current === client) clientRef.current = null;
       controlRef.current = null;
       setControl(null);
@@ -655,6 +711,7 @@ export function ServerBrowserSurface(props: {
     accessDenied,
     capGeneration,
     clearInput,
+    endPick,
     environmentId,
     followSize,
     hostSetup,
@@ -844,6 +901,22 @@ export function ServerBrowserSurface(props: {
     }
   };
 
+  // Else the page keeps its hover, and the annotation overlay its highlight, once the mouse is gone.
+  const handlePointerLeave = (event: PointerEvent<HTMLCanvasElement>) => {
+    if (event.pointerType !== "mouse" || mouseButtonsRef.current !== 0) return;
+    pendingMoveRef.current = {
+      type: "mouse",
+      action: "move",
+      x: -1,
+      y: -1,
+      button: "none",
+      buttons: 0,
+      clickCount: 0,
+      modifiers: 0,
+    };
+    scheduleFlush();
+  };
+
   // Chromium runs a thumb button's back/forward on mouseup in this document, which
   // would move the app's router. Cancel it and send the press to the preview, as
   // the toolbar does.
@@ -1003,6 +1076,7 @@ export function ServerBrowserSurface(props: {
           onPointerMove={handlePointer}
           onPointerUp={handlePointer}
           onPointerCancel={handlePointer}
+          onPointerLeave={handlePointerLeave}
           onMouseDown={(event) => event.preventDefault()}
           onContextMenu={(event) => event.preventDefault()}
         />

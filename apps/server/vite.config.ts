@@ -10,6 +10,7 @@ import { loadRepoEnv } from "../../scripts/lib/public-config.ts";
 import { resolveTaggedSourceVersion } from "../../scripts/lib/tagged-source-version.ts";
 import rootPackageJson from "../../package.json" with { type: "json" };
 import packageJson from "./package.json" with { type: "json" };
+import { bundleAnnotationOverlay } from "./scripts/annotationOverlay.ts";
 import { WeightedShardSequencer } from "./src/testUtils/weightedShardSequencer.ts";
 
 // NSIS install time tracks file count, not bytes.
@@ -33,6 +34,7 @@ const serverAssets = Object.fromEntries(
 
 const repoEnv = loadRepoEnv();
 const serverManifestPath = NodePath.join(import.meta.dirname, "package.json");
+const annotationOverlayPath = NodePath.join(sourceDir, "preview/annotationOverlay.ts");
 // The desktop packager passes APP_VERSION; it can equal the manifest at a commit tagged otherwise.
 const buildVersion =
   process.env.APP_VERSION?.trim() ||
@@ -111,6 +113,14 @@ export default mergeConfig(
               code: JSON.stringify({ ...packageJson, version: buildVersion }),
               moduleType: "json",
             };
+          },
+        },
+        {
+          name: "t3code:annotation-overlay",
+          async load(id) {
+            if (NodePath.resolve(id) !== annotationOverlayPath) return;
+            const overlay = JSON.stringify(await bundleAnnotationOverlay());
+            return `export const annotationOverlay = async () => (${overlay});\n`;
           },
         },
       ],

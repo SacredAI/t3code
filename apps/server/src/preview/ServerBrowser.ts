@@ -85,6 +85,7 @@ import * as ServerEnvironment from "../environment/ServerEnvironment.ts";
 import * as PreviewAutomationBroker from "../mcp/PreviewAutomationBroker.ts";
 import * as DesktopBrowserChannel from "./DesktopBrowserChannel.ts";
 import * as PreviewAgentActivity from "./PreviewAgentActivity.ts";
+import { makePageAnnotation } from "./PageAnnotation.ts";
 import * as PreviewManager from "./Manager.ts";
 import * as ServerBrowserPage from "./ServerBrowserPage.ts";
 import * as PreviewBrowser from "./PreviewBrowser.ts";
@@ -257,6 +258,7 @@ export type ServerBrowserViewerOutput =
   | {
       readonly _tag: "control";
       readonly canOperate: boolean;
+      readonly canAnnotate: boolean;
       readonly controller: "agent" | "you" | "another-viewer" | "unclaimed";
       readonly generation: number;
       readonly dialog: {
@@ -299,6 +301,8 @@ export type ServerBrowserViewerOutput =
       readonly height: number;
     }
   | { readonly _tag: "selectMenuClosed"; readonly id: string }
+  /** `result` is a PreviewAnnotationPickResult, or null once the person closed the overlay. */
+  | { readonly _tag: "annotationEnded"; readonly id: string; readonly result: unknown }
   | { readonly _tag: "popup"; readonly tabId: string }
   | {
       readonly _tag: "download";
@@ -441,6 +445,8 @@ interface ServerTab {
   readonly networkEntries: Array<PreviewAutomationNetworkEntry>;
   readonly actionTimeline: Array<PreviewAutomationActionEvent>;
   readonly control: SessionControl;
+  /** Absent for a desktop page, whose own app puts the overlay on it. */
+  readonly annotation: ReturnType<typeof makePageAnnotation> | null;
   agentOperating: boolean;
   fileChooserIntercepted: boolean;
   readonly onFileChooser: (chooser: FileChooser) => void;
@@ -762,6 +768,7 @@ const make = Effect.gen(function* () {
       viewer.push({
         _tag: "control",
         canOperate: viewer.canOperate,
+        canAnnotate: viewer.canOperate && tab.annotation !== null,
         controller:
           tab.control.controller === viewer.id
             ? "you"
@@ -1314,6 +1321,12 @@ const make = Effect.gen(function* () {
       networkEntries: [],
       actionTimeline: [],
       control,
+      annotation: desktop
+        ? null
+        : makePageAnnotation(cdp, {
+            withCaptureLock: (capture) => withCaptureLock(tab, capture),
+            onError: (cause) => runFork(Effect.logWarning("preview annotation failed", { cause })),
+          }),
       agentOperating: false,
       fileChooserIntercepted: false,
       onFileChooser: (chooser) => {
@@ -1382,6 +1395,7 @@ const make = Effect.gen(function* () {
     // precedes this override, so its Sec-CH-UA brands still name HeadlessChrome.
     if (!desktop) await contextsProvider.presentAsChrome(cdp, host);
     if (!desktop) await recordCopies(cdp);
+    await tab.annotation?.install();
     cdp.on("Runtime.bindingCalled", ({ name, executionContextId }) => {
       if (name === TITLE_BINDING) return titleChanged(tab, executionContextId);
     });
@@ -3664,6 +3678,12 @@ const make = Effect.gen(function* () {
           settleOnAuth(tab, () => tab.page.reload(VIEWER_NAVIGATION_OPTIONS)),
         );
         return;
+      case "annotateSendEnabled":
+        await tab.annotation?.setSendEnabled(message.enabled === true);
+        return;
+      case "annotateCancel":
+        await tab.annotation?.cancel();
+        return;
       case "selectMenu": {
         const offer = viewer.selectMenu;
         if (!offer || message.id !== offer.id || typeof message.index !== "number") return;
@@ -3849,6 +3869,7 @@ const make = Effect.gen(function* () {
             "fileChooser",
             "selectMenu",
             "selectMenuClosed",
+            "annotationEnded",
           ].includes(next._tag)
         ) {
           const dropped = runSyncExit(Queue.clear(output));
@@ -3901,6 +3922,7 @@ const make = Effect.gen(function* () {
         Effect.promise(async () => {
           await tab.control.disconnect(viewer.id, async () => {
             await releaseViewerInput(viewer, session);
+            await tab.annotation?.cancel();
             viewer.requestedSize = null;
           });
           tab.viewers.delete(viewer);
@@ -4060,12 +4082,30 @@ const make = Effect.gen(function* () {
             } else if (message.type === "releaseControl") {
               const releasing = tab.control.release(viewer.id, async () => {
                 await releaseViewerInput(viewer, session);
+                await tab.annotation?.cancel();
                 viewer.requestedSize = null;
                 // The released viewer's size no longer applies to a hidden desktop tab.
                 if (tab.desktop && !tab.closing) await applySetting(tab, tab.setting);
               });
               broadcastControl(tab);
               await releasing;
+            } else if (message.type === "annotate" && typeof message.id === "string") {
+              const { id, theme, sendEnabled, takeFocus } = message;
+              const end = (result: unknown) => viewer.push({ _tag: "annotationEnded", id, result });
+              try {
+                const taking = tab.control.take(viewer.id);
+                broadcastControl(tab);
+                await taking;
+                await tab.control.human(viewer.id, async () =>
+                  tab.annotation?.start(
+                    { theme, sendEnabled: sendEnabled === true, takeFocus: takeFocus === true },
+                    end,
+                  ),
+                );
+              } catch (cause) {
+                end(null);
+                throw cause;
+              }
             } else if (
               message.type === "dialog" &&
               tab.control.controller === viewer.id &&

@@ -6,6 +6,7 @@ import type {
   PreviewStreamEvents,
   PreviewStreamInput,
 } from "@t3tools/client-runtime/preview/server-browser-stream";
+import { createRef, type Ref } from "react";
 import { describe, expect, it, vi } from "vite-plus/test";
 import { userEvent } from "vite-plus/test/browser";
 
@@ -35,7 +36,7 @@ vi.mock(import("~/state/previewStream"), async (original) => ({
   usePreviewStreamAccess: () => mocks.access as never,
 }));
 
-import { ServerBrowserSurface } from "./ServerBrowserSurface";
+import { type ServerBrowserHandle, ServerBrowserSurface } from "./ServerBrowserSurface";
 
 function setup() {
   mocks.sent.length = 0;
@@ -51,7 +52,10 @@ function setup() {
   }));
 }
 
-async function renderSurface(controller: PreviewStreamControl["controller"]) {
+async function renderSurface(
+  controller: PreviewStreamControl["controller"],
+  ref: Ref<ServerBrowserHandle> = null,
+) {
   const container = document.createElement("div");
   container.style.cssText = "width: 400px; height: 300px; display: flex;";
   await using stack = new AsyncDisposableStack();
@@ -64,6 +68,7 @@ async function renderSurface(controller: PreviewStreamControl["controller"]) {
         visible
         followSize={false}
         className="flex-1"
+        ref={ref}
       />,
       { container },
     ),
@@ -71,7 +76,13 @@ async function renderSurface(controller: PreviewStreamControl["controller"]) {
   await vi.waitFor(() => expect(mocks.createClient).toHaveBeenCalled());
   const handlers = mocks.createClient.mock.calls.at(-1)![1];
   await act(() =>
-    handlers.onControl?.({ canOperate: true, controller, generation: 1, dialog: null }),
+    handlers.onControl?.({
+      canOperate: true,
+      canAnnotate: true,
+      controller,
+      generation: 1,
+      dialog: null,
+    }),
   );
   mocks.sent.length = 0;
   const input = container.querySelector("textarea")!;
@@ -412,7 +423,13 @@ describe("ServerBrowserSurface frames", () => {
     const emitControl = async (dialog: PreviewStreamControl["dialog"]) => {
       const handlers = mocks.createClient.mock.calls.at(-1)![1];
       await act(() =>
-        handlers.onControl?.({ canOperate: true, controller: "you", generation: 1, dialog }),
+        handlers.onControl?.({
+          canOperate: true,
+          canAnnotate: true,
+          controller: "you",
+          generation: 1,
+          dialog,
+        }),
       );
     };
     const reconnect = async () => {
@@ -540,5 +557,30 @@ describe("ServerBrowserSurface frame cap", () => {
     ];
     expect(second.maxWidth).toBeGreaterThan(first.maxWidth);
     expect(second.maxHeight).toBeGreaterThan(first.maxHeight);
+  });
+});
+
+describe("ServerBrowserSurface annotations", () => {
+  it("answers a pick with its own result, and as interrupted when the connection drops", async () => {
+    setup();
+    const ref = createRef<ServerBrowserHandle>();
+    const { screen } = await renderSurface("you", ref);
+    await using _screen = screen;
+    const handlers = mocks.createClient.mock.calls.at(-1)![1];
+    const pick = () => {
+      const result = ref.current!.annotation.pickElement("tab-copy", undefined, false);
+      const sent = mocks.sent.findLast((input) => input.type === "annotate")!;
+      return { result, id: sent.id };
+    };
+    const replaced = pick();
+    const closed = pick();
+    await expect(replaced.result).resolves.toBeNull();
+    handlers.onAnnotationEnded?.(replaced.id, "interrupted");
+    handlers.onAnnotationEnded?.(closed.id, null);
+    await expect(closed.result).resolves.toBeNull();
+
+    const dropped = pick();
+    await act(() => handlers.onConnectedChange(false));
+    await expect(dropped.result).resolves.toBe("interrupted");
   });
 });

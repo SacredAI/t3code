@@ -99,7 +99,12 @@ import {
   useDesktopLoadsLoopback,
   useRendersServerTabNatively,
 } from "~/browser/previewRuntime";
-import { ServerBrowserSurface, type ServerBrowserHandle } from "~/browser/ServerBrowserSurface";
+import {
+  type PreviewAnnotationHost,
+  ServerBrowserSurface,
+  type ServerBrowserHandle,
+} from "~/browser/ServerBrowserSurface";
+import type { PreviewStreamControl } from "@t3tools/client-runtime/preview/server-browser-stream";
 import { cn } from "~/lib/utils";
 import { useBrowserSurfaceStore } from "~/browser/browserSurfaceStore";
 import { usePreviewSession } from "./usePreviewSession";
@@ -211,7 +216,7 @@ export function PreviewView({
     useEnvironmentScope(threadRef.environmentId, AuthOrchestrationOperateScope) &&
     Boolean(onSendAnnotation);
   const activeRecordingTabIds = useActiveBrowserRecordingTabIds();
-  const pickActiveRef = useRef<{ cancelled: boolean } | null>(null);
+  const pickActiveRef = useRef<{ cancelled: boolean; host: PreviewAnnotationHost } | null>(null);
   const [annotationVoice, setAnnotationVoice] =
     useState<DesktopPreviewAnnotationVoiceConfig | null>(null);
   const keybindings = useAtomValue(primaryServerKeybindingsAtom);
@@ -267,8 +272,13 @@ export function PreviewView({
       setServerToolbarWidth(Math.max(1, Math.round(entry?.contentRect.width ?? 0))),
     );
   }, [serverToolbarShown]);
-  const [serverControlledTabId, setServerControlledTabId] = useState<string | null>(null);
-  const serverInputDisabled = isServerTab && serverControlledTabId !== runtimeTabId;
+  const [serverControl, setServerControl] = useState<{
+    readonly tabId: string;
+    readonly control: PreviewStreamControl;
+  } | null>(null);
+  const control =
+    isServerTab && serverControl?.tabId === runtimeTabId ? serverControl.control : null;
+  const serverInputDisabled = isServerTab && control?.controller !== "you";
   const [serverStreamSettledTabId, setServerStreamSettledTabId] = useState<string | null>(null);
   // A desktop page that mounted before its tab went headless leaves its stale state here.
   const desktopOverlay =
@@ -296,12 +306,17 @@ export function PreviewView({
   const activeProfileName = previewProfileName(browserDefaults.profiles, activeProfileId, messages);
   const annotate = useAnnotateTab(runtimeTabId, snapshot);
   // A page that has not finished loading may drop the overlay, or not have a document for it yet.
+  const pdfUrl =
+    navStatus._tag === "Success" ? previewPdfAssetUrl(url, environmentHttpBaseUrl) : null;
+  const canAnnotate = isServerTab
+    ? control?.canAnnotate === true && pdfUrl === null
+    : previewBridge !== null;
   const annotateReady =
     visible &&
-    !isServerTab &&
+    canAnnotate &&
     navStatus._tag === "Success" &&
     !loading &&
-    desktopOverlay?.hasWebContents === true;
+    (isServerTab ? control?.controller === "you" : desktopOverlay?.hasWebContents === true);
   const panelRect = useBrowserSurfaceStore((state) =>
     runtimeTabId ? (state.byTabId[runtimeTabId]?.rect ?? null) : null,
   );
@@ -804,12 +819,12 @@ export function PreviewView({
   };
 
   const handlePickElement = () => {
-    if (!previewBridge || !runtimeTabId) return;
+    if (!runtimeTabId) return;
     const active = pickActiveRef.current;
     setAnnotateTab(runtimeTabId, active === null);
     if (active) {
       active.cancelled = true;
-      void previewBridge.cancelPickElement(runtimeTabId).catch(() => undefined);
+      void active.host.cancelPickElement(runtimeTabId).catch(() => undefined);
       return;
     }
     startPick(true);
@@ -817,13 +832,14 @@ export function PreviewView({
 
   /** A pick that starts by itself leaves the keyboard where the person is typing. */
   const startPick = (takeFocus: boolean) => {
-    if (!previewBridge || !runtimeTabId || pickActiveRef.current) return;
+    const host = isServerTab ? serverSurfaceRef.current?.annotation : previewBridge;
+    if (!host || !runtimeTabId || pickActiveRef.current) return;
     // Capture app focus before main moves it into guest webContents.
     const previouslyFocused =
       takeFocus && typeof document !== "undefined"
         ? (document.activeElement as HTMLElement | null)
         : null;
-    const pickRequest = { cancelled: false };
+    const pickRequest = { cancelled: false, host };
     let submitted = false;
     pickActiveRef.current = pickRequest;
     setPickActive(true);
@@ -834,7 +850,8 @@ export function PreviewView({
         context: { previewFocus: true, previewOpen: true, editableFocus: true },
       }),
     };
-    setAnnotationVoice(voice);
+    // Dictation reaches the overlay through the desktop app, which has no part in a streamed page.
+    if (!isServerTab) setAnnotationVoice(voice);
     const finishPick = () => {
       const isCurrentPick = pickActiveRef.current === pickRequest;
       if (isCurrentPick) {
@@ -853,11 +870,10 @@ export function PreviewView({
         } catch {}
       }
     };
-    const bridge = previewBridge;
     // Also what a pick that fails to start leaves behind, so it is not started over and over.
     let result: PreviewAnnotationPickResult | null = null;
     void settlePromise(async () => {
-      await bridge.setAnnotationSendEnabled(
+      await host.setAnnotationSendEnabled(
         runtimeTabId,
         Boolean(onSendAnnotation) &&
           readEnvironmentScope(threadRef.environmentId, AuthOrchestrationOperateScope),
@@ -866,7 +882,7 @@ export function PreviewView({
       // Main's WebContents.focus() cannot move the embedder's DOM focus into a guest, so key
       // presses would stay in the app; only focusing the <webview> element hands them to the page.
       if (takeFocus) focusPreviewWebview(runtimeTabId);
-      result = await bridge.pickElement(runtimeTabId, voice, takeFocus);
+      result = await host.pickElement(runtimeTabId, voice, takeFocus);
       if (result === null || result === "interrupted" || pickRequest.cancelled) return;
       // The accepted pick must survive further clicks, tab changes, and unmount; stop cancellation here.
       if (pickActiveRef.current === pickRequest) {
@@ -928,8 +944,8 @@ export function PreviewView({
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- tells the preview bridge whether an element pick may send annotations
   useEffect(() => {
-    if (!pickActive || !previewBridge || !runtimeTabId) return;
-    void previewBridge
+    if (!pickActive || !runtimeTabId) return;
+    void pickActiveRef.current?.host
       .setAnnotationSendEnabled(runtimeTabId, canSendAnnotation)
       .catch(() => undefined);
   }, [canSendAnnotation, pickActive, runtimeTabId]);
@@ -937,11 +953,12 @@ export function PreviewView({
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- cancels an in-progress element pick on the preview bridge when the tab changes or on unmount
   useEffect(() => {
     return () => {
-      if (!pickActiveRef.current) return;
-      pickActiveRef.current.cancelled = true;
+      const active = pickActiveRef.current;
+      if (!active) return;
+      active.cancelled = true;
       pickActiveRef.current = null;
-      if (previewBridge && runtimeTabId) {
-        void previewBridge.cancelPickElement(runtimeTabId).catch(() => undefined);
+      if (runtimeTabId) {
+        void active.host.cancelPickElement(runtimeTabId).catch(() => undefined);
       }
       setPickActive(false);
       setAnnotationVoice(null);
@@ -1068,13 +1085,15 @@ export function PreviewView({
         pictureInPictureDisabled={
           showEmptyState || isUnreachable || (!isServerTab && !desktopOverlay?.hasWebContents)
         }
-        onPickElement={previewBridge && tabId && !isServerTab ? handlePickElement : undefined}
+        onPickElement={tabId && canAnnotate ? handlePickElement : undefined}
         pickActive={pickActive}
-        pickDisabled={!tabId || isUnreachable}
+        pickDisabled={!tabId || isUnreachable || control?.controller === "another-viewer"}
         pickDisabledReason={
           isUnreachable
             ? gt`Page didn't load. Pick is unavailable until the page renders`
-            : undefined
+            : control?.controller === "another-viewer"
+              ? gt`Another viewer has control`
+              : undefined
         }
         leadingActions={
           activeProfileId !== browserDefaults.profileId ? (
@@ -1152,16 +1171,12 @@ export function PreviewView({
                 environmentId={threadRef.environmentId}
                 threadId={threadRef.threadId}
                 tabId={snapshot.tabId}
-                pdfUrl={
-                  navStatus._tag === "Success"
-                    ? previewPdfAssetUrl(url, environmentHttpBaseUrl)
-                    : null
-                }
+                pdfUrl={pdfUrl}
                 visible={visible}
                 onFirstFrame={() => setServerStreamSettledTabId(runtimeTabId)}
                 onNoFrames={() => setServerStreamSettledTabId(runtimeTabId)}
                 onControl={(control) =>
-                  setServerControlledTabId(control?.controller === "you" ? runtimeTabId : null)
+                  setServerControl(control && { tabId: runtimeTabId, control })
                 }
                 onPopup={(popupTabId) => showPreviewPopup(threadRef, popupTabId, "panel")}
                 // Stays connected under the empty state so a URL picked there reaches the page.

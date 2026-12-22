@@ -8,13 +8,14 @@ import {
   type PreviewAnnotationPickResult,
   ThreadId,
 } from "@t3tools/contracts";
-import { type ComponentProps } from "react";
+import { type ComponentProps, useImperativeHandle } from "react";
 import { describe, expect, it, vi } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
 
 import "~/index.css";
-import { render } from "../../../test/render";
+import { act, render } from "../../../test/render";
 
+import type { ServerBrowserSurface } from "~/browser/ServerBrowserSurface";
 import type { PreviewableServer } from "./useDiscoveredLocalServers";
 
 const mocks = vi.hoisted(() => ({
@@ -37,6 +38,14 @@ const mocks = vi.hoisted(() => ({
   loading: false,
   nativeServerTab: false,
   streamedServerTab: false,
+  streamAnnotation: {
+    pickElement: vi.fn(
+      (_tabId: string, _voice: unknown, _takeFocus: boolean) => new Promise(() => {}),
+    ),
+    cancelPickElement: vi.fn(async () => undefined),
+    setAnnotationSendEnabled: vi.fn(async () => undefined),
+  },
+  streamControl: undefined as ComponentProps<typeof ServerBrowserSurface>["onControl"],
   serverEpoch: null as string | null,
   servers: [] as PreviewableServer[],
   recordingTabIds: new Set<string>(),
@@ -204,12 +213,14 @@ vi.mock(import("~/browser/previewRuntime"), async (original) => ({
 }));
 
 vi.mock(import("~/browser/browserViewportActions"), { spy: true });
-// The real surface opens a preview stream to the server; only its box matters here.
+// The real surface opens a preview stream to the server; only its box and handle matter here.
 vi.mock(import("~/browser/ServerBrowserSurface"), async (original) => ({
   ...(await original()),
-  ServerBrowserSurface: ((props: { className?: string }) => (
-    <div data-testid="server-browser-surface" className={props.className} />
-  )) as never,
+  ServerBrowserSurface: ((props: ComponentProps<typeof ServerBrowserSurface>) => {
+    useImperativeHandle(props.ref, () => ({ annotation: mocks.streamAnnotation }) as never);
+    mocks.streamControl = props.onControl;
+    return <div data-testid="server-browser-surface" className={props.className} />;
+  }) as never,
 }));
 
 import { useComposerDraftStore } from "~/composerDraftStore";
@@ -364,5 +375,31 @@ describe("PreviewView", () => {
     expect(tookFocus()).toEqual([false, false]);
     await userEvent.click(off);
     await vi.waitFor(() => expect(tookFocus()).toEqual([false, false, true]));
+  });
+
+  it("annotates a streamed tab through its stream once this viewer controls it", async () => {
+    setup();
+    mocks.serverEpoch = "annotate-stream";
+    mocks.streamedServerTab = true;
+    const control = (controller: "another-viewer" | "you") =>
+      act(() =>
+        mocks.streamControl?.({
+          canOperate: true,
+          canAnnotate: true,
+          controller,
+          generation: 1,
+          dialog: null,
+        }),
+      );
+    await using _screen = await render(view());
+    await control("another-viewer");
+    await expect
+      .element(page.getByRole("button", { name: "Annotate preview" }))
+      .toHaveAttribute("aria-disabled", "true");
+    expect(mocks.streamAnnotation.pickElement).not.toHaveBeenCalled();
+    await control("you");
+    await expect.element(page.getByRole("button", { name: "Cancel annotation" })).toBeVisible();
+    expect(mocks.streamAnnotation.pickElement.mock.calls.map((call) => call[2])).toEqual([false]);
+    expect(mocks.pickElement).not.toHaveBeenCalled();
   });
 });

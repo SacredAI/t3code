@@ -60,6 +60,7 @@ describe("preview stream control", () => {
   };
   const agent: PreviewStreamControl = {
     canOperate: true,
+    canAnnotate: true,
     controller: "agent",
     generation: 1,
     dialog: null,

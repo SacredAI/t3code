@@ -105,6 +105,8 @@
         "src/preview-pip-preload.ts!",
         "src/mac-permission-preload.ts!",
         "src/preview/Annotation.css!",
+        // The server's annotation overlay bundle resolves imports to it by path.
+        "src/preview/StreamedGuest.ts!",
       ],
       // The injected runtime resolves Playwright by string; release tooling runs
       // electron-builder from this workspace, outside its package scripts.
