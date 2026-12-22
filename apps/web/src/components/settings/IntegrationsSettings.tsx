@@ -40,6 +40,9 @@ import { usePrimaryManagedPolicy } from "~/state/managedPolicy";
 import { isValidSearchUrlTemplate } from "@t3tools/shared/preview";
 import { PREVIEW_VIEWPORT_PRESETS } from "@t3tools/shared/previewViewport";
 import { MoreVertical, Plus as PlusIcon } from "lucide-react";
+import { useAtomValue } from "@effect/atom-react";
+import * as Effect from "effect/Effect";
+import { AsyncResult, Atom } from "effect/reactivity";
 import * as Schema from "effect/Schema";
 import { useRef, useState } from "react";
 import { getMessages, msg, T, useGT, useMessages, Var, type Msg } from "gt-react";
@@ -48,7 +51,7 @@ import { type MessageResolver } from "../../i18n/messages";
 import { ScreenRotationIcon } from "~/browser/ScreenRotationIcon";
 import { resolveEnvironmentOptionLabel } from "~/components/BranchToolbar.logic";
 import { previewBridge } from "~/components/preview/previewBridge";
-import { cn, randomUUID } from "~/lib/utils";
+import { cn, isMacPlatform, randomUUID } from "~/lib/utils";
 import { useEnvironments, usePrimaryEnvironment } from "~/state/environments";
 import { deviceEnvironment, useDeviceState } from "~/state/device";
 import { readEnvironmentScope, useEnvironmentScope } from "~/state/session";
@@ -689,23 +692,27 @@ function BrowserRecordingFrameRateSetting({ disabled }: { readonly disabled: boo
   );
 }
 
-const LINK_TARGET_LABELS: Readonly<Record<BrowserLinkTarget, string>> = {
-  system: msg("Your default browser"),
-  app: "T3 Code",
-};
+const LINK_TARGETS: ReadonlyArray<BrowserLinkTarget> = ["system", "app"];
 
 function BrowserLinkTargetSetting({ disabled }: { readonly disabled: boolean }) {
   const searchableSetting = useSearchableSetting();
   const gt = useGT();
   const m = useMessages();
   const linkTarget = useClientSettings((settings) => settings.browserLinkTarget);
+  const externalBrowser = useClientSettings((settings) => settings.externalLinkBrowser?.name);
   const updateSettings = useUpdateScopedSettings();
+  const targetLabel = (target: BrowserLinkTarget) =>
+    target === "app" ? "T3 Code" : (externalBrowser ?? m(msg("Your default browser")));
 
   return (
     <SettingsRow
       {...searchableSetting("browser-link-target")}
       devicePreference
-      description={gt`Where links in the chat and terminal open. Hold ⌘ or Ctrl while clicking a link to open it in your default browser either way.`}
+      description={
+        externalBrowser === undefined
+          ? gt`Where links in the chat and terminal open. Hold ⌘ or Ctrl while clicking a link to open it in your default browser either way.`
+          : gt`Where links in the chat and terminal open. Hold ⌘ or Ctrl while clicking a link to open it in ${{ externalBrowser }} either way.`
+      }
       resetAction={
         !disabled && linkTarget !== DEFAULT_BROWSER_LINK_TARGET ? (
           <SettingResetButton
@@ -729,12 +736,84 @@ function BrowserLinkTargetSetting({ disabled }: { readonly disabled: boolean }) 
             className="w-full sm:w-auto sm:min-w-40"
             aria-label={gt`Open links in`}
           >
-            <SelectValue>{m(LINK_TARGET_LABELS[linkTarget])}</SelectValue>
+            <SelectValue>{targetLabel(linkTarget)}</SelectValue>
           </SelectTrigger>
           <SelectPopup align="end" alignItemWithTrigger={false}>
-            {(Object.keys(LINK_TARGET_LABELS) as ReadonlyArray<BrowserLinkTarget>).map((target) => (
+            {LINK_TARGETS.map((target) => (
               <SelectItem hideIndicator key={target} value={target}>
-                {m(LINK_TARGET_LABELS[target])}
+                {targetLabel(target)}
+              </SelectItem>
+            ))}
+          </SelectPopup>
+        </Select>
+      }
+    />
+  );
+}
+
+const installedBrowsersAtom = Atom.make(
+  Effect.promise(async () => (await window.desktopBridge?.webLinks.listBrowsers()) ?? []),
+).pipe(Atom.withLabel("desktop:installed-browsers"));
+
+/** T3 Code as an option value; the others are bundle ids. */
+const T3_CODE_BROWSER = "t3code";
+
+function ExternalLinkBrowserSetting() {
+  const searchableSetting = useSearchableSetting();
+  const gt = useGT();
+  const chosen = useClientSettings((settings) => settings.externalLinkBrowser);
+  const updateSettings = useUpdateScopedSettings();
+  const installed = useAtomValue(installedBrowsersAtom);
+  const browsers = AsyncResult.getOrElse(installed, () => []);
+  const missing =
+    chosen !== null &&
+    AsyncResult.isSuccess(installed) &&
+    !browsers.some(({ bundleId }) => bundleId === chosen.bundleId);
+  const setting = searchableSetting("external-link-browser");
+
+  return (
+    <SettingsRow
+      {...setting}
+      devicePreference
+      description={gt`Where links go when T3 Code is your Mac's default browser. With another browser chosen, pull requests from your projects still open in T3 Code, and links T3 Code opens outside the app use that browser too.`}
+      status={
+        missing
+          ? gt`${{ browser: chosen.name }} is not installed. Choose another browser.`
+          : AsyncResult.isFailure(installed)
+            ? gt`Could not list the browsers on this Mac.`
+            : undefined
+      }
+      resetAction={
+        chosen !== null ? (
+          <SettingResetButton
+            ariaLabel={gt`Reset browser for links from other apps to default`}
+            onClick={() => updateSettings({ externalLinkBrowser: null })}
+          />
+        ) : null
+      }
+      control={
+        <Select
+          value={chosen?.bundleId ?? T3_CODE_BROWSER}
+          onValueChange={(value) =>
+            updateSettings({
+              externalLinkBrowser: browsers.find(({ bundleId }) => bundleId === value) ?? null,
+            })
+          }
+        >
+          <SelectTrigger
+            size="sm"
+            className="w-full sm:w-auto sm:min-w-40"
+            aria-label={setting.title}
+          >
+            <SelectValue>{chosen?.name ?? "T3 Code"}</SelectValue>
+          </SelectTrigger>
+          <SelectPopup align="end" alignItemWithTrigger={false}>
+            <SelectItem hideIndicator value={T3_CODE_BROWSER}>
+              T3 Code
+            </SelectItem>
+            {browsers.map(({ bundleId, name }) => (
+              <SelectItem hideIndicator key={bundleId} value={bundleId}>
+                {name}
               </SelectItem>
             ))}
           </SelectPopup>
@@ -1699,6 +1778,7 @@ export function BrowserSettingsPanel() {
         <SettingsUnavailableGroup message={desktopOnlyMessage}>
           <BrowserProfilesSetting disabled={desktopOnly} />
           <BrowserLinkTargetSetting disabled={desktopOnly} />
+          {isElectron && isMacPlatform(navigator.platform) ? <ExternalLinkBrowserSetting /> : null}
           <BrowserAutoShowFloatingPreviewSetting disabled={desktopOnly} />
         </SettingsUnavailableGroup>
         {/* Not desktop-only: web clients search from server-run browser tabs too. */}

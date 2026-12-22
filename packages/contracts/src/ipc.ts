@@ -13,7 +13,12 @@ import type {
 import { AuthAccessTokenResult, AuthSessionState } from "./auth.ts";
 import { AdvertisedEndpoint } from "./remoteAccess.ts";
 import { ExecutionEnvironmentDescriptor } from "./environment.ts";
-import { type ClientSettings, type QuitConfirmationMode, SnapShotShortcut } from "./settings.ts";
+import {
+  type ClientSettings,
+  type InstalledBrowser,
+  type QuitConfirmationMode,
+  SnapShotShortcut,
+} from "./settings.ts";
 import type { EditorId } from "./editor.ts";
 import { KeybindingShortcut, type PreviewForwardedShortcut } from "./keybindings.ts";
 
@@ -1296,7 +1301,10 @@ export interface DesktopBridge {
   };
   webLinks: {
     setReady: (ready: boolean) => Promise<void>;
-    onOpen: (listener: (url: string) => void) => () => void;
+    /** With `browserUrl`, open `url` as a pull request in the app or else `browserUrl` outside it. */
+    onOpen: (listener: (url: string, browserUrl?: string) => void) => () => void;
+    /** The browsers installed on this Mac, without T3 Code. */
+    listBrowsers: () => Promise<ReadonlyArray<InstalledBrowser>>;
   };
   appActivation: {
     setReady: (ready: boolean) => Promise<void>;

@@ -406,14 +406,20 @@ contextBridge.exposeInMainWorld("desktopBridge", {
   webLinks: {
     setReady: (ready) => ipcRenderer.invoke(IpcChannels.WEB_LINK_READY_CHANNEL, ready),
     onOpen: (listener) => {
-      const wrappedListener = (_event: Electron.IpcRendererEvent, url: unknown) => {
-        if (typeof url === "string") listener(url);
+      const wrappedListener = (
+        _event: Electron.IpcRendererEvent,
+        url: unknown,
+        browserUrl: unknown,
+      ) => {
+        if (typeof url !== "string") return;
+        listener(url, typeof browserUrl === "string" ? browserUrl : undefined);
       };
       ipcRenderer.on(IpcChannels.WEB_LINK_OPEN_CHANNEL, wrappedListener);
       return () => {
         ipcRenderer.removeListener(IpcChannels.WEB_LINK_OPEN_CHANNEL, wrappedListener);
       };
     },
+    listBrowsers: () => ipcRenderer.invoke(IpcChannels.WEB_LINK_BROWSERS_CHANNEL),
   },
   appActivation: {
     setReady: (ready) =>

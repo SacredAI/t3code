@@ -16,7 +16,7 @@ Configure defaults in **Settings → Browser**:
 
 - **Browser profiles**: Maintain separate cookie/storage profiles and set a **Default browser profile**. Desktop users can copy signed-in cookies from Chrome, Safari, Firefox, Zen, or Helium ([Import browser sessions](./browser-import.md)).
 - **Viewport, zoom & appearance**: Set **Default browser viewport** (fill, freeform, or phone/tablet presets with portrait/landscape rotation), **Default browser zoom**, and **Default browser appearance** (system/light/dark).
-- **Links & search**: Configure **Open links in** and **Search engine**.
+- **Links & search**: Configure **Open links in**, **Search engine** and, on macOS, [**Open links from other apps in**](./default-browser.md#keep-your-normal-browser-for-other-links).
 
 ## Pick elements, annotate, and record
 

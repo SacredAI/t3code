@@ -12,6 +12,8 @@ const state = vi.hoisted(() => ({
   preview: vi.fn(),
   openLink: vi.fn(async () => undefined),
   navigate: vi.fn(async (): Promise<void> => undefined),
+  revealWindow: vi.fn(async () => undefined),
+  openExternal: vi.fn(async (_url: string) => true),
   openScratchProject: vi.fn(async () => null),
   confirm: vi.fn(async (_message: string) => true),
   connectPairing: vi.fn(async (_input: { pairingUrl: string }) => ({ _tag: "Success" })),
@@ -155,20 +157,23 @@ function setup() {
   appAtomRegistry.set(discoverySettled, false);
 }
 
-/** Mounts the coordinator behind a desktop bridge that hands over `urls` once the renderer is ready. */
-async function mount(...urls: string[]) {
-  let deliver: ((url: string) => void) | undefined;
+/** Mounts the coordinator behind a desktop bridge that hands over `links` once the renderer is ready. */
+async function mount(...links: Array<string | readonly [url: string, browserUrl: string]>) {
+  let deliver: ((url: string, browserUrl?: string) => void) | undefined;
   await using stack = new AsyncDisposableStack();
   stack.use(
     stubGlobal("desktopBridge", {
       getClientSettings: async () => null,
+      revealWindow: state.revealWindow,
+      openExternal: state.openExternal,
       webLinks: {
-        onOpen: (listener: (url: string) => void) => {
+        onOpen: (listener: (url: string, browserUrl?: string) => void) => {
           deliver = listener;
           return () => undefined;
         },
         setReady: async (ready: boolean) => {
-          if (ready) for (const url of urls.splice(0)) deliver?.(url);
+          if (!ready) return;
+          for (const link of links.splice(0)) deliver?.(...([link].flat() as [string]));
         },
       },
     }),
@@ -198,6 +203,23 @@ it("holds a launch PR link until project discovery settles, then opens the PR vi
     await navigated;
   });
   expect(state.navigate).toHaveBeenCalledExactlyOnceWith(pullRequestView);
+  expect(state.openScratchProject).not.toHaveBeenCalled();
+});
+
+it("raises the window for a connected project's PR and sends any other link to the browser", async () => {
+  setup();
+  state.projects = [project];
+  appAtomRegistry.set(discoverySettled, true);
+  const wrap = (url: string) =>
+    `https://nam02.safelinks.protection.outlook.com/?url=${encodeURIComponent(url)}`;
+  const otherUrl = "https://github.com/other/repo/pull/1";
+  await using _coordinator = await mount(
+    [otherUrl, wrap(otherUrl)],
+    [pullRequestUrl, wrap(pullRequestUrl)],
+  );
+  await vi.waitFor(() => expect(state.revealWindow).toHaveBeenCalledOnce());
+  expect(state.navigate).toHaveBeenCalledExactlyOnceWith(pullRequestView);
+  expect(state.openExternal).toHaveBeenCalledExactlyOnceWith(wrap(otherUrl));
   expect(state.openScratchProject).not.toHaveBeenCalled();
 });
 

@@ -91,6 +91,13 @@
     ["port"],
     "). Om en T3 Code-app på en annan dator startade den över SSH startar den appen om den: ta bort eller koppla från SSH-miljön där, eller avsluta appen. Stoppa sedan servern och öppna T3 Code igen. Du kan också ange en separat T3CODE_HOME och parkoppla med servern som körs."
   ],
+  "1937137e690ff5c6": [["browser"], " kunde inte öppna en länk"],
+  "085dae10804b3958": [
+    "Om ",
+    ["browser"],
+    " inte längre är installerad väljer du en annan webbläsare i Inställningar → Webbläsare."
+  ],
+  "3e8600bbd366d3b6": "Kopiera länk",
   "8d0e24a49eef1cd1": "Kontrollera utvecklingsservern och försök igen.",
   "84da4a267b180590": "Bygg webbappen till den här mappen. Fönstret laddas om när index.html dyker upp.",
   "248cca9d2ff58753": "Eget gränssnitt är inte tillgängligt",

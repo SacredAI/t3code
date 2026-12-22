@@ -1431,6 +1431,14 @@ const SETTINGS_SEARCH_ITEMS = [
     searchTerms: [msg("links default browser in-app browser external open")],
   },
   {
+    id: "external-link-browser",
+    title: msg("Open links from other apps in"),
+    to: "/settings/browser",
+    searchTerms: [msg("default web browser macos external links safari chrome firefox helium")],
+    desktopOnly: true,
+    macOnly: true,
+  },
+  {
     id: "browser-search-engine",
     title: msg("Search engine"),
     to: "/settings/browser",

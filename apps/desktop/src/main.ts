@@ -133,6 +133,11 @@ const layerDesktopSshEnvironment = Layer.unwrap(
   }),
 );
 
+const layerElectronShell = ElectronShell.layer.pipe(
+  Layer.provide(DesktopClientSettings.layer),
+  Layer.provide(ElectronDialog.layer),
+);
+
 const layerElectron = Layer.mergeAll(
   ElectronApp.layer,
   ElectronDialog.layer,
@@ -140,7 +145,7 @@ const layerElectron = Layer.mergeAll(
   ElectronPowerMonitor.layer,
   ElectronProtocol.layer,
   ElectronSafeStorage.layer,
-  ElectronShell.layer,
+  layerElectronShell,
   ElectronTheme.layer,
   ElectronUpdater.layer,
   ElectronWindow.layer,
@@ -265,7 +270,7 @@ const layerDesktopApplication = Layer.mergeAll(
 // Clerk resolves userData before Electron is ready, so it gets the synchronous FileSystem.
 const layerDesktopClerk = DesktopClerk.layer.pipe(
   Layer.provide(DesktopPreReadyFileSystem.layer),
-  Layer.provideMerge(ElectronShell.layer),
+  Layer.provideMerge(layerElectronShell),
   Layer.provideMerge(layerDesktopEnvironment),
   Layer.provideMerge(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)),
   Layer.provideMerge(ElectronApp.layer),

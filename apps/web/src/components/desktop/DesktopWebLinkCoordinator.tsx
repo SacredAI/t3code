@@ -250,7 +250,13 @@ export function DesktopWebLinkCoordinator() {
     await openInBrowser(url);
   });
 
-  const receiveLink = useEffectEvent((url: string) => {
+  // The main process leaves the window behind until a connected project turns out to have the PR.
+  const openPullRequestOrBrowser = useEffectEvent(async (url: string, browserUrl: string) => {
+    if (openChangeRequest(externalClick, url)) await window.desktopBridge?.revealWindow();
+    else await window.desktopBridge?.openExternal(browserUrl);
+  });
+
+  const receiveLink = useEffectEvent((url: string, browserUrl?: string) => {
     // A connected server publishes its config before its project snapshot, so a source control
     // link delivered at launch would miss its project and fall through to the browser. Hold
     // those links until discovery settles; an ordinary link never waits for it.
@@ -261,7 +267,11 @@ export function DesktopWebLinkCoordinator() {
         ? projectsSettled()
         : Promise.resolve();
     void hold.then(() => {
-      queueRef.current = queueRef.current.then(() => openLink(url)).catch(() => undefined);
+      queueRef.current = queueRef.current
+        .then(() =>
+          browserUrl === undefined ? openLink(url) : openPullRequestOrBrowser(url, browserUrl),
+        )
+        .catch(() => undefined);
     });
   });
 

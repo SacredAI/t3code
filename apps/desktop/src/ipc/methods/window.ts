@@ -644,7 +644,8 @@ export const revealWindow = DesktopIpc.makeIpcMethod({
     ) {
       return;
     }
-    yield* electronWindow.reveal(window.value);
+    // Not ElectronWindow.reveal: a window that has stayed hidden since launch is set up on its first reveal.
+    yield* (yield* DesktopWindow.DesktopWindow).activate;
   }),
 });
 

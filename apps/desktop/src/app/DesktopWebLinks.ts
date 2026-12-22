@@ -3,9 +3,14 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 
+import { sourceControlClients } from "@t3tools/client-runtime/source-control-clients";
+import { promptLinkAppPath } from "@t3tools/shared/promptLinks";
+
 import * as DesktopWindow from "../window/DesktopWindow.ts";
+import * as ElectronShell from "../electron/ElectronShell.ts";
 import * as ElectronWindow from "../electron/ElectronWindow.ts";
 import { WEB_LINK_OPEN_CHANNEL } from "../ipc/channels.ts";
+import * as DesktopClientSettings from "../settings/DesktopClientSettings.ts";
 
 export const isWebLink = (value: string) => {
   if (!URL.canParse(value)) return false;
@@ -14,6 +19,26 @@ export const isWebLink = (value: string) => {
 };
 
 export const isWebPageFile = (path: string) => /\.x?html?$/i.test(path);
+
+/** Teams and Outlook send a link through these Microsoft pages, which check it before it opens. */
+const isSafeLinksPage = ({ hostname, pathname }: URL) =>
+  hostname.endsWith(".safelinks.protection.outlook.com") ||
+  (hostname === "statics.teams.cdn.office.net" &&
+    pathname.startsWith("/evergreen-assets/safelinks/"));
+
+/** The pull request link that `url` is, or that it carries through a Microsoft link check. */
+const pullRequestLinkIn = (url: string): string | undefined => {
+  if (sourceControlClients.parseChangeRequestUrl(url) !== null) return url;
+  if (!isWebLink(url)) return undefined;
+  const page = new URL(url);
+  if (!isSafeLinksPage(page)) return undefined;
+  // Microsoft does not document which parameter of the Teams page holds the link.
+  for (const value of page.searchParams.values()) {
+    const link = pullRequestLinkIn(value);
+    if (link !== undefined) return link;
+  }
+  return undefined;
+};
 
 export class DesktopWebLinks extends Context.Service<
   DesktopWebLinks,
@@ -26,7 +51,10 @@ export class DesktopWebLinks extends Context.Service<
 const make = Effect.gen(function* () {
   const electronWindow = yield* ElectronWindow.ElectronWindow;
   const desktopWindow = yield* DesktopWindow.DesktopWindow;
-  const pending: Array<string> = [];
+  const shell = yield* ElectronShell.ElectronShell;
+  const clientSettings = yield* DesktopClientSettings.DesktopClientSettings;
+  // `browserUrl` goes to the chosen browser if no connected project has the pull request at `url`.
+  const pending: Array<{ readonly url: string; readonly browserUrl?: string }> = [];
   let listening: Electron.WebContents | null = null;
   let detachListening: (() => void) | null = null;
   let rendererHasListened = false;
@@ -45,7 +73,10 @@ const make = Effect.gen(function* () {
       stopListening();
       return;
     }
-    for (const url of pending.splice(0)) listening.send(WEB_LINK_OPEN_CHANNEL, url);
+    const links = pending.splice(0);
+    for (const { url, browserUrl } of links) listening.send(WEB_LINK_OPEN_CHANNEL, url, browserUrl);
+    // The renderer reveals the window itself for a pull request it can open.
+    if (links.every(({ browserUrl }) => browserUrl !== undefined)) return;
     yield* desktopWindow.activate.pipe(Effect.ignore);
   });
 
@@ -74,7 +105,22 @@ const make = Effect.gen(function* () {
 
   return DesktopWebLinks.of({
     receive: Effect.fn("DesktopWebLinks.receive")(function* (url) {
-      pending.push(url);
+      const settings = Option.getOrUndefined(
+        yield* clientSettings.get.pipe(Effect.orElseSucceed(Option.none)),
+      );
+      if (settings?.externalLinkBrowser && isWebLink(url) && promptLinkAppPath(url) === null) {
+        const pullRequestUrl = settings.pullRequestLinksOpenInApp
+          ? pullRequestLinkIn(url)
+          : undefined;
+        if (pullRequestUrl === undefined) {
+          yield* desktopWindow.stayHidden;
+          yield* shell.openExternal(url);
+          return;
+        }
+        pending.push({ url: pullRequestUrl, browserUrl: url });
+      } else {
+        pending.push({ url });
+      }
       yield* flush;
       if (!rendererHasListened || Option.isSome(yield* electronWindow.main)) return;
       // macOS fires `activate` only on reopen, not when a link opens the app.

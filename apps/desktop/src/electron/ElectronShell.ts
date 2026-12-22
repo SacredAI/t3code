@@ -3,14 +3,22 @@ import {
   isLocalEditorFileUrl,
   REMOTE_CAPABLE_EDITOR_IDS,
   remoteSchemeForEditor,
+  type InstalledBrowser,
   type SystemSettingsPane,
 } from "@t3tools/contracts";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
+import * as HostProcess from "@t3tools/shared/HostProcess";
+import { msg } from "gt-i18n";
 
 import * as Electron from "electron";
+
+import { m } from "../i18n/messages.ts";
+import * as DesktopClientSettings from "../settings/DesktopClientSettings.ts";
+import * as ElectronDialog from "./ElectronDialog.ts";
+import { openInMacBrowser } from "./MacBrowsers.ts";
 
 // Remote editor deep links and local editor file links must reach the OS handler.
 const SAFE_WEB_PROTOCOLS = new Set(["http:", "https:"]);
@@ -76,6 +84,7 @@ export const parseWebExternalUrl = (rawUrl: unknown): Option.Option<string> =>
 export class ElectronShell extends Context.Service<
   ElectronShell,
   {
+    /** Opens web links in the user's chosen browser, else in the OS default. */
     readonly openExternal: (rawUrl: unknown) => Effect.Effect<boolean>;
     readonly openSystemSettings: (pane: SystemSettingsPane) => Effect.Effect<boolean>;
     readonly copyText: (text: string) => Effect.Effect<void>;
@@ -84,33 +93,77 @@ export class ElectronShell extends Context.Service<
 >()("@t3tools/desktop/electron/ElectronShell") {}
 
 /** @public */
-export const make = ElectronShell.of({
-  openExternal: Effect.fn("ElectronShell.openExternal")(function (rawUrl) {
-    return Option.match(parseSafeExternalUrl(rawUrl), {
-      onNone: () => Effect.succeed(false),
-      onSome: (externalUrl) =>
-        Effect.promise(() =>
-          Electron.shell.openExternal(externalUrl).then(
-            () => true,
-            () => false,
-          ),
+export const make = Effect.gen(function* () {
+  const clientSettings = yield* DesktopClientSettings.DesktopClientSettings;
+  const dialog = yield* ElectronDialog.ElectronDialog;
+  const platform = yield* HostProcess.Platform;
+
+  const copyText = Effect.fn("ElectronShell.copyText")(function (text: string) {
+    return Effect.promise(() => Electron.clipboard.writeText(text).catch(() => undefined));
+  });
+
+  const openInBrowser = Effect.fn("ElectronShell.openInBrowser")(function* (
+    { bundleId, name: browser }: InstalledBrowser,
+    url: string,
+  ) {
+    const opened = yield* openInMacBrowser(bundleId, url).pipe(
+      Effect.as(true),
+      Effect.catch((error) =>
+        Effect.logWarning("Could not open a link in the chosen browser.", error).pipe(
+          Effect.as(false),
         ),
-    });
-  }),
-  openSystemSettings: Effect.fn("ElectronShell.openSystemSettings")(function (pane) {
-    return Effect.promise(() =>
-      Electron.shell.openExternal(MAC_PERMISSION_SETTINGS_URLS[pane]).then(
-        () => true,
-        () => false,
       ),
     );
-  }),
-  copyText: Effect.fn("ElectronShell.copyText")(function (text) {
-    return Effect.promise(() => Electron.clipboard.writeText(text).catch(() => undefined));
-  }),
-  showItemInFolder: Effect.fn("ElectronShell.showItemInFolder")(function (path) {
-    return Effect.sync(() => Electron.shell.showItemInFolder(path));
-  }),
+    if (opened) return true;
+    // A link can start the app and fail before the app can show a dialog.
+    yield* Effect.promise(() => Electron.app.whenReady());
+    const { response } = yield* dialog.showMessageBox(
+      {
+        type: "error",
+        message: m(msg`${{ browser }} could not open a link`),
+        detail: m(
+          msg`If ${{ browser }} is no longer installed, choose another browser in Settings → Browser.`,
+        ),
+        buttons: [m(msg("Copy link")), m(msg("OK"))],
+        defaultId: 0,
+        cancelId: 1,
+      },
+      Electron.BrowserWindow.getFocusedWindow() ?? undefined,
+    );
+    if (response === 0) yield* copyText(url);
+    return false;
+  }, Effect.orDie);
+
+  return ElectronShell.of({
+    openExternal: Effect.fn("ElectronShell.openExternal")(function* (rawUrl) {
+      const externalUrl = Option.getOrUndefined(parseSafeExternalUrl(rawUrl));
+      if (externalUrl === undefined) return false;
+      if (platform === "darwin" && SAFE_WEB_PROTOCOLS.has(new URL(externalUrl).protocol)) {
+        // An unreadable settings file is already logged, and the OS default still opens the link.
+        const settings = yield* clientSettings.get.pipe(Effect.orElseSucceed(Option.none));
+        const browser = Option.getOrUndefined(settings)?.externalLinkBrowser;
+        if (browser) return yield* openInBrowser(browser, externalUrl);
+      }
+      return yield* Effect.promise(() =>
+        Electron.shell.openExternal(externalUrl).then(
+          () => true,
+          () => false,
+        ),
+      );
+    }),
+    openSystemSettings: Effect.fn("ElectronShell.openSystemSettings")(function (pane) {
+      return Effect.promise(() =>
+        Electron.shell.openExternal(MAC_PERMISSION_SETTINGS_URLS[pane]).then(
+          () => true,
+          () => false,
+        ),
+      );
+    }),
+    copyText,
+    showItemInFolder: Effect.fn("ElectronShell.showItemInFolder")(function (path) {
+      return Effect.sync(() => Electron.shell.showItemInFolder(path));
+    }),
+  });
 });
 
-export const layer = Layer.succeed(ElectronShell, make);
+export const layer = Layer.effect(ElectronShell, make);

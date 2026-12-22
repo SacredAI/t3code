@@ -334,6 +334,12 @@ export {
 export const BrowserLinkTarget = Schema.Literals(["system", "app"]);
 export type BrowserLinkTarget = typeof BrowserLinkTarget.Type;
 export const DEFAULT_BROWSER_LINK_TARGET: BrowserLinkTarget = "system";
+/** A browser installed on this Mac. Settings keep the name to show one that was since removed. */
+export const InstalledBrowser = Schema.Struct({
+  bundleId: Schema.String,
+  name: Schema.String,
+});
+export type InstalledBrowser = typeof InstalledBrowser.Type;
 /**
  * Where a plain click opens a subagent, a side chat or a linked environment's thread: beside the
  * thread you are in, or in its place. A modified click opens it in the other one.
@@ -482,6 +488,12 @@ export const ClientSettingsSchema = Schema.Struct({
 
   browserLinkTarget: BrowserLinkTarget.pipe(
     Schema.withDecodingDefault(Effect.succeed(DEFAULT_BROWSER_LINK_TARGET)),
+  ),
+
+  // With T3 Code as the macOS default browser, "the default browser" is T3 Code itself. This one
+  // takes every web link except pull requests; null keeps links from other apps in T3 Code.
+  externalLinkBrowser: Schema.NullOr(InstalledBrowser).pipe(
+    Schema.withDecodingDefault(Effect.succeed(null)),
   ),
 
   browserSearchEngine: BrowserSearchEngine.pipe(

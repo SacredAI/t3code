@@ -87,6 +87,13 @@
     ["port"],
     "). Se um app do T3 Code em outra máquina o iniciou por SSH, esse app o reinicia: remova ou desconecte esse ambiente SSH lá ou feche esse app. Depois, pare o servidor e reabra o T3 Code. Você também pode definir um T3CODE_HOME separado e parear com o servidor em execução."
   ],
+  "1937137e690ff5c6": ["O ", ["browser"], " não conseguiu abrir um link"],
+  "085dae10804b3958": [
+    "Se o ",
+    ["browser"],
+    " não estiver mais instalado, escolha outro navegador em Configurações → Navegador."
+  ],
+  "3e8600bbd366d3b6": "Copiar link",
   "8d0e24a49eef1cd1": "Verifique o servidor de desenvolvimento e tente novamente.",
   "84da4a267b180590": "Compile o app web nesta pasta. A janela recarrega quando o index.html aparecer.",
   "248cca9d2ff58753": "Frontend personalizado indisponível",

@@ -482,6 +482,31 @@ describe("DesktopWindow", () => {
       }),
   );
 
+  it.effect("keeps the window hidden after a link for another browser started the app", () =>
+    Effect.gen(function* () {
+      const fake = makeFakeBrowserWindow();
+      const onReveal = vi.fn();
+      yield* Effect.gen(function* () {
+        const windows = yield* DesktopWindow.DesktopWindow;
+        yield* windows.stayHidden;
+        yield* windows.ensureMain;
+        fake.windowListeners.get("ready-to-show")?.();
+        assert.equal(onReveal.mock.calls.length, 0);
+        yield* windows.activate;
+        assert.equal(onReveal.mock.calls.length, 1);
+      }).pipe(
+        Effect.provide(
+          layerTest({
+            window: fake.window,
+            createCount: yield* Ref.make(0),
+            mainWindow: yield* Ref.make<Option.Option<Electron.BrowserWindow>>(Option.none()),
+            onReveal,
+          }),
+        ),
+      );
+    }),
+  );
+
   it.effect.each(["renderer", "backend"] as const)(
     "reveals the painted boot shell when %s becomes ready first",
     (first) =>
