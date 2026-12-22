@@ -20,7 +20,7 @@ Configure defaults in **Settings → Browser**:
 
 ## Pick elements, annotate, and record
 
-- **Element picker & annotations**: Pick elements or annotate regions on the page to attach them directly into the composer as inline context chips.
+- **Element picker & annotations**: Annotate is on when you open a page: point at it and pick elements or mark regions to attach them directly into the composer as inline context chips. While it is on, clicks mark the page instead of using it. Press `Esc` or click the **Annotate** button to use the page; the tab stays that way until you turn Annotate on again. Tabs an agent opens, and pop-ups, start with it off.
 - **Screen recordings**: Record browser interactions directly from the tab toolbar. Configure **Browser recording frame rate**, **Show key presses in recordings**, and **Show mouse presses in recordings** in **Settings → Browser**.
 
 ## Agent browser access

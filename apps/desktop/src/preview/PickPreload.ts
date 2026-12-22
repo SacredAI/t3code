@@ -35,6 +35,7 @@ import { createSvg } from "./SvgIcon.ts";
 import { DEFAULT_RECORDING_INPUT_OPTIONS } from "./RecordingInput.ts";
 import {
   ANNOTATION_CAPTURED_CHANNEL,
+  ANNOTATION_MARKED_CHANNEL,
   ANNOTATION_SEND_ENABLED_CHANNEL,
   ANNOTATION_THEME_CHANNEL,
   ANNOTATION_VOICE_EVENT_CHANNEL,
@@ -44,6 +45,7 @@ import {
   HUMAN_INPUT_CHANNEL,
   POINTER_DOWN_HOST_CHANNEL,
   PAGE_UNHANDLED_SHORTCUT_CHANNEL,
+  PICK_CANCELLED_CHANNEL,
   RECORDING_CURSOR_CHANNEL,
   RECORDING_POINTER_CHANNEL,
   RECORDING_KEY_CHANNEL,
@@ -54,6 +56,7 @@ import {
 } from "./GuestProtocol.ts";
 const OVERLAY_ATTRIBUTE = "data-t3code-annotation-ui";
 const INPUT_LAYER_ATTRIBUTE = "data-t3code-annotation-input";
+const TOOL_ATTRIBUTE = "data-t3code-annotation-tool";
 const Z_INDEX_OVERLAY = 2147483646;
 const PRIMARY = "var(--t3-primary)";
 const PRIMARY_FILL = "color-mix(in srgb, var(--t3-primary) 10%, transparent)";
@@ -589,6 +592,7 @@ function createUnitInput(unit: string, placeholder = "0"): HTMLInputElement {
 function startAnnotation(
   sendEnabled: boolean,
   voice: DesktopPreviewAnnotationVoiceConfig | undefined,
+  shown: boolean,
 ): void {
   activeSession?.teardown(false);
   let finished = false;
@@ -612,7 +616,7 @@ function startAnnotation(
   root.style.cssText = "pointer-events:none";
   const cursorSheet = new CSSStyleSheet();
   cursorSheet.replaceSync(
-    `[${OVERLAY_ATTRIBUTE}]::backdrop { display:none !important; } html[data-t3code-annotation-tool] body, html[data-t3code-annotation-tool] body * { cursor: crosshair !important; } [${OVERLAY_ATTRIBUTE}], [${OVERLAY_ATTRIBUTE}] * { cursor: default !important; } [${OVERLAY_ATTRIBUTE}] input[type=number]::-webkit-inner-spin-button, [${OVERLAY_ATTRIBUTE}] input[type=number]::-webkit-outer-spin-button { appearance:none; margin:0; }`,
+    `[${OVERLAY_ATTRIBUTE}]::backdrop { display:none !important; } html[${TOOL_ATTRIBUTE}] body, html[${TOOL_ATTRIBUTE}] body * { cursor: crosshair !important; } [${OVERLAY_ATTRIBUTE}], [${OVERLAY_ATTRIBUTE}] * { cursor: default !important; } [${OVERLAY_ATTRIBUTE}] input[type=number]::-webkit-inner-spin-button, [${OVERLAY_ATTRIBUTE}] input[type=number]::-webkit-outer-spin-button { appearance:none; margin:0; }`,
   );
   document.adoptedStyleSheets = [...document.adoptedStyleSheets, cursorSheet];
   shadowRoot.appendChild(root);
@@ -1041,8 +1045,28 @@ function startAnnotation(
     sendVoice("sync");
   });
 
+  // Annotate can be on while the person is elsewhere. A page they neither point at nor marked
+  // stays clean, so its screenshots do and hydration finds the <html> the server sent.
+  let marked = false;
+  const syncShown = (): void => {
+    const visible = shown || marked;
+    toolbar.style.display = visible ? "" : "none";
+    if (visible) document.documentElement.setAttribute(TOOL_ATTRIBUTE, tool);
+    else document.documentElement.removeAttribute(TOOL_ATTRIBUTE);
+  };
+  const setShown = (next: boolean): void => {
+    if (shown === next || pendingCapture) return;
+    shown = next;
+    syncShown();
+  };
+
   const updateStatus = (): void => {
     const hasTargets = selected.size > 0 || regions.length > 0 || strokes.length > 0;
+    if (marked !== hasTargets) {
+      marked = hasTargets;
+      ipcRenderer.send(ANNOTATION_MARKED_CHANNEL, marked);
+      syncShown();
+    }
     if (!hasTargets && voiceBusy) {
       pendingVoiceSubmission = null;
       sendVoice("cancel");
@@ -1068,7 +1092,7 @@ function startAnnotation(
     }
     if (tool !== "select") clearHoverOutline();
     if (tool !== "marquee") marqueeBox.style.display = "none";
-    document.documentElement.setAttribute("data-t3code-annotation-tool", tool);
+    syncShown();
   };
 
   const longhandsOf = (property: string): string[] => {
@@ -1653,6 +1677,7 @@ function startAnnotation(
   };
 
   const onPointerMove = (event: PointerEvent): void => {
+    setShown(true);
     if (isAnnotationNode(event.target as Element)) {
       clearHoverOutline();
       return;
@@ -1801,7 +1826,9 @@ function startAnnotation(
   });
 
   const onPointerOut = (event: PointerEvent): void => {
-    if (event.relatedTarget === null) clearHoverOutline();
+    if (event.relatedTarget !== null) return;
+    clearHoverOutline();
+    setShown(false);
   };
 
   const onWindowFocus = (): void => {
@@ -1846,7 +1873,7 @@ function startAnnotation(
     ipcRenderer.off(CANCEL_PICK_CHANNEL, onCancel);
     ipcRenderer.off(ANNOTATION_CAPTURED_CHANNEL, onCaptured);
     ipcRenderer.off(ANNOTATION_VOICE_STATE_CHANNEL, onVoiceState);
-    document.documentElement.removeAttribute("data-t3code-annotation-tool");
+    document.documentElement.removeAttribute(TOOL_ATTRIBUTE);
     document.adoptedStyleSheets = document.adoptedStyleSheets.filter(
       (sheet) => sheet !== cursorSheet,
     );
@@ -2038,9 +2065,10 @@ ipcRenderer.on(
     theme: DesktopPreviewAnnotationTheme | undefined,
     sendEnabled?: boolean,
     voice?: DesktopPreviewAnnotationVoiceConfig,
+    shown?: boolean,
   ) => {
     if (theme) annotationTheme = theme;
-    startAnnotation(sendEnabled === true, voice);
+    startAnnotation(sendEnabled === true, voice, shown === true);
   },
 );
 ipcRenderer.on(ANNOTATION_SEND_ENABLED_CHANNEL, (_event, enabled: boolean) => {
@@ -2051,4 +2079,7 @@ ipcRenderer.on(ANNOTATION_THEME_CHANNEL, (_event, theme: DesktopPreviewAnnotatio
   recordingCursor?.setTheme(theme);
   activeSession?.applyTheme(theme);
 });
-ipcRenderer.on(CANCEL_PICK_CHANNEL, () => activeSession?.teardown(false));
+ipcRenderer.on(CANCEL_PICK_CHANNEL, () => {
+  activeSession?.teardown(false);
+  ipcRenderer.send(PICK_CANCELLED_CHANNEL);
+});

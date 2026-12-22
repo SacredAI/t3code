@@ -5,6 +5,7 @@ import {
   DEFAULT_PREVIEW_ZOOM_FACTOR,
   EnvironmentId,
   FILL_PREVIEW_VIEWPORT,
+  type PreviewAnnotationPickResult,
   ThreadId,
 } from "@t3tools/contracts";
 import { type ComponentProps } from "react";
@@ -243,7 +244,7 @@ function setup() {
   vi.clearAllMocks();
   mocks.readEnvironmentScope.mockReset().mockReturnValue(true);
   mocks.setAnnotationSendEnabled.mockReset().mockResolvedValue(undefined);
-  mocks.pickElement.mockReset();
+  mocks.pickElement.mockReset().mockReturnValue(new Promise(() => {}));
   mocks.pictureInPicture = false;
   mocks.showEmptyState = false;
   mocks.idleServerTab = false;
@@ -332,5 +333,36 @@ describe("PreviewView", () => {
     await expect
       .element(page.getByRole("button", { name: "Float preview over chat" }))
       .toBeEnabled();
+  });
+
+  it("annotates each page of a tab until the person ends it, without taking the keyboard", async () => {
+    setup();
+    mocks.serverEpoch = "annotate";
+    const picks: Array<PromiseWithResolvers<PreviewAnnotationPickResult | null>> = [];
+    mocks.pickElement.mockImplementation(() => {
+      const pick = Promise.withResolvers<PreviewAnnotationPickResult | null>();
+      picks.push(pick);
+      return pick.promise;
+    });
+    const tookFocus = () => mocks.pickElement.mock.calls.map((call) => call[2]);
+    const off = page.getByRole("button", { name: "Annotate preview" });
+    await using screen = await render(view());
+    await vi.waitFor(() => expect(tookFocus()).toEqual([false]));
+
+    mocks.loading = true;
+    await screen.rerender(view());
+    picks[0]!.resolve("interrupted");
+    await expect.element(off).toBeVisible();
+    expect(tookFocus()).toEqual([false]);
+    mocks.loading = false;
+    await screen.rerender(view());
+    await vi.waitFor(() => expect(tookFocus()).toEqual([false, false]));
+
+    picks[1]!.resolve(null);
+    await expect.element(off).toBeVisible();
+    await screen.rerender(view());
+    expect(tookFocus()).toEqual([false, false]);
+    await userEvent.click(off);
+    await vi.waitFor(() => expect(tookFocus()).toEqual([false, false, true]));
   });
 });

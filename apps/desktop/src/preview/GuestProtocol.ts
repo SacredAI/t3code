@@ -1,6 +1,10 @@
 export const START_PICK_CHANNEL = "preview:start-pick";
 export const CANCEL_PICK_CHANNEL = "preview:cancel-pick";
 export const ELEMENT_PICKED_CHANNEL = "preview:element-picked";
+/** Whether the overlay holds anything the person marked. */
+export const ANNOTATION_MARKED_CHANNEL = "preview:annotation-marked";
+/** Sent once a cancelled overlay has left the page. */
+export const PICK_CANCELLED_CHANNEL = "preview:pick-cancelled";
 export const ANNOTATION_CAPTURED_CHANNEL = "preview:annotation-captured";
 export const ANNOTATION_THEME_CHANNEL = "preview:annotation-theme";
 export const ANNOTATION_SEND_ENABLED_CHANNEL = "preview:annotation-send-enabled";

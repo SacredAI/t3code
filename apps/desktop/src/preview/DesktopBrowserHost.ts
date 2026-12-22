@@ -63,8 +63,10 @@ export interface DesktopBrowserTabDebugger {
   readonly debugger: Electron.Debugger;
   /** Runs after the server clears the tab's cookies, so state kept beside them goes too. */
   readonly cookiesCleared?: () => Promise<void>;
-  /** Whether the person at this window is annotating the page, whose overlay is theirs alone. */
+  /** Whether the person at this window has marks on the page, whose overlay is theirs alone. */
   readonly annotating?: () => boolean;
+  /** Takes an overlay with no marks off the page, so that input reaches the page beneath it. */
+  readonly yieldAnnotation?: () => Promise<void> | undefined;
   /** Paints a base64 PNG's transparent pixels white. */
   readonly flattenScreenshot?: (pngBase64: string) => string;
 }
@@ -600,7 +602,7 @@ export const make = Effect.gen(function* () {
     const routeMouse: PointerRoute = (params) =>
       isShown(tab.key) ? Promise.resolve(null) : routeHidden(params);
     // The annotation overlay lives in the guest and takes any input sent there as the
-    // person's at this window, so relayed input waits until they finish.
+    // person's at this window, so relayed input waits until they finish what they marked.
     const annotated = (method: string) =>
       method.startsWith("Input.") && tab.debuggee.annotating?.() === true;
     // JPEG has no alpha, so Chromium has already turned transparent pixels black there.
@@ -637,6 +639,11 @@ export const make = Effect.gen(function* () {
         }
       };
       checkInput();
+      const yielding = method.startsWith("Input.") && tab.debuggee.yieldAnnotation?.();
+      if (yielding) {
+        await yielding;
+        checkInput();
+      }
       if (sessionId === undefined) {
         const blocked = tab.leave?.state === "blocked" ? tab.leave : null;
         if (blocked && method === "Page.handleJavaScriptDialog") {

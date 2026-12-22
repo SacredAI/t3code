@@ -28,7 +28,7 @@ import {
   DesktopPortForwardSchema,
   DesktopSharesLoopbackInputSchema,
   DesktopPreviewWebviewConfigSchema,
-  PreviewAnnotationSubmissionResultSchema,
+  PreviewAnnotationPickResultSchema,
   PreviewCaptureFailure,
   DEFAULT_BROWSER_PROFILE_ID,
   INCOGNITO_BROWSER_PROFILE_ID,
@@ -474,10 +474,10 @@ const setAnnotationTheme = DesktopIpc.makeIpcMethod({
 const pickElement = DesktopIpc.makeIpcMethod({
   channel: IpcChannels.PREVIEW_PICK_ELEMENT_CHANNEL,
   payload: DesktopPreviewPickElementInputSchema,
-  result: Schema.NullOr(PreviewAnnotationSubmissionResultSchema),
-  handler: Effect.fn("desktop.ipc.preview.pickElement")(function* ({ tabId, voice }) {
+  result: Schema.NullOr(PreviewAnnotationPickResultSchema),
+  handler: Effect.fn("desktop.ipc.preview.pickElement")(function* ({ tabId, voice, takeFocus }) {
     const manager = yield* PreviewManager.PreviewManager;
-    return yield* manager.pickElement(tabId, voice);
+    return yield* manager.pickElement(tabId, voice, takeFocus);
   }),
 });
 

@@ -8,6 +8,7 @@ import type {
   DesktopPreviewRecordingInputEvent,
   PreviewAnnotationPayload,
   PreviewAnnotationRect,
+  PreviewAnnotationPickResult,
 } from "@t3tools/contracts";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import { parseKeybindingShortcut } from "@t3tools/shared/keybindings";
@@ -224,6 +225,9 @@ const managerLayer = (
     Layer.provideMerge(NodeCrypto.layer),
     Layer.provideMerge(Layer.succeed(HostProcess.Platform, platform)),
   );
+
+const joinSubmitted = <E>(pick: Fiber.Fiber<PreviewAnnotationPickResult | null, E>) =>
+  Fiber.join(pick).pipe(Effect.map((result) => (result === "interrupted" ? null : result)));
 
 const withManager = <A>(
   use: (
@@ -2227,7 +2231,7 @@ describe("PreviewManager", () => {
         });
         yield* Effect.yieldNow;
         expect(pick.pollUnsafe()).toBeDefined();
-        expect(yield* Fiber.join(pick)).toBeNull();
+        expect(yield* Fiber.join(pick)).toBe("interrupted");
       }),
     ),
   );
@@ -2283,7 +2287,7 @@ describe("PreviewManager", () => {
           rect,
           "attach",
         );
-        expect((yield* Fiber.join(pick))?.annotation.comment).toBe("Check this section");
+        expect((yield* joinSubmitted(pick))?.annotation.comment).toBe("Check this section");
       }),
     ),
   );
@@ -2348,7 +2352,7 @@ describe("PreviewManager", () => {
             yield* manager.setAnnotationSendEnabled(tabId, nextGrant);
           }
           picked.get(id)?.({}, annotation, null, "send");
-          const result = yield* Fiber.join(pick);
+          const result = yield* joinSubmitted(pick);
           expect(result?.annotation.id).toBe(annotation.id);
           expect(result?.submission).toBe(expected);
         }
@@ -2356,14 +2360,14 @@ describe("PreviewManager", () => {
         const replacementPick = yield* manager.pickElement("tab_a").pipe(Effect.forkChild);
         yield* Effect.yieldNow;
         picked.get(44)?.({}, annotation, null, "send");
-        expect((yield* Fiber.join(replacementPick))?.submission).toBe("send");
+        expect((yield* joinSubmitted(replacementPick))?.submission).toBe("send");
         yield* manager.closeTab("tab_a");
         yield* manager.createTab("tab_a");
         yield* manager.registerWebview("tab_a", 44);
         const reopenedPick = yield* manager.pickElement("tab_a").pipe(Effect.forkChild);
         yield* Effect.yieldNow;
         picked.get(44)?.({}, annotation, null, "send");
-        expect((yield* Fiber.join(reopenedPick))?.submission).toBe("attach");
+        expect((yield* joinSubmitted(reopenedPick))?.submission).toBe("attach");
       }),
     ),
   );
@@ -2432,7 +2436,7 @@ describe("PreviewManager", () => {
             2,
           );
 
-          const result = yield* Fiber.join(pick);
+          const result = yield* joinSubmitted(pick);
           expect(capturePage).toHaveBeenCalledExactlyOnceWith();
           expect(result?.annotation.comment).toBe("Tighten this spacing");
           expect(result?.submission).toBe("attach");

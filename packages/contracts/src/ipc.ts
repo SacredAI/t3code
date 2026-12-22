@@ -975,6 +975,14 @@ export const PreviewAnnotationSubmissionResultSchema: Schema.Codec<PreviewAnnota
     screenshotFailed: Schema.optionalKey(Schema.Boolean),
   });
 
+/**
+ * What a pick ended with: its annotation, or "interrupted" when its page went away, after which
+ * the caller can pick on the next one. A pick the person or an agent ended has no result.
+ */
+export type PreviewAnnotationPickResult = PreviewAnnotationSubmissionResult | "interrupted";
+export const PreviewAnnotationPickResultSchema: Schema.Codec<PreviewAnnotationPickResult> =
+  Schema.Union([PreviewAnnotationSubmissionResultSchema, Schema.Literal("interrupted")]);
+
 export const DesktopPreviewTabInputSchema = Schema.Struct({
   tabId: DesktopPreviewTabIdSchema,
 });
@@ -1378,6 +1386,7 @@ export type DesktopPreviewAnnotationVoiceState =
 export const DesktopPreviewPickElementInputSchema = Schema.Struct({
   tabId: DesktopPreviewTabIdSchema,
   voice: Schema.optional(DesktopPreviewAnnotationVoiceConfigSchema),
+  takeFocus: Schema.Boolean,
 });
 
 export interface DesktopPreviewBridge {
@@ -1442,11 +1451,12 @@ export interface DesktopPreviewBridge {
     ) => () => void;
     update: (state: DesktopPreviewAnnotationVoiceState) => Promise<void>;
   };
-  /** Resolves with the annotation and attach/send intent, or null on cancellation. Rejects if activation fails. */
+  /** Null once cancelled. Rejects if activation fails. Without `takeFocus` the keyboard stays where the person has it. */
   pickElement: (
     tabId: string,
-    voice?: DesktopPreviewAnnotationVoiceConfig,
-  ) => Promise<PreviewAnnotationSubmissionResult | null>;
+    voice: DesktopPreviewAnnotationVoiceConfig | undefined,
+    takeFocus: boolean,
+  ) => Promise<PreviewAnnotationPickResult | null>;
   cancelPickElement: (tabId: string) => Promise<void>;
   captureScreenshot: (
     tabId: string,

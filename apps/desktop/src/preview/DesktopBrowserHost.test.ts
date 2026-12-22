@@ -1137,7 +1137,12 @@ describe("DesktopBrowserHost", () => {
       const host = yield* DesktopBrowserHost.make;
       const debuggee = makeDebuggee();
       let annotating = true;
-      host.attach(key, { ...debuggee.tab, annotating: () => annotating });
+      let overlay: PromiseWithResolvers<void> | undefined;
+      host.attach(key, {
+        ...debuggee.tab,
+        annotating: () => annotating,
+        yieldAnnotation: () => overlay?.promise,
+      });
       const refusals: Array<number> = [];
       yield* host.events.pipe(
         Stream.map((line) => decodeEvent(new TextDecoder().decode(line))),
@@ -1178,6 +1183,15 @@ describe("DesktopBrowserHost", () => {
       yield* command(host, 21, "Input.insertText");
       yield* settle;
       expect(debuggee.methods).toHaveLength(2);
+
+      // An overlay with nothing marked leaves first, so the input lands on the page beneath it.
+      overlay = Promise.withResolvers();
+      yield* command(host, 22, "Input.insertText");
+      yield* settle;
+      expect(debuggee.methods).toHaveLength(2);
+      overlay.resolve();
+      yield* settle;
+      expect(debuggee.methods).toHaveLength(3);
       expect(refusals).toEqual([10, 11, 12]);
     }).pipe(Effect.scoped),
   );

@@ -18,6 +18,7 @@ import {
   INCOGNITO_BROWSER_PROFILE_ID,
   FILL_PREVIEW_VIEWPORT,
   type PreviewAnnotationPayload,
+  type PreviewAnnotationPickResult,
   type ScopedThreadRef,
   DEFAULT_PREVIEW_ZOOM_FACTOR,
   PREVIEW_ZOOM_LEVELS,
@@ -79,6 +80,7 @@ import { showPreviewPopup } from "./showPreviewPopup";
 import { PreviewChromeRow } from "./PreviewChromeRow";
 import { PreviewEmptyState } from "./PreviewEmptyState";
 import { PreviewMoreMenu, type PreviewMoreMenuActions } from "./PreviewMoreMenu";
+import { setAnnotateTab, useAnnotateTab } from "~/browser/annotateTabs";
 import { commitBrowserViewportChange } from "~/browser/browserViewportActions";
 import { browserResponsiveViewportForToggle, useBrowserDefaults } from "~/browser/browserDefaults";
 import { BrowserDeviceToolbar } from "~/browser/BrowserDeviceToolbar";
@@ -292,6 +294,14 @@ export function PreviewView({
   // IPC interprets undefined profile ids as all profiles.
   const activeProfileId = snapshot?.profileId ?? DEFAULT_BROWSER_PROFILE_ID;
   const activeProfileName = previewProfileName(browserDefaults.profiles, activeProfileId, messages);
+  const annotate = useAnnotateTab(runtimeTabId, snapshot);
+  // A page that has not finished loading may drop the overlay, or not have a document for it yet.
+  const annotateReady =
+    visible &&
+    !isServerTab &&
+    navStatus._tag === "Success" &&
+    !loading &&
+    desktopOverlay?.hasWebContents === true;
   const panelRect = useBrowserSurfaceStore((state) =>
     runtimeTabId ? (state.byTabId[runtimeTabId]?.rect ?? null) : null,
   );
@@ -795,14 +805,24 @@ export function PreviewView({
 
   const handlePickElement = () => {
     if (!previewBridge || !runtimeTabId) return;
-    if (pickActiveRef.current) {
-      pickActiveRef.current.cancelled = true;
+    const active = pickActiveRef.current;
+    setAnnotateTab(runtimeTabId, active === null);
+    if (active) {
+      active.cancelled = true;
       void previewBridge.cancelPickElement(runtimeTabId).catch(() => undefined);
       return;
     }
+    startPick(true);
+  };
+
+  /** A pick that starts by itself leaves the keyboard where the person is typing. */
+  const startPick = (takeFocus: boolean) => {
+    if (!previewBridge || !runtimeTabId || pickActiveRef.current) return;
     // Capture app focus before main moves it into guest webContents.
     const previouslyFocused =
-      typeof document !== "undefined" ? (document.activeElement as HTMLElement | null) : null;
+      takeFocus && typeof document !== "undefined"
+        ? (document.activeElement as HTMLElement | null)
+        : null;
     const pickRequest = { cancelled: false };
     let submitted = false;
     pickActiveRef.current = pickRequest;
@@ -834,6 +854,8 @@ export function PreviewView({
       }
     };
     const bridge = previewBridge;
+    // Also what a pick that fails to start leaves behind, so it is not started over and over.
+    let result: PreviewAnnotationPickResult | null = null;
     void settlePromise(async () => {
       await bridge.setAnnotationSendEnabled(
         runtimeTabId,
@@ -843,9 +865,9 @@ export function PreviewView({
       if (pickRequest.cancelled) return;
       // Main's WebContents.focus() cannot move the embedder's DOM focus into a guest, so key
       // presses would stay in the app; only focusing the <webview> element hands them to the page.
-      focusPreviewWebview(runtimeTabId);
-      const result = await bridge.pickElement(runtimeTabId, voice);
-      if (!result || pickRequest.cancelled) return;
+      if (takeFocus) focusPreviewWebview(runtimeTabId);
+      result = await bridge.pickElement(runtimeTabId, voice, takeFocus);
+      if (result === null || result === "interrupted" || pickRequest.cancelled) return;
       // The accepted pick must survive further clicks, tab changes, and unmount; stop cancellation here.
       if (pickActiveRef.current === pickRequest) {
         pickActiveRef.current = null;
@@ -892,8 +914,17 @@ export function PreviewView({
       ) {
         onSendAnnotation?.(annotation, image);
       }
-    }).then(finishPick);
+    }).then(() => {
+      if (result === null && !pickRequest.cancelled) setAnnotateTab(runtimeTabId, false);
+      finishPick();
+    });
   };
+
+  const resumePick = useEffectEvent(() => startPick(false));
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- puts the overlay on each page of a tab that has Annotate on, and back after each annotation
+  useEffect(() => {
+    if (annotate && annotateReady && !pickActive) resumePick();
+  }, [annotate, annotateReady, pickActive]);
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- tells the preview bridge whether an element pick may send annotations
   useEffect(() => {

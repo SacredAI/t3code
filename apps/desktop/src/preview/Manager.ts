@@ -19,6 +19,7 @@ import type {
   PreviewAnnotationPayload,
   PreviewAnnotationRect,
   PreviewAnnotationSubmissionResult,
+  PreviewAnnotationPickResult,
   DesktopPreviewRecordingArtifact,
   DesktopPreviewRecordingFrame,
   DesktopPreviewRecordingInputEvent,
@@ -79,6 +80,7 @@ import * as PreviewPasskeys from "./Passkeys.ts";
 import * as BrowserSession from "./BrowserSession.ts";
 import {
   ANNOTATION_CAPTURED_CHANNEL,
+  ANNOTATION_MARKED_CHANNEL,
   ANNOTATION_SEND_ENABLED_CHANNEL,
   ANNOTATION_VOICE_EVENT_CHANNEL,
   ANNOTATION_VOICE_STATE_CHANNEL,
@@ -87,6 +89,7 @@ import {
   ELEMENT_PICKED_CHANNEL,
   HUMAN_INPUT_CHANNEL,
   PAGE_UNHANDLED_SHORTCUT_CHANNEL,
+  PICK_CANCELLED_CHANNEL,
   RECORDING_CURSOR_CHANNEL,
   RECORDING_INPUT_CHANNEL,
   RECORDING_CONTROLLER_CHANNEL,
@@ -145,6 +148,8 @@ const CAPTURE_PAGE_RETRY_ATTEMPTS = 3;
 const CAPTURE_PAGE_RETRY_DELAY_MS = 120;
 const CAPTURE_PAGE_ATTEMPT_TIMEOUT_MS = 1_000;
 const BUSY_PAGE_PROBE_MS = 1_000;
+/** A page too busy to drop its overlay by then takes the input late in any case. */
+const YIELD_ANNOTATION_TIMEOUT = "1 second";
 const PICTURE_IN_PICTURE_INITIAL_WIDTH = 480;
 const PICTURE_IN_PICTURE_INITIAL_HEIGHT = 320;
 const PICTURE_IN_PICTURE_MIN_WIDTH = 240;
@@ -411,6 +416,7 @@ interface PendingRecording {
 interface PickSession {
   readonly voiceSessionId?: string | undefined;
   readonly cancel: Effect.Effect<void>;
+  marked: boolean;
 }
 
 const decodeAnnotationVoiceEvent = Schema.decodeUnknownOption(
@@ -1215,6 +1221,20 @@ const makeNativeOperations = Effect.fn("PreviewManager.makeOperations")(function
     const session = (yield* Ref.get(pickSessionsRef)).get(tabId);
     if (session) yield* session.cancel;
   });
+
+  /** An overlay nothing is marked on makes way for relayed input; undefined when none is in it. */
+  const yieldAnnotation = (tabId: string, wc: Electron.WebContents): Promise<void> | undefined => {
+    const session = Ref.getUnsafe(pickSessionsRef).get(tabId);
+    if (!session || session.marked) return undefined;
+    return runPromise(
+      Effect.callback<void>((resume) => {
+        const onCancelled = () => resume(Effect.void);
+        wc.ipc.once(PICK_CANCELLED_CHANNEL, onCancelled);
+        runFork(session.cancel);
+        return Effect.sync(() => wc.ipc.removeListener(PICK_CANCELLED_CHANNEL, onCancelled));
+      }).pipe(Effect.timeoutOption(YIELD_ANNOTATION_TIMEOUT), Effect.asVoid),
+    );
+  };
 
   const detachListeners = Effect.fn("PreviewManager.detachListeners")(function* (
     webContentsId: number,
@@ -2450,22 +2470,26 @@ const makeNativeOperations = Effect.fn("PreviewManager.makeOperations")(function
   const pickElement = Effect.fn("PreviewManager.pickElement")(function* (
     tabId: string,
     voice?: DesktopPreviewAnnotationVoiceConfig,
+    takeFocus = true,
   ) {
     const wc = yield* requireWebContents(tabId);
     yield* cancelPickElement(tabId);
     const annotationTheme = yield* Ref.get(annotationThemeRef);
-    return yield* Effect.callback<PreviewAnnotationSubmissionResult | null, PreviewManagerError>(
+    return yield* Effect.callback<PreviewAnnotationPickResult | null, PreviewManagerError>(
       (resume) => {
         const session: PickSession = {
           voiceSessionId: voice?.sessionId,
           cancel: Effect.suspend(() => cancelPickSession()),
+          marked: false,
         };
         const cleanup = Effect.fn("PreviewManager.cleanupPickElement")(function* () {
           yield* attempt({ operation: "pickElement.cleanup", tabId, webContentsId: wc.id }, () => {
             wc.ipc.removeListener(ELEMENT_PICKED_CHANNEL, onMessage);
+            wc.ipc.removeListener(ANNOTATION_MARKED_CHANNEL, onMarked);
             wc.ipc.removeListener(ANNOTATION_VOICE_EVENT_CHANNEL, onVoiceEvent);
             wc.off("destroyed", onDestroyed);
             wc.off("did-start-navigation", onNavigated);
+            wc.off("did-navigate", onCommitted);
           }).pipe(Effect.ignore);
           // A newer session may already own the slot when this one is cancelled.
           yield* Ref.update(pickSessionsRef, (sessions) =>
@@ -2483,18 +2507,18 @@ const makeNativeOperations = Effect.fn("PreviewManager.makeOperations")(function
           return true;
         };
         const finishPick = Effect.fn("PreviewManager.finishPickElement")(function* (
-          payload: PreviewAnnotationSubmissionResult | null,
+          payload: PreviewAnnotationPickResult | null,
         ) {
           yield* cleanup();
           resume(Effect.succeed(payload));
         });
         const settlePick = Effect.fn("PreviewManager.settlePickElement")(function* (
-          payload: PreviewAnnotationSubmissionResult | null,
+          payload: PreviewAnnotationPickResult | null,
         ) {
           if (!claimSettle()) return;
           yield* finishPick(payload);
         });
-        const settle = (payload: PreviewAnnotationSubmissionResult | null) => {
+        const settle = (payload: PreviewAnnotationPickResult | null) => {
           runFork(settlePick(payload));
         };
         const cancelPickSession = Effect.fn("PreviewManager.cancelPickSession")(function* () {
@@ -2595,12 +2619,17 @@ const makeNativeOperations = Effect.fn("PreviewManager.makeOperations")(function
             }),
           );
         };
-        const onDestroyed = () => settle(null);
+        const onMarked = (_event: Electron.IpcMainEvent, marked: unknown) => {
+          session.marked = marked === true;
+        };
+        const onDestroyed = () => settle("interrupted");
         const onNavigated = (
           event: Electron.Event<Electron.WebContentsDidStartNavigationEventParams>,
         ) => {
-          if (event.isMainFrame && !event.isSameDocument) settle(null);
+          if (event.isMainFrame && !event.isSameDocument) settle("interrupted");
         };
+        // A pick begun after its page started leaving sees only the commit that removes its overlay.
+        const onCommitted = () => settle("interrupted");
         const registerPickElement = Effect.fn("PreviewManager.registerPickElement")(function* () {
           // Atomically swap/cancel overlapping picks so another pick cannot claim a transient empty slot.
           const replaced = yield* Ref.modify(pickSessionsRef, (sessions) => [
@@ -2614,15 +2643,18 @@ const makeNativeOperations = Effect.fn("PreviewManager.makeOperations")(function
           if (settled) return;
           yield* attempt({ operation: "pickElement.register", tabId, webContentsId: wc.id }, () => {
             wc.ipc.on(ELEMENT_PICKED_CHANNEL, onMessage);
+            wc.ipc.on(ANNOTATION_MARKED_CHANNEL, onMarked);
             if (voice) wc.ipc.on(ANNOTATION_VOICE_EVENT_CHANNEL, onVoiceEvent);
             wc.once("destroyed", onDestroyed);
             wc.on("did-start-navigation", onNavigated);
-            if (!wc.isFocused()) wc.focus();
+            wc.on("did-navigate", onCommitted);
+            if (takeFocus && !wc.isFocused()) wc.focus();
             wc.send(
               START_PICK_CHANNEL,
               annotationTheme,
               annotationSendEnabled.get(tabId) === true,
               voice,
+              takeFocus,
             );
           });
         });
@@ -2701,7 +2733,8 @@ const makeNativeOperations = Effect.fn("PreviewManager.makeOperations")(function
           webContents: wc,
           debugger: control.debugger,
           cookiesCleared: () => runPromise(browserSession.cookiesCleared(wc.session)),
-          annotating: () => Ref.getUnsafe(pickSessionsRef).has(tabId),
+          annotating: () => Ref.getUnsafe(pickSessionsRef).get(tabId)?.marked === true,
+          yieldAnnotation: () => yieldAnnotation(tabId, wc),
           flattenScreenshot: flattenScreenshotOntoWhite,
         });
         // CDP cannot recover a failure that happened before it attached.
@@ -4212,7 +4245,8 @@ export class PreviewManager extends Context.Service<
     readonly pickElement: (
       tabId: string,
       voice?: DesktopPreviewAnnotationVoiceConfig,
-    ) => Effect.Effect<PreviewAnnotationSubmissionResult | null, PreviewManagerError>;
+      takeFocus?: boolean,
+    ) => Effect.Effect<PreviewAnnotationPickResult | null, PreviewManagerError>;
     readonly updateAnnotationVoice: (
       state: DesktopPreviewAnnotationVoiceState,
     ) => Effect.Effect<void, PreviewManagerError>;
