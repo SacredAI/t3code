@@ -1,3 +1,6 @@
+// oxlint-disable effecttsgo/node-builtin-import -- Turns the file path an OS hands over into a link.
+import * as NodePath from "node:path";
+import * as NodeURL from "node:url";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -19,6 +22,14 @@ export const isWebLink = (value: string) => {
 };
 
 export const isWebPageFile = (path: string) => /\.x?html?$/i.test(path);
+
+/** The web link or local page that a launch argument asks to open. Windows passes both this way. */
+export const linkInArgument = (value: string): string | undefined => {
+  if (isWebLink(value)) return value;
+  return NodePath.isAbsolute(value) && isWebPageFile(value)
+    ? NodeURL.pathToFileURL(value).href
+    : undefined;
+};
 
 /** Teams and Outlook send a link through these Microsoft pages, which check it before it opens. */
 const isSafeLinksPage = ({ hostname, pathname }: URL) =>
@@ -44,7 +55,8 @@ const pullRequestLinkIn = (url: string): string | undefined => {
 export class DesktopWebLinks extends Context.Service<
   DesktopWebLinks,
   {
-    readonly receive: (url: string) => Effect.Effect<void>;
+    /** Whether the link went to the chosen browser, which leaves the app nothing to show. */
+    readonly receive: (url: string) => Effect.Effect<boolean>;
     readonly setRendererReady: (ready: boolean) => Effect.Effect<void>;
   }
 >()("@t3tools/desktop/app/DesktopWebLinks") {}
@@ -115,17 +127,17 @@ const make = Effect.gen(function* () {
           : undefined;
         if (pullRequestUrl === undefined) {
           yield* desktopWindow.stayHidden;
-          yield* shell.openExternal(url);
-          return;
+          return yield* shell.openExternal(url);
         }
         pending.push({ url: pullRequestUrl, browserUrl: url });
       } else {
         pending.push({ url });
       }
       yield* flush;
-      if (!rendererHasListened || Option.isSome(yield* electronWindow.main)) return;
+      if (!rendererHasListened || Option.isSome(yield* electronWindow.main)) return false;
       // macOS fires `activate` only on reopen, not when a link opens the app.
       yield* desktopWindow.activate.pipe(Effect.ignore);
+      return false;
     }),
     setRendererReady: Effect.fn("DesktopWebLinks.setRendererReady")(function (ready) {
       return ready ? startListening : Effect.sync(stopListening);

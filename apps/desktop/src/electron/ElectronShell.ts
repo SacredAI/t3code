@@ -11,6 +11,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as HostProcess from "@t3tools/shared/HostProcess";
+import { WindowsRegistry } from "@t3tools/shared/managedPolicyFile";
 import { msg } from "gt-i18n";
 
 import * as Electron from "electron";
@@ -19,6 +20,7 @@ import { m } from "../i18n/messages.ts";
 import * as DesktopClientSettings from "../settings/DesktopClientSettings.ts";
 import * as ElectronDialog from "./ElectronDialog.ts";
 import { openInMacBrowser } from "./MacBrowsers.ts";
+import { openInWindowsBrowser } from "./WindowsBrowsers.ts";
 
 // Remote editor deep links and local editor file links must reach the OS handler.
 const SAFE_WEB_PROTOCOLS = new Set(["http:", "https:"]);
@@ -97,6 +99,7 @@ export const make = Effect.gen(function* () {
   const clientSettings = yield* DesktopClientSettings.DesktopClientSettings;
   const dialog = yield* ElectronDialog.ElectronDialog;
   const platform = yield* HostProcess.Platform;
+  const registry = yield* WindowsRegistry;
 
   const copyText = Effect.fn("ElectronShell.copyText")(function (text: string) {
     return Effect.promise(() => Electron.clipboard.writeText(text).catch(() => undefined));
@@ -106,7 +109,11 @@ export const make = Effect.gen(function* () {
     { bundleId, name: browser }: InstalledBrowser,
     url: string,
   ) {
-    const opened = yield* openInMacBrowser(bundleId, url).pipe(
+    const opening: Effect.Effect<void, Error> =
+      platform === "win32"
+        ? openInWindowsBrowser(bundleId, url).pipe(Effect.provideService(WindowsRegistry, registry))
+        : openInMacBrowser(bundleId, url);
+    const opened = yield* opening.pipe(
       Effect.as(true),
       Effect.catch((error) =>
         Effect.logWarning("Could not open a link in the chosen browser.", error).pipe(
@@ -138,7 +145,10 @@ export const make = Effect.gen(function* () {
     openExternal: Effect.fn("ElectronShell.openExternal")(function* (rawUrl) {
       const externalUrl = Option.getOrUndefined(parseSafeExternalUrl(rawUrl));
       if (externalUrl === undefined) return false;
-      if (platform === "darwin" && SAFE_WEB_PROTOCOLS.has(new URL(externalUrl).protocol)) {
+      if (
+        (platform === "darwin" || platform === "win32") &&
+        SAFE_WEB_PROTOCOLS.has(new URL(externalUrl).protocol)
+      ) {
         // An unreadable settings file is already logged, and the OS default still opens the link.
         const settings = yield* clientSettings.get.pipe(Effect.orElseSucceed(Option.none));
         const browser = Option.getOrUndefined(settings)?.externalLinkBrowser;

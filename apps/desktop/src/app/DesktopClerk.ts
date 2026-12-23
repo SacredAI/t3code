@@ -324,10 +324,30 @@ export const make = Effect.gen(function* () {
         return true;
       };
       const args = yield* HostProcess.Arguments;
-      args.some((value) => startProviderAuthHandoff(value) || openAppLink(value));
+      const linkIn = (argv: readonly string[]) =>
+        argv.map(DesktopWebLinks.linkInArgument).find((link) => link !== undefined);
+      let launchLink = args.some((value) => startProviderAuthHandoff(value) || openAppLink(value))
+        ? undefined
+        : linkIn(args);
+      // Launches that only passed links on to the chosen browser leave the app nothing to show.
+      while (launchLink !== undefined && (yield* webLinks.receive(launchLink))) {
+        const next = pendingSecondInstances.shift();
+        if (next === undefined) {
+          yield* electronApp.quit;
+          break;
+        }
+        launchLink = linkIn(next[0]);
+        if (launchLink === undefined) pendingSecondInstances.unshift(next);
+      }
       const openWebLink = (url: string) => {
         if (!DesktopWebLinks.isWebLink(url)) return false;
         void runPromise(webLinks.receive(url));
+        return true;
+      };
+      const openArgumentLink = (value: string) => {
+        const link = DesktopWebLinks.linkInArgument(value);
+        if (link === undefined) return false;
+        void runPromise(webLinks.receive(link));
         return true;
       };
       handleOpenUrl = (url) =>
@@ -367,7 +387,10 @@ export const make = Effect.gen(function* () {
         if (
           argv?.some(
             (value) =>
-              startProviderAuthHandoff(value) || resumeProviderAuth(value) || openAppLink(value),
+              startProviderAuthHandoff(value) ||
+              resumeProviderAuth(value) ||
+              openAppLink(value) ||
+              openArgumentLink(value),
           )
         )
           return;

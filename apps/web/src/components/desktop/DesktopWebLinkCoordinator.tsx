@@ -7,6 +7,7 @@ import {
 } from "@t3tools/client-runtime/state/runtime";
 import type { EnvironmentId, ScopedThreadRef } from "@t3tools/contracts";
 import { sourceControlClients } from "@t3tools/client-runtime/source-control-clients";
+import { stripSlashPrefixedWindowsDrive } from "@t3tools/shared/path";
 import { promptLinkAppPath } from "@t3tools/shared/promptLinks";
 import { readPairingAppLink, resolveRemotePairingTarget } from "@t3tools/shared/remote";
 import { useRouter } from "@tanstack/react-router";
@@ -199,7 +200,7 @@ export function DesktopWebLinkCoordinator() {
         ? null
         : await openFileInPreview({
             threadRef,
-            filePath: decodeURIComponent(new URL(url).pathname),
+            filePath: stripSlashPrefixedWindowsDrive(decodeURIComponent(new URL(url).pathname)),
             workspaceRoot: undefined,
             httpBaseUrl,
             createAssetUrl,

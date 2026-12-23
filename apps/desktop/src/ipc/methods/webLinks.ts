@@ -1,9 +1,11 @@
 import { InstalledBrowser } from "@t3tools/contracts";
+import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
 import * as DesktopWebLinks from "../../app/DesktopWebLinks.ts";
 import { listMacBrowsers } from "../../electron/MacBrowsers.ts";
+import { listWindowsBrowsers } from "../../electron/WindowsBrowsers.ts";
 import * as IpcChannels from "../channels.ts";
 import * as DesktopIpc from "../DesktopIpc.ts";
 
@@ -21,5 +23,7 @@ export const listBrowsers = DesktopIpc.makeIpcMethod({
   channel: IpcChannels.WEB_LINK_BROWSERS_CHANNEL,
   payload: Schema.Void,
   result: Schema.Array(InstalledBrowser),
-  handler: Effect.fn("desktop.ipc.webLinks.listBrowsers")(() => listMacBrowsers),
+  handler: Effect.fn("desktop.ipc.webLinks.listBrowsers")(function* () {
+    return yield* (yield* HostProcess.Platform) === "win32" ? listWindowsBrowsers : listMacBrowsers;
+  }),
 });

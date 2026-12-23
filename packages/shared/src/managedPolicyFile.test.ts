@@ -44,6 +44,7 @@ const machine = (
           isRegistryError(registry)
             ? Effect.fail(registry)
             : Effect.succeed(registry[subkey.slice(POLICY_SUBKEY.length + 1)]),
+        readUserKey: () => Effect.undefined,
       }),
     ),
     FileSystem.layerNoop({

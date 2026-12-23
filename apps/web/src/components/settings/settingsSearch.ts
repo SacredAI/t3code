@@ -62,6 +62,7 @@ export interface SettingsSearchItem {
   readonly desktopOnly?: boolean;
   readonly macOnly?: boolean;
   readonly windowsOnly?: boolean;
+  readonly macOrWindowsOnly?: boolean;
   readonly releaseChannelOnly?: boolean;
   readonly secretProvidersOnly?: boolean;
   /** Shown when Tools is available on a connected environment. */
@@ -1454,9 +1455,11 @@ const SETTINGS_SEARCH_ITEMS = [
     id: "external-link-browser",
     title: msg("Open links from other apps in"),
     to: "/settings/browser",
-    searchTerms: [msg("default web browser macos external links safari chrome firefox helium")],
+    searchTerms: [
+      msg("default web browser macos windows external links safari chrome edge firefox helium"),
+    ],
     desktopOnly: true,
-    macOnly: true,
+    macOrWindowsOnly: true,
   },
   {
     id: "browser-search-engine",
@@ -1968,7 +1971,8 @@ export function settingsForThisPlatform(
       (isElectron || item.desktopOnly !== true) &&
       (!item.releaseChannelOnly || isElectron || HOSTED_APP_CHANNEL !== null) &&
       (!item.macOnly || isMacPlatform(platform)) &&
-      (!item.windowsOnly || isWindowsPlatform(platform)),
+      (!item.windowsOnly || isWindowsPlatform(platform)) &&
+      (!item.macOrWindowsOnly || isMacPlatform(platform) || isWindowsPlatform(platform)),
   );
 }
 

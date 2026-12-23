@@ -50,7 +50,7 @@ import * as DesktopEnvironment from "./DesktopEnvironment.ts";
 import * as DesktopPreReadyFileSystem from "./DesktopPreReadyFileSystem.ts";
 
 const ignoreWebLinks = DesktopWebLinks.DesktopWebLinks.of({
-  receive: () => Effect.void,
+  receive: () => Effect.succeed(false),
   setRendererReady: () => Effect.void,
 });
 
@@ -325,6 +325,7 @@ describe("DesktopClerk", () => {
             Effect.sync(() => {
               received.push(url);
               if (url === later) delivered.resolve();
+              return false;
             }),
           setRendererReady: () => Effect.void,
         }),
@@ -646,7 +647,75 @@ it.effect("hands web and app links to the renderer and leaves other links alone"
       Effect.provideService(
         DesktopWebLinks.DesktopWebLinks,
         DesktopWebLinks.DesktopWebLinks.of({
-          receive: (url) => Effect.sync(() => void received.push(url)),
+          receive: (url) =>
+            Effect.sync(() => {
+              received.push(url);
+              return false;
+            }),
+          setRendererReady: () => Effect.void,
+        }),
+      ),
+    );
+  }),
+);
+
+it.effect.each([
+  { name: "quits after a link that went to the chosen browser", sentOutside: true, quits: 1 },
+  { name: "stays open for a link it shows itself", sentOutside: false, quits: 0 },
+  {
+    name: "quits after a second link went there too",
+    sentOutside: true,
+    secondLaunch: ["--", "https://example.com/second"],
+    quits: 1,
+  },
+  {
+    name: "stays open when the user opened it meanwhile",
+    sentOutside: true,
+    secondLaunch: [],
+    quits: 0,
+  },
+])("started by a web link, $name", ({ sentOutside, secondLaunch, quits }) =>
+  Effect.gen(function* () {
+    storageMock.mockReturnValue(storageAdapter);
+    createClerkBridgeMock.mockReturnValue({ cleanup: vi.fn(), isPrimaryInstance: true });
+    const listeners = new Map<string, (...args: unknown[]) => void>();
+    const received: Array<string> = [];
+    const quit = vi.fn();
+    const electronApp = {
+      on: () => Effect.void,
+      quit: Effect.sync(quit),
+    } as unknown as ElectronApp.ElectronApp["Service"];
+    yield* Effect.gen(function* () {
+      const clerk = yield* DesktopClerk.DesktopClerk;
+      if (secondLaunch) listeners.get("second-instance")!({}, ["t3code.exe", ...secondLaunch]);
+      yield* clerk.configure();
+      yield* Effect.yieldNow;
+      assert.strictEqual(quit.mock.calls.length, quits);
+      assert.deepStrictEqual(received, [
+        "https://example.com/page",
+        ...(secondLaunch ?? []).slice(1),
+      ]);
+    }).pipe(
+      Effect.provide(layerDesktopClerk(true, [], "win32", undefined, undefined, listeners)),
+      Effect.provideService(HostProcess.Arguments, [
+        "t3code.exe",
+        "--",
+        "https://example.com/page",
+      ]),
+      Effect.provideService(ElectronApp.ElectronApp, electronApp),
+      Effect.provideService(ElectronDialog.ElectronDialog, ignoreDialog),
+      Effect.provideService(ElectronWindow.ElectronWindow, {
+        currentMainOrFirst: Effect.succeedNone,
+      } as unknown as ElectronWindow.ElectronWindow["Service"]),
+      Effect.provide(DesktopState.layer),
+      Effect.provideService(
+        DesktopWebLinks.DesktopWebLinks,
+        DesktopWebLinks.DesktopWebLinks.of({
+          receive: (url) =>
+            Effect.sync(() => {
+              received.push(url);
+              return sentOutside;
+            }),
           setRendererReady: () => Effect.void,
         }),
       ),

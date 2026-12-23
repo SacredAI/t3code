@@ -149,7 +149,10 @@ export class DesktopWindow extends Context.Service<
     readonly ensureMain: Effect.Effect<Electron.BrowserWindow, DesktopWindowError>;
     readonly revealOrCreateMain: Effect.Effect<Electron.BrowserWindow, DesktopWindowError>;
     readonly activate: Effect.Effect<void, DesktopWindowError>;
-    /** Leaves a main window that has not appeared yet hidden until something reveals it. */
+    /**
+     * On macOS, leaves a main window that has not appeared yet hidden until something reveals it.
+     * Elsewhere no Dock icon would show that the app runs.
+     */
     readonly stayHidden: Effect.Effect<void>;
     readonly createMainIfBackendReady: Effect.Effect<void, DesktopWindowError>;
     readonly showConnectingSplash: Effect.Effect<void>;
@@ -1497,7 +1500,7 @@ export const make = Effect.gen(function* () {
       }
     }),
     stayHidden: Effect.sync(() => {
-      staysHidden = true;
+      staysHidden = environment.platform === "darwin";
     }),
     activate: Effect.gen(function* () {
       if (yield* Ref.get(desktopState.quitting)) return;

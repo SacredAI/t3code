@@ -21,6 +21,7 @@ import * as Electron from "electron";
 
 import * as NetService from "@t3tools/shared/Net";
 import * as HostProcess from "@t3tools/shared/HostProcess";
+import { layerWindowsRegistry } from "@t3tools/shared/managedPolicyFile";
 import { WindowsPathRegistry, makeWindowsPathReader } from "@t3tools/shared/shell";
 
 import * as DesktopIpc from "./ipc/DesktopIpc.ts";
@@ -137,6 +138,7 @@ const layerDesktopSshEnvironment = Layer.unwrap(
 );
 
 const layerElectronShell = ElectronShell.layer.pipe(
+  Layer.provideMerge(layerWindowsRegistry(() => import("ffi-rs"))),
   Layer.provide(DesktopClientSettings.layer),
   Layer.provide(ElectronDialog.layer),
 );

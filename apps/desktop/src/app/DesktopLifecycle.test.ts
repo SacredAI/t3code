@@ -275,6 +275,8 @@ describe("DesktopLifecycle", () => {
           "--no-sandbox",
           "T3CODE://pair?token=spent",
           "t3code://new?prompt=hello",
+          "https://github.com/pingdotgg/t3code/pull/1",
+          "/home/me/page.html",
         ]),
       );
 

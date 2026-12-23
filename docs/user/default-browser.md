@@ -1,10 +1,13 @@
 # Use T3 Code as your default browser
 
-On macOS, you can set the T3 Code desktop app as your default web browser so links from other apps and local HTML files open directly in T3 Code. You can also have it open only pull requests and pass every other link to the browser you normally use.
+On macOS and Windows, you can set the T3 Code desktop app as your default web browser so links from other apps and local HTML files open directly in T3 Code. You can also have it open only pull requests and pass every other link to the browser you normally use.
 
 ## Enable
 
-Choose **T3 Code** in **System Settings → Desktop & Dock → Default web browser** (switch back there anytime).
+- **macOS**: Choose **T3 Code** in **System Settings → Desktop & Dock → Default web browser**.
+- **Windows**: Open **Settings → Apps → Default apps**, select **T3 Code**, then choose **Set default**.
+
+Switch back in the same place anytime.
 
 ## How links open
 
@@ -21,4 +24,6 @@ In **Settings → Browser**, set **Open links from other apps in** to the browse
 - Links that T3 Code opens outside the app, such as sign-in pages, use that browser too.
 - Prompt links and local HTML files still open in T3 Code.
 
-If a link starts T3 Code and belongs in your other browser, T3 Code stays in the background. Click its Dock icon to show the window.
+If a link starts T3 Code and belongs in your other browser, T3 Code stays in the background on macOS (click its Dock icon to show the window) and closes again on Windows. Keep T3 Code open on Windows to avoid that short delay.
+
+On Windows, the list leaves out browsers installed from the Microsoft Store.

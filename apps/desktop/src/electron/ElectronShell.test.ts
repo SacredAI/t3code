@@ -1,21 +1,27 @@
 import { assert, describe, it } from "@effect/vitest";
 import { DEFAULT_CLIENT_SETTINGS, type ClientSettings } from "@t3tools/contracts";
 import * as HostProcess from "@t3tools/shared/HostProcess";
+import { WindowsRegistry } from "@t3tools/shared/managedPolicyFile";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
+import * as NodeEvents from "node:events";
 import { beforeEach, vi } from "vite-plus/test";
 
-const { execFileMock, openExternalMock, showMessageBox, writeTextMock } = vi.hoisted(() => ({
-  execFileMock: vi.fn(),
-  openExternalMock: vi.fn(),
-  showMessageBox: vi.fn(),
-  writeTextMock: vi.fn(),
-}));
+const { execFileMock, openExternalMock, showMessageBox, spawnMock, writeTextMock } = vi.hoisted(
+  () => ({
+    execFileMock: vi.fn(),
+    spawnMock: vi.fn(),
+    openExternalMock: vi.fn(),
+    showMessageBox: vi.fn(),
+    writeTextMock: vi.fn(),
+  }),
+);
 
 vi.mock("node:child_process", async (original) => ({
   ...(await original<typeof import("node:child_process")>()),
   execFile: execFileMock,
+  spawn: spawnMock,
 }));
 vi.mock("electron", () => ({
   app: { whenReady: async () => undefined },
@@ -32,12 +38,37 @@ import * as DesktopClientSettings from "../settings/DesktopClientSettings.ts";
 import * as ElectronDialog from "./ElectronDialog.ts";
 import * as ElectronShell from "./ElectronShell.ts";
 import { readMacBrowsers } from "./MacBrowsers.ts";
+import { listWindowsBrowsers } from "./WindowsBrowsers.ts";
+
+/** The string values of registry keys, by path. */
+type Hive = Readonly<Record<string, Readonly<Record<string, string>>>>;
+const layerRegistry = ({ machine = {}, user = {} }: { machine?: Hive; user?: Hive } = {}) => {
+  const read = (hive: Hive) => {
+    // Registry paths ignore case.
+    const keys = new Map(Object.entries(hive).map(([path, key]) => [path.toLowerCase(), key]));
+    return (path: string) => {
+      const key = keys.get(path.toLowerCase());
+      if (key === undefined) return Effect.undefined;
+      const values = Object.entries(key).map(([name, data]) => ({
+        name,
+        type: "REG_SZ" as const,
+        data,
+      }));
+      return Effect.succeed({ values, subkeys: [] });
+    };
+  };
+  return Layer.succeed(WindowsRegistry, {
+    readMachineKey: read(machine),
+    readUserKey: read(user),
+  });
+};
 
 const helium = { bundleId: "net.imput.helium", name: "Helium" };
 
 const layerShell = (
   externalLinkBrowser: ClientSettings["externalLinkBrowser"] = null,
   platform: NodeJS.Platform = "darwin",
+  registry = layerRegistry(),
 ) =>
   ElectronShell.layer.pipe(
     Layer.provide(
@@ -47,6 +78,7 @@ const layerShell = (
         ),
         Layer.mock(ElectronDialog.ElectronDialog)({ showMessageBox }),
         Layer.succeed(HostProcess.Platform, platform),
+        registry,
       ),
     ),
   );
@@ -54,6 +86,7 @@ const layerShell = (
 describe("ElectronShell", () => {
   beforeEach(() => {
     execFileMock.mockReset();
+    spawnMock.mockReset();
     showMessageBox.mockReset();
     openExternalMock.mockReset();
     writeTextMock.mockReset();
@@ -193,5 +226,87 @@ describe("ElectronShell", () => {
       helium,
     ];
     assert.deepEqual(readMacBrowsers(`${JSON.stringify(listed)}\n`), [helium, listed[2]!]);
+  });
+
+  describe("on Windows", () => {
+    // As Edge, Chrome, Firefox and Paint register on Windows Server 2025.
+    const client = (name: string) => `Software\\Clients\\StartMenuInternet\\${name}\\Capabilities`;
+    const openCommand = (handler: string) => `SOFTWARE\\Classes\\${handler}\\shell\\open\\command`;
+    const store = "Software\\Classes\\Local Settings\\Packages\\Browser\\App\\Capabilities";
+    const paint = "SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Applets\\Paint\\Capabilities";
+    const registry = layerRegistry({
+      machine: {
+        "SOFTWARE\\RegisteredApplications": {
+          Paint: paint,
+          "Internet Explorer": client("IEXPLORE.EXE"),
+          "Google Chrome": client("Google Chrome"),
+          "Firefox-308046B0AF4A39CB": client("Firefox-308046B0AF4A39CB"),
+        },
+        [paint]: { ApplicationName: "@mspaint.exe,-57344" },
+        [`${client("IEXPLORE.EXE")}\\URLAssociations`]: { https: "IE.HTTPS" },
+        [openCommand("IE.HTTPS")]: { "": '"C:\\Internet Explorer\\iexplore.exe" %1' },
+        [client("Google Chrome")]: { ApplicationName: "Google Chrome" },
+        [`${client("Google Chrome")}\\URLAssociations`]: { https: "ChromeHTML" },
+        [openCommand("ChromeHTML")]: {
+          "": '"C:\\Program Files\\Google\\chrome.exe" --single-argument %1',
+        },
+        [client("Firefox-308046B0AF4A39CB")]: { ApplicationName: "Firefox" },
+        [`${client("Firefox-308046B0AF4A39CB")}\\URLAssociations`]: { https: "FirefoxURL-1" },
+        [openCommand("FirefoxURL-1")]: {
+          "": '"C:\\Program Files\\Mozilla Firefox\\firefox.exe" -osint -url "%1"',
+        },
+      },
+      user: {
+        "SOFTWARE\\RegisteredApplications": { "T3 Code": client("T3 Code"), AppXstore: store },
+        [`${client("T3 Code")}\\URLAssociations`]: { https: "T3CodeWebLink" },
+        [openCommand("T3CodeWebLink")]: { "": '"C:\\T3 Code.exe" -- "%1"' },
+        [`${store}\\URLAssociations`]: { https: "AppXhandler" },
+      },
+    });
+    const chrome = { bundleId: "Google Chrome", name: "Google Chrome" };
+    const firefox = { bundleId: "Firefox-308046B0AF4A39CB", name: "Firefox" };
+
+    it.effect("lists the browsers that can open a link, without T3 Code", () =>
+      Effect.gen(function* () {
+        assert.deepEqual(yield* listWindowsBrowsers, [firefox, chrome]);
+      }).pipe(Effect.provide(registry)),
+    );
+
+    it.effect.each([
+      [
+        chrome,
+        "C:\\Program Files\\Google\\chrome.exe",
+        "--single-argument https://example.com/a%20b",
+      ],
+      [
+        firefox,
+        "C:\\Program Files\\Mozilla Firefox\\firefox.exe",
+        '-osint -url "https://example.com/a%20b"',
+      ],
+    ] as const)("opens links with the command $0.name registered", ([browser, file, parameters]) =>
+      Effect.gen(function* () {
+        spawnMock.mockImplementation(() => {
+          const child = Object.assign(new NodeEvents.EventEmitter(), { unref: () => undefined });
+          queueMicrotask(() => child.emit("spawn"));
+          return child;
+        });
+        const electronShell = yield* ElectronShell.ElectronShell;
+        assert.isTrue(yield* electronShell.openExternal("https://example.com/a b"));
+        assert.deepEqual(
+          spawnMock.mock.calls.map(([command, args, options]) => [command, args, options.argv0]),
+          [[file, [parameters], `"${file}"`]],
+        );
+        assert.equal(openExternalMock.mock.calls.length, 0);
+      }).pipe(Effect.provide(layerShell(browser, "win32", registry))),
+    );
+
+    it.effect("reports a link for a browser that was removed", () =>
+      Effect.gen(function* () {
+        showMessageBox.mockReturnValue(Effect.succeed({ response: 1, checkboxChecked: false }));
+        const electronShell = yield* ElectronShell.ElectronShell;
+        assert.isFalse(yield* electronShell.openExternal("https://example.com/"));
+        assert.include(showMessageBox.mock.calls[0]?.[0].message, "Helium");
+      }).pipe(Effect.provide(layerShell(helium, "win32", registry))),
+    );
   });
 });

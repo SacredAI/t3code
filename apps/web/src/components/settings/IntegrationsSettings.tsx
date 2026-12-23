@@ -51,7 +51,7 @@ import { type MessageResolver } from "../../i18n/messages";
 import { ScreenRotationIcon } from "~/browser/ScreenRotationIcon";
 import { resolveEnvironmentOptionLabel } from "~/components/BranchToolbar.logic";
 import { previewBridge } from "~/components/preview/previewBridge";
-import { cn, isMacPlatform, randomUUID } from "~/lib/utils";
+import { cn, isMacPlatform, isWindowsPlatform, randomUUID } from "~/lib/utils";
 import { useEnvironments, usePrimaryEnvironment } from "~/state/environments";
 import { deviceEnvironment, useDeviceState } from "~/state/device";
 import { readEnvironmentScope, useEnvironmentScope } from "~/state/session";
@@ -755,7 +755,7 @@ const installedBrowsersAtom = Atom.make(
   Effect.promise(async () => (await window.desktopBridge?.webLinks.listBrowsers()) ?? []),
 ).pipe(Atom.withLabel("desktop:installed-browsers"));
 
-/** T3 Code as an option value; the others are bundle ids. */
+/** T3 Code as an option value; the others are `bundleId`s. */
 const T3_CODE_BROWSER = "t3code";
 
 function ExternalLinkBrowserSetting() {
@@ -775,12 +775,12 @@ function ExternalLinkBrowserSetting() {
     <SettingsRow
       {...setting}
       devicePreference
-      description={gt`Where links go when T3 Code is your Mac's default browser. With another browser chosen, pull requests from your projects still open in T3 Code, and links T3 Code opens outside the app use that browser too.`}
+      description={gt`Where links go when T3 Code is your default browser. With another browser chosen, pull requests from your projects still open in T3 Code, and links T3 Code opens outside the app use that browser too.`}
       status={
         missing
           ? gt`${{ browser: chosen.name }} is not installed. Choose another browser.`
           : AsyncResult.isFailure(installed)
-            ? gt`Could not list the browsers on this Mac.`
+            ? gt`Could not list the installed browsers.`
             : undefined
       }
       resetAction={
@@ -1778,7 +1778,10 @@ export function BrowserSettingsPanel() {
         <SettingsUnavailableGroup message={desktopOnlyMessage}>
           <BrowserProfilesSetting disabled={desktopOnly} />
           <BrowserLinkTargetSetting disabled={desktopOnly} />
-          {isElectron && isMacPlatform(navigator.platform) ? <ExternalLinkBrowserSetting /> : null}
+          {isElectron &&
+          (isMacPlatform(navigator.platform) || isWindowsPlatform(navigator.platform)) ? (
+            <ExternalLinkBrowserSetting />
+          ) : null}
           <BrowserAutoShowFloatingPreviewSetting disabled={desktopOnly} />
         </SettingsUnavailableGroup>
         {/* Not desktop-only: web clients search from server-run browser tabs too. */}

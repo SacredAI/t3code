@@ -174,10 +174,15 @@ export class WindowsRegistry extends Context.Service<
     readonly readMachineKey: (
       subkey: string,
     ) => Effect.Effect<RegistryKey | undefined, WindowsRegistryError>;
+    /** The same for HKCU\\`subkey`. */
+    readonly readUserKey: (
+      subkey: string,
+    ) => Effect.Effect<RegistryKey | undefined, WindowsRegistryError>;
   }
 >()("@t3tools/shared/managedPolicyFile/WindowsRegistry") {}
 
-// (HKEY)(LONG)0x80000002, sign-extended to 64 bits.
+// (HKEY)(LONG)0x80000001 and 0x80000002, sign-extended to 64 bits.
+const HKEY_CURRENT_USER = -0x7fffffffn;
 const HKEY_LOCAL_MACHINE = -0x7ffffffen;
 const KEY_READ = 0x20019;
 const KEY_WOW64_64KEY = 0x100;
@@ -211,7 +216,7 @@ export const layerWindowsRegistry = (loadFfi: () => Promise<typeof import("ffi-r
       const loadApi = yield* Effect.cached(
         Effect.tryPromise({
           try: async () => {
-            // HKEY_LOCAL_MACHINE, key handles, and the null pointers below are 64-bit.
+            // Root keys, key handles, and the null pointers below are 64-bit.
             if (architecture !== "x64" && architecture !== "arm64") {
               throw new Error(`no registry access on ${architecture}`);
             }
@@ -231,11 +236,11 @@ export const layerWindowsRegistry = (loadFfi: () => Promise<typeof import("ffi-r
               } as Parameters<typeof load>[0]) as number;
             const { BigInt: Handle, U32, U8Array: Out, WString } = DataType;
             return {
-              open: (subkey: string, handle: Buffer) =>
+              open: (root: bigint, subkey: string, handle: Buffer) =>
                 call(
                   "RegOpenKeyExW",
                   [Handle, WString, U32, U32, Out],
-                  [HKEY_LOCAL_MACHINE, subkey, 0, KEY_READ | KEY_WOW64_64KEY, handle],
+                  [root, subkey, 0, KEY_READ | KEY_WOW64_64KEY, handle],
                 ),
               enumValue: (
                 key: bigint,
@@ -264,9 +269,9 @@ export const layerWindowsRegistry = (loadFfi: () => Promise<typeof import("ffi-r
         }),
       );
 
-      const readKey = (api: Effect.Success<typeof loadApi>, subkey: string) => {
+      const readKey = (api: Effect.Success<typeof loadApi>, root: bigint, subkey: string) => {
         const handle = Buffer.alloc(8);
-        const opened = api.open(subkey, handle);
+        const opened = api.open(root, subkey, handle);
         if (opened === ERROR_FILE_NOT_FOUND) return undefined;
         if (opened !== 0) throw new Win32Failure({ code: opened });
         const key = handle.readBigInt64LE();
@@ -320,17 +325,24 @@ export const layerWindowsRegistry = (loadFfi: () => Promise<typeof import("ffi-r
         }
       };
 
+      const read = Effect.fnUntraced(function* (root: bigint, subkey: string) {
+        const api = yield* loadApi;
+        return yield* Effect.try({
+          try: () => readKey(api, root, subkey),
+          catch: (cause) =>
+            new WindowsRegistryError(
+              isWin32Failure(cause) ? { code: cause.code, cause } : { cause },
+            ),
+        });
+      });
+
       return WindowsRegistry.of({
-        readMachineKey: Effect.fn("WindowsRegistry.readMachineKey")(function* (subkey) {
-          const api = yield* loadApi;
-          return yield* Effect.try({
-            try: () => readKey(api, subkey),
-            catch: (cause) =>
-              new WindowsRegistryError(
-                isWin32Failure(cause) ? { code: cause.code, cause } : { cause },
-              ),
-          });
-        }),
+        readMachineKey: Effect.fn("WindowsRegistry.readMachineKey")((subkey) =>
+          read(HKEY_LOCAL_MACHINE, subkey),
+        ),
+        readUserKey: Effect.fn("WindowsRegistry.readUserKey")((subkey) =>
+          read(HKEY_CURRENT_USER, subkey),
+        ),
       });
     }),
   );

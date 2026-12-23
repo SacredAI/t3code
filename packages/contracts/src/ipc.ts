@@ -1303,7 +1303,7 @@ export interface DesktopBridge {
     setReady: (ready: boolean) => Promise<void>;
     /** With `browserUrl`, open `url` as a pull request in the app or else `browserUrl` outside it. */
     onOpen: (listener: (url: string, browserUrl?: string) => void) => () => void;
-    /** The browsers installed on this Mac, without T3 Code. */
+    /** The browsers installed on this Mac or PC, without T3 Code. */
     listBrowsers: () => Promise<ReadonlyArray<InstalledBrowser>>;
   };
   appActivation: {

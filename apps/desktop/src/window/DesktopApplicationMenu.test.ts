@@ -1,4 +1,5 @@
 import * as NodeServices from "@effect/platform-node/NodeServices";
+import { WindowsRegistry } from "@t3tools/shared/managedPolicyFile";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import { assert, describe, it } from "@effect/vitest";
 import * as Deferred from "effect/Deferred";
@@ -157,7 +158,10 @@ const configureMenu = (
         Layer.provideMerge(layerDesktopWindow(selectedAction)),
         Layer.provideMerge(DesktopAppSettings.layerTest()),
         Layer.provideMerge(
-          ElectronShell.layer.pipe(Layer.provide(DesktopClientSettings.layerTest())),
+          ElectronShell.layer.pipe(
+            Layer.provide(DesktopClientSettings.layerTest()),
+            Layer.provide(Layer.mock(WindowsRegistry, {})),
+          ),
         ),
         Layer.provideMerge(NodeServices.layer),
         Layer.provideMerge(

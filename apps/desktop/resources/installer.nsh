@@ -34,7 +34,44 @@
   Pop $0
 !macroend
 
+# Settings > Apps > Default apps lists an app that registers these keys.
+!define BROWSER_ID "T3 Code"
+!define BROWSER_KEY "Software\Clients\StartMenuInternet\${BROWSER_ID}"
+!define BROWSER_HANDLER "T3CodeWebLink"
+
+!macro registerBrowser
+  WriteRegStr SHELL_CONTEXT "Software\Classes\${BROWSER_HANDLER}" "" "${PRODUCT_NAME}"
+  WriteRegStr SHELL_CONTEXT "Software\Classes\${BROWSER_HANDLER}\DefaultIcon" "" "$appExe,0"
+  # After "--" the app never reads a link as an option.
+  WriteRegStr SHELL_CONTEXT "Software\Classes\${BROWSER_HANDLER}\shell\open\command" "" '"$appExe" -- "%1"'
+
+  WriteRegStr SHELL_CONTEXT "${BROWSER_KEY}" "" "${PRODUCT_NAME}"
+  WriteRegStr SHELL_CONTEXT "${BROWSER_KEY}\DefaultIcon" "" "$appExe,0"
+  WriteRegStr SHELL_CONTEXT "${BROWSER_KEY}\shell\open\command" "" '"$appExe"'
+  WriteRegStr SHELL_CONTEXT "${BROWSER_KEY}\Capabilities" "ApplicationName" "${PRODUCT_NAME}"
+  WriteRegStr SHELL_CONTEXT "${BROWSER_KEY}\Capabilities" "ApplicationDescription" "${APP_DESCRIPTION}"
+  WriteRegStr SHELL_CONTEXT "${BROWSER_KEY}\Capabilities" "ApplicationIcon" "$appExe,0"
+  WriteRegStr SHELL_CONTEXT "${BROWSER_KEY}\Capabilities\URLAssociations" "http" "${BROWSER_HANDLER}"
+  WriteRegStr SHELL_CONTEXT "${BROWSER_KEY}\Capabilities\URLAssociations" "https" "${BROWSER_HANDLER}"
+  WriteRegStr SHELL_CONTEXT "${BROWSER_KEY}\Capabilities\FileAssociations" ".htm" "${BROWSER_HANDLER}"
+  WriteRegStr SHELL_CONTEXT "${BROWSER_KEY}\Capabilities\FileAssociations" ".html" "${BROWSER_HANDLER}"
+  WriteRegStr SHELL_CONTEXT "${BROWSER_KEY}\Capabilities\FileAssociations" ".xhtml" "${BROWSER_HANDLER}"
+  WriteRegStr SHELL_CONTEXT "Software\RegisteredApplications" "${BROWSER_ID}" "${BROWSER_KEY}\Capabilities"
+  System::Call 'shell32::SHChangeNotify(i, i, i, i) v (0x08000000, 0, 0, 0)'
+!macroend
+
+!macro customUnInstall
+  # An update runs the old uninstaller first, and must not drop the user's default browser.
+  ${IfNot} ${isUpdated}
+    DeleteRegValue SHELL_CONTEXT "Software\RegisteredApplications" "${BROWSER_ID}"
+    DeleteRegKey SHELL_CONTEXT "${BROWSER_KEY}"
+    DeleteRegKey SHELL_CONTEXT "Software\Classes\${BROWSER_HANDLER}"
+  ${EndIf}
+!macroend
+
 !macro customInstall
+  !insertmacro registerBrowser
+
   !ifndef DO_NOT_CREATE_START_MENU_SHORTCUT
     ${IfNot} ${FileExists} "$newStartMenuLink"
       !insertmacro createMenuDirectory
