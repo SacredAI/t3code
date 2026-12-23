@@ -879,6 +879,42 @@ it("preserves unsaved annotation drafts across hide and reopen without reading w
   await expect.element(draftBox).not.toBeInTheDocument();
 });
 
+it.each([
+  { step: "Older commit", sha: "sha-4" },
+  { step: "Newer commit", sha: "sha-0" },
+])("$step leaves a commit range for the single commit next to it", async ({ step, sha }) => {
+  using context = setup(null);
+  state.commits = Atom.make(
+    AsyncResult.success({
+      commits: Array.from({ length: 5 }, (_, index) => ({
+        sha: `sha-${index}`,
+        subject: `Commit ${index}`,
+        committedAt: "2026-10-30T00:00:00Z",
+      })),
+      truncated: false,
+    }),
+  );
+  useDiffPanelStore.getState().selectCommit(context.threadRef, "sha-1", null, "sha-3");
+  await using screen = await render(
+    <RegistryContext.Provider value={context.registry}>
+      <div style={{ width: 720, height: 600, display: "flex", flexDirection: "column" }}>
+        <DiffPanel
+          threadRef={context.threadRef}
+          composerDraftTarget={context.threadRef}
+          workspaceMutationId={null}
+          visible
+        />
+      </div>
+    </RegistryContext.Provider>,
+  );
+  await userEvent.click(screen.getByRole("button", { name: step }));
+  expect(useDiffPanelStore.getState().byThreadKey[scopedThreadKey(context.threadRef)]).toEqual({
+    kind: "commit",
+    sha,
+    baseRef: null,
+  });
+});
+
 it("hides Latest turn in the diff scope menu until a turn completes", async () => {
   using context = setup("origin/orphan");
   useDiffPanelStore.getState().selectBranchBaseRef(context.threadRef, "main");

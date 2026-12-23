@@ -762,14 +762,13 @@ export default function DiffPanel({
     selectedRangeEndIndex > selectedCommitIndex
       ? selectedRangeEndIndex - selectedCommitIndex + 1
       : null;
-  const steppableCommitIndex = selectedCommitFromSha === null ? selectedCommitIndex : -1;
   const newerCommitSha =
-    steppableCommitIndex > 0 ? branchCommits?.commits[steppableCommitIndex - 1]?.sha : undefined;
+    selectedCommitIndex > 0 ? branchCommits?.commits[selectedCommitIndex - 1]?.sha : undefined;
   const olderCommitSha =
-    steppableCommitIndex >= 0 ? branchCommits?.commits[steppableCommitIndex + 1]?.sha : undefined;
+    selectedRangeEndIndex >= 0 ? branchCommits?.commits[selectedRangeEndIndex + 1]?.sha : undefined;
   const canStepToOlderCommit =
     olderCommitSha !== undefined ||
-    (steppableCommitIndex >= 0 && branchCommitList.canLoadMore && !branchCommitList.isLoadingMore);
+    (selectedRangeEndIndex >= 0 && branchCommitList.canLoadMore && !branchCommitList.isLoadingMore);
   const activeThreadRefreshKey = panelThreadRef
     ? `${panelThreadRef.environmentId}:${panelThreadRef.threadId}`
     : null;
@@ -1419,11 +1418,17 @@ export default function DiffPanel({
   const stepToOlderCommit = async () => {
     if (!panelThreadRef || selectedCommitSha === null) return;
     if (olderCommitSha !== undefined) return selectCommit(olderCommitSha);
-    const from = selectedCommitSha;
+    const oldest = selectedCommitFromSha ?? selectedCommitSha;
     const loaded = await branchCommitList.loadMore();
     const current = selectThreadDiffPanelSelection(useDiffPanelStore.getState(), panelThreadRef);
-    if (!loaded || current.kind !== "commit" || current.sha !== from || current.fromSha) return;
-    const index = loaded.commits.findIndex((commit) => commit.sha === from);
+    if (
+      !loaded ||
+      current.kind !== "commit" ||
+      current.sha !== selectedCommitSha ||
+      (current.fromSha ?? null) !== selectedCommitFromSha
+    )
+      return;
+    const index = loaded.commits.findIndex((commit) => commit.sha === oldest);
     const older = index >= 0 ? loaded.commits[index + 1] : undefined;
     if (older) selectCommit(older.sha);
   };
@@ -1538,7 +1543,8 @@ export default function DiffPanel({
             <ChevronDownIcon className="size-3.5 shrink-0 opacity-70" />
           </DropdownMenuTrigger>
           {headerCommitSha !== null && headerCommitFromSha !== null ? (
-            <span className="flex shrink-0 items-center gap-1 text-xs text-muted-foreground">
+            // Too narrow for both SHAs, keep the step buttons reachable; the menu lists the SHAs.
+            <span className="flex shrink-0 items-center gap-1 text-xs text-muted-foreground @max-[16rem]/diff-refs:hidden">
               {renderCommitSha(headerCommitFromSha)}
               <span aria-hidden>–</span>
               {renderCommitSha(headerCommitSha)}
@@ -1546,7 +1552,7 @@ export default function DiffPanel({
           ) : headerCommitSha !== null ? (
             renderCommitSha(headerCommitSha)
           ) : null}
-          {headerCommitSha !== null && headerCommitFromSha === null ? (
+          {headerCommitSha !== null ? (
             <div className="-ms-2 flex shrink-0 items-center">
               <CommitStepButton
                 label={gt`Older commit`}
