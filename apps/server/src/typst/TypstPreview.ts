@@ -110,6 +110,7 @@ const make = Effect.gen(function* () {
     const publishPages = Effect.fn("TypstPreview.publishPages")(
       function* () {
         const exported = yield* tinymist.exportPdf;
+        if (exported === null) return;
         const revision = yield* fileSystem.readFile(exported).pipe(
           Effect.flatMap((bytes) => digest.digest(Digest.sha256, bytes)),
           Effect.map(Hex.encode),
