@@ -18,7 +18,8 @@ import * as Semaphore from "effect/Semaphore";
 
 import * as ServerConfig from "../config.ts";
 import * as ProcessRunner from "../processRunner.ts";
-import { ensureOmnidiff } from "./omnidiffInstall.ts";
+import { ensurePinnedTool } from "../pinnedTool.ts";
+import { OMNIDIFF } from "./omnidiff.ts";
 
 const OmnidiffHunk = Schema.Struct({
   operation: Schema.Literals(["delete", "insert", "update", "move"]),
@@ -121,10 +122,10 @@ const make = Effect.gen(function* () {
   // Each run parses both files; a large diff must not start one per file at once.
   const permits = yield* Semaphore.make(2);
 
-  const context = yield* Effect.context<Effect.Services<ReturnType<typeof ensureOmnidiff>>>();
+  const context = yield* Effect.context<Effect.Services<ReturnType<typeof ensurePinnedTool>>>();
   // Every file of a diff asks, so a failed download waits before the next try.
   const binaries = yield* Cache.makeWith(
-    (directory: string) => ensureOmnidiff(directory).pipe(Effect.provide(context)),
+    (directory: string) => ensurePinnedTool(OMNIDIFF, directory).pipe(Effect.provide(context)),
     {
       capacity: 1,
       timeToLive: (exit) => (Exit.isSuccess(exit) ? Duration.infinity : Duration.minutes(10)),

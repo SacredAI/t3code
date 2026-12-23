@@ -11,71 +11,60 @@ import * as Path from "effect/Path";
 import * as Schedule from "effect/Schedule";
 import * as Schema from "effect/Schema";
 
-import * as ProcessRunner from "../processRunner.ts";
+import * as ProcessRunner from "./processRunner.ts";
 
-const VERSION = "0.8.0";
-const DOWNLOAD_URL = `https://github.com/ivankovic/omnidiff/releases/download/v${VERSION}`;
+/** A release build for one host. */
+interface PinnedToolAsset {
+  readonly name: string;
+  readonly sha256: string;
+  /** Where the archive keeps the executable. */
+  readonly executable: string;
+}
 
-const WINDOWS_ASSET = {
-  name: "omnidiff-x86_64-pc-windows-msvc.zip",
-  sha256: "ec03eedc361cc3149e49d76f77180e0a405f4ddb91c50c73dbe5b1fbaf672cec",
-};
-// The musl builds are static, so they run on any distribution.
-const ASSETS: Readonly<Partial<Record<string, typeof WINDOWS_ASSET>>> = {
-  "darwin-arm64": {
-    name: "omnidiff-aarch64-apple-darwin.tar.gz",
-    sha256: "610aeb5ecb179fd74f39254ae370bfe68a2e204bd2273e965590f2acac0c0555",
-  },
-  "darwin-x64": {
-    name: "omnidiff-x86_64-apple-darwin.tar.gz",
-    sha256: "f88a89c83bd376f3aa1f990cd4666cd6d84450c6661cc72d9eaacf7fa82a848f",
-  },
-  "linux-arm64": {
-    name: "omnidiff-aarch64-unknown-linux-musl.tar.gz",
-    sha256: "3b9ec29cd31a3f042be4039e6625ba99d3cac8c46a496d2241af1120555004c5",
-  },
-  "linux-x64": {
-    name: "omnidiff-x86_64-unknown-linux-musl.tar.gz",
-    sha256: "02f5324ddb146b1ac9500df268095765b6a69b293a2e053920725705ccbf8843",
-  },
-  "win32-x64": WINDOWS_ASSET,
-  // omnidiff has no Windows ARM64 build; Windows 11 on ARM runs x64 under emulation.
-  "win32-arm64": WINDOWS_ASSET,
-};
+/** A program this server downloads itself, so every host has the version its code was written for. */
+export interface PinnedTool {
+  readonly name: string;
+  readonly version: string;
+  readonly downloadUrl: string;
+  /** Keyed by `platform-architecture`; hosts without a build are absent. */
+  readonly assets: Readonly<Partial<Record<string, PinnedToolAsset>>>;
+}
 
-export class OmnidiffInstallError extends Schema.TaggedError<OmnidiffInstallError>()(
-  "OmnidiffInstallError",
-  { step: Schema.String, cause: Schema.Defect() },
+export class PinnedToolInstallError extends Schema.TaggedError<PinnedToolInstallError>()(
+  "PinnedToolInstallError",
+  { tool: Schema.String, version: Schema.String, step: Schema.String, cause: Schema.Defect() },
 ) {
   override get message(): string {
     const reason = this.cause instanceof Error ? `: ${this.cause.message}` : ".";
-    return `Could not ${this.step} omnidiff ${VERSION}${reason}`;
+    return `Could not ${this.step} ${this.tool} ${this.version}${reason}`;
   }
 }
 
-const failTo = (step: string) =>
-  Effect.mapError((cause: unknown) => new OmnidiffInstallError({ step, cause }));
-
-/** The pinned omnidiff's executable, downloaded when absent, or null when it has no build for this host. */
-export const ensureOmnidiff = Effect.fn("omnidiff.ensure")(function* (baseDir: string) {
+/** The tool's executable, downloaded when absent, or null when it has no build for this host. */
+export const ensurePinnedTool = Effect.fn("pinnedTool.ensure")(function* (
+  tool: PinnedTool,
+  baseDir: string,
+) {
+  const installError = (step: string, cause: unknown) =>
+    new PinnedToolInstallError({ tool: tool.name, version: tool.version, step, cause });
+  const failTo = (step: string) => Effect.mapError((cause: unknown) => installError(step, cause));
   const fileSystem = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   const digest = yield* Digest.Digest;
   const runner = yield* ProcessRunner.ProcessRunner;
   const httpClient = yield* HttpClient.HttpClient;
   const platform = yield* HostProcess.Platform;
-  const asset = ASSETS[`${platform}-${yield* HostProcess.Architecture}`];
+  const asset = tool.assets[`${platform}-${yield* HostProcess.Architecture}`];
   if (asset === undefined) return null;
 
-  const executable = platform === "win32" ? "omnidiff.exe" : "omnidiff";
-  const parent = path.join(baseDir, "tools", "omnidiff");
-  const target = path.join(parent, VERSION);
-  const installed = path.join(target, executable);
+  const parent = path.join(baseDir, "tools", tool.name);
+  const target = path.join(parent, tool.version);
+  const installed = path.join(target, asset.executable);
   const isInstalled = fileSystem.exists(installed).pipe(failTo("find"));
   if (yield* isInstalled) return installed;
 
   const archive = yield* HttpClient.filterStatusOk(httpClient)
-    .get(`${DOWNLOAD_URL}/${asset.name}`)
+    .get(`${tool.downloadUrl}/${asset.name}`)
     .pipe(
       Effect.flatMap((response) => response.arrayBuffer),
       Effect.map((buffer) => new Uint8Array(buffer)),
@@ -98,10 +87,7 @@ export const ensureOmnidiff = Effect.fn("omnidiff.ensure")(function* (baseDir: s
       Effect.filterOrFail(
         ({ code }) => code === 0,
         ({ code, stderr }) =>
-          new OmnidiffInstallError({
-            step,
-            cause: new Error(`exit code ${String(code)}: ${stderr.trim()}`),
-          }),
+          installError(step, new Error(`exit code ${String(code)}: ${stderr.trim()}`)),
       ),
     );
   const tar = cliArchiveTarCommand(platform, yield* HostProcess.Environment);
@@ -116,12 +102,12 @@ export const ensureOmnidiff = Effect.fn("omnidiff.ensure")(function* (baseDir: s
       fileSystem.remove(directory, { recursive: true }).pipe(Effect.ignore({ log: true })),
   ).pipe(failTo("unpack"));
   const archivePath = path.join(staging, asset.name);
-  const unpacked = path.join(staging, VERSION);
+  const unpacked = path.join(staging, tool.version);
   yield* fileSystem
     .writeFile(archivePath, archive)
     .pipe(Effect.andThen(fileSystem.makeDirectory(unpacked)), failTo("unpack"));
   yield* run("unpack", tar, ["-xf", archivePath, "-C", unpacked]);
-  yield* run("run", path.join(unpacked, executable), ["--version"]);
+  yield* run("run", path.join(unpacked, asset.executable), ["--version"]);
   yield* fileSystem.rename(unpacked, target).pipe(
     // Windows locks a binary for a moment after it ran.
     Effect.retry({
@@ -140,6 +126,6 @@ export const ensureOmnidiff = Effect.fn("omnidiff.ensure")(function* (baseDir: s
       ),
     ),
   );
-  yield* Effect.logInfo("Installed omnidiff", { executable: installed });
+  yield* Effect.logInfo(`Installed ${tool.name}`, { executable: installed });
   return installed;
 }, Effect.scoped);

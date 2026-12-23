@@ -8,7 +8,8 @@ import { HttpClient, HttpClientResponse } from "effect/http";
 import * as Layer from "effect/Layer";
 
 import * as ProcessRunner from "../processRunner.ts";
-import { ensureOmnidiff } from "./omnidiffInstall.ts";
+import { ensurePinnedTool } from "../pinnedTool.ts";
+import { OMNIDIFF } from "./omnidiff.ts";
 import { toSyntaxLines } from "./SyntaxDiff.ts";
 
 const range = (start_row: number, start_column: number, end_row: number, end_column: number) => ({
@@ -40,12 +41,12 @@ describe("toSyntaxLines", () => {
   });
 });
 
-describe("ensureOmnidiff", () => {
+describe("ensurePinnedTool", () => {
   it.effect("keeps nothing of a download whose checksum is wrong", () =>
     Effect.gen(function* () {
       const fileSystem = yield* FileSystem.FileSystem;
       const baseDir = yield* fileSystem.makeTempDirectoryScoped({ prefix: "t3-omnidiff-" });
-      const error = yield* ensureOmnidiff(baseDir).pipe(Effect.flip);
+      const error = yield* ensurePinnedTool(OMNIDIFF, baseDir).pipe(Effect.flip);
       expect(error.step).toBe("verify");
       expect(yield* fileSystem.readDirectory(baseDir)).toEqual([]);
     }).pipe(
