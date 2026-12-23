@@ -200,8 +200,9 @@ export const ReviewCommentPassage = Schema.Struct({
   documentPath: Schema.NonEmptyString.check(Schema.isMaxLength(2_048)),
   page: PositiveInt,
   quote: Schema.NonEmptyString.check(Schema.isMaxLength(COMPOSER_CONTEXT_SHORT_STRING_MAX_CHARS)),
-  /** How many times the page repeats the quote before this one. */
-  occurrence: NonNegativeInt,
+  /** The text on either side of the quote on its page, without white space, to find it again by. */
+  prefix: Schema.String.check(Schema.isMaxLength(64)),
+  suffix: Schema.String.check(Schema.isMaxLength(64)),
 });
 export type ReviewCommentPassage = typeof ReviewCommentPassage.Type;
 

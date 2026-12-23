@@ -79,9 +79,9 @@ export function TypstFilePreview(props: {
     return located._tag === "Success" ? located.value : null;
   };
   const add = async ({ id, selection, source, text }: PassageDraft) => {
-    const { page, quote, occurrence } = selection;
+    const { page, quote, prefix, suffix } = selection;
     const target = passageReviewCommentTarget(
-      { documentPath: path, page, quote, occurrence },
+      { documentPath: path, page, quote, prefix, suffix },
       await source,
       fileLines,
     );

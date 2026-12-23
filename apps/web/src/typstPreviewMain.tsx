@@ -44,10 +44,10 @@ function TypstPreviewPage() {
           viewer: { src: pages.relativeUrl, revision: pages.revision, title: documentPath },
           comments: state.comments,
           onComment: state.commentable
-            ? ({ page, quote, occurrence, start, end }) =>
+            ? ({ page, quote, prefix, suffix, start, end }) =>
                 post({
                   type: "comment",
-                  passage: { documentPath, page, quote, occurrence },
+                  passage: { documentPath, page, quote, prefix, suffix },
                   start,
                   end,
                 })

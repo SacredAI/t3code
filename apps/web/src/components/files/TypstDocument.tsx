@@ -11,6 +11,8 @@ export function TypstDocument(props: {
 }) {
   return (
     <>
+      {props.pages ? <PdfPassageViewer {...props.pages} /> : null}
+      {/* Below the pages, so that they stay where they are as problems come and go. */}
       {props.problems.length > 0 ? (
         <FileSurfaceNotice>
           <ul className="max-h-24 overflow-y-auto">
@@ -22,7 +24,6 @@ export function TypstDocument(props: {
           </ul>
         </FileSurfaceNotice>
       ) : null}
-      {props.pages ? <PdfPassageViewer {...props.pages} /> : null}
     </>
   );
 }

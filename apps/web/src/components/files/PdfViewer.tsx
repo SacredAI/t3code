@@ -31,6 +31,7 @@ import { readBoundedDocument } from "./readBoundedDocument";
 import { previewErrorText } from "./previewFailureMessages";
 import { previewDownloadFailure, type PreviewFailure } from "./previewFailure";
 import { openPdf } from "./pdfDocument";
+import { followPdfText } from "./pdfText";
 import {
   currentPdfPage,
   foldPdfPageText,
@@ -80,7 +81,11 @@ export type PdfViewState = {
 };
 
 /** A page whose text layer has rendered; a new object each time it renders again. */
-export type RenderedPdfPage = { readonly number: number; readonly textLayer: HTMLElement };
+export type RenderedPdfPage = {
+  readonly document: PDFDocumentProxy;
+  readonly number: number;
+  readonly textLayer: HTMLElement;
+};
 
 function PdfPage(props: {
   document: PDFDocumentProxy;
@@ -88,6 +93,7 @@ function PdfPage(props: {
   width: number;
   query: string;
   onSize: (index: number, ratio: number) => void;
+  onPaint: (index: number) => void;
   onError: (error: string) => void;
   onPageLink: (index: number) => void;
   onOpenLink: ((url: string, event: MouseEvent) => void) | undefined;
@@ -102,6 +108,7 @@ function PdfPage(props: {
   const text = useRef<HTMLDivElement>(null);
   const painted = useRef<PDFDocumentProxy>(null);
   const { document: pdf, index, width, onSize, onError } = props;
+  const onPaint = useEffectEvent(props.onPaint);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Render the PDF page canvas and text layer, cancelling tasks and releasing pdf.js page resources on cleanup.
   useEffect(() => {
     let cancelled = false;
@@ -151,6 +158,7 @@ function PdfPage(props: {
         canvas.current.getContext("2d", { alpha: false })?.drawImage(buffer, 0, 0);
         buffer.width = 0;
         painted.current = pdf;
+        onPaint(index);
       });
       const linked = page.getAnnotations({ intent: "display" }).then(async (annotations) => {
         const found: PdfLink[] = [];
@@ -177,10 +185,10 @@ function PdfPage(props: {
       // A page whose annotations cannot be read still renders, without links.
       const linkedOrNone = linked.catch(() => undefined);
       const textLayer = text.current;
-      const selectable = layer.render().then(() => {
-        if (!cancelled) setRendered({ number: index + 1, textLayer });
+      const selectable = Promise.all([shown, layer.render()]).then(() => {
+        if (!cancelled) setRendered({ document: pdf, number: index + 1, textLayer });
       });
-      await Promise.all([shown, selectable, linkedOrNone]);
+      await Promise.all([selectable, linkedOrNone]);
     })().catch((cause: unknown) => {
       if (!cancelled)
         onError(
@@ -280,8 +288,10 @@ function PdfPage(props: {
 
 export default function PdfViewer(props: {
   src: string;
-  /** Loads `src` again when it changes, keeping the pages on screen until the new ones are ready. */
+  /** Loads `src` again when it changes, keeping the text in view where it is on screen. */
   revision?: string;
+  /** Settles before a document is shown; `shown` is the one it replaces. */
+  prepareDocument?: (document: PDFDocumentProxy, shown: PDFDocumentProxy | null) => Promise<void>;
   title: string;
   isLocalFile?: boolean | undefined;
   positionKey?: string;
@@ -359,6 +369,11 @@ export default function PdfViewer(props: {
     time: number;
   } | null>(null);
   const initialPage = initialView.page;
+  const shownPdf = useRef<PDFDocumentProxy>(null);
+  // A page's old picture stays up until its new one is painted, so a move within it waits for that.
+  const unpaintedMove = useRef<{ page: number; by: number } | null>(null);
+  // Pages keep their elements, and so their old picture, when an edit gives them another number.
+  const [pageShift, setPageShift] = useState(0);
   const ready = pdf !== null && error === null;
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Focus the Find input once it mounts.
   useLayoutEffect(() => {
@@ -372,6 +387,55 @@ export default function PdfViewer(props: {
     setFindError(null);
     setFinding(false);
   };
+  const { scale, width } = pdfPageWidth(viewport.width, pageWidth, zoom);
+  const offsets = pdfPageOffsets(ratios, width);
+  const prepareDocument = useEffectEvent(async (next: PDFDocumentProxy, shown: typeof pdf) =>
+    props.prepareDocument?.(next, shown),
+  );
+  const followView = useEffectEvent(async (shown: PDFDocumentProxy, next: PDFDocumentProxy) => {
+    const top = scroll.current?.scrollTop ?? 0;
+    // From the top of the document, text added there should come into view.
+    if (top === 0) return null;
+    const page = currentPdfPage(offsets, ratios.length, top);
+    return followPdfText(shown, next, {
+      page,
+      top: (top - offsets[page]!) / (width * ratios[page]!),
+    });
+  });
+  const showPages = useEffectEvent(
+    (
+      next: PDFDocumentProxy,
+      sizes: readonly number[],
+      ratio: number,
+      move: Awaited<ReturnType<typeof followPdfText>>,
+    ) => {
+      const known = ratios.length > 0 ? ratios : (savedPosition?.ratios ?? []);
+      const nextRatios =
+        known.length === next.numPages
+          ? known
+          : Array.from(
+              { length: next.numPages },
+              (_, index) => sizes[index] ?? known[index] ?? ratio,
+            );
+      if (move) {
+        const { from, to } = move;
+        const waiting = unpaintedMove.current;
+        const top = scroll.current?.scrollTop ?? 0;
+        unpaintedMove.current = {
+          page: to.page,
+          by: to.top - from.top + (waiting?.page === from.page ? waiting.by : 0),
+        };
+        setPageShift((shift) => shift + to.page - from.page);
+        setScrolled({
+          top: top + pdfPageOffsets(nextRatios, width)[to.page]! - offsets[from.page]!,
+          width,
+          pdf: next,
+        });
+      }
+      setRatios(nextRatios);
+      setPdf(next);
+    },
+  );
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Own the PDF fetch, load timeout, and pdf.js document task across source changes, retries, and unmounts.
   useEffect(() => {
     const controller = new AbortController();
@@ -417,21 +481,17 @@ export default function PdfViewer(props: {
             return size.height / size.width;
           }),
         );
+        const replaced = shownPdf.current;
+        const [move] = await Promise.all([
+          replaced && followView(replaced, document),
+          prepareDocument(document, replaced),
+        ]);
         if (controller.signal.aborted) return;
         shown = true;
         setError(null);
         setDownloadTooLarge(null);
         setPageWidth(first.width);
-        setRatios((old) => {
-          const known = old.length > 0 ? old : (savedPosition?.ratios ?? []);
-          return known.length === document.numPages
-            ? known
-            : Array.from(
-                { length: document.numPages },
-                (_, index) => sizes[index] ?? known[index] ?? first.height / first.width,
-              );
-        });
-        setPdf(document);
+        showPages(document, sizes, first.height / first.width, move);
       })
       .catch((cause: unknown) => {
         if (!disposed && !controller.signal.aborted) {
@@ -449,7 +509,7 @@ export default function PdfViewer(props: {
       clearTimeout(timeout);
       if (!shown) void task?.destroy();
     };
-  }, [src, revision, initialPage, savedPosition, allowLargeFile]);
+  }, [src, revision, initialPage, allowLargeFile]);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Release the pdf.js document once its pages leave the screen, which a live revision delays past the load effect.
   useEffect(() => {
     if (pdf) return () => void pdf.loadingTask.destroy();
@@ -475,8 +535,6 @@ export default function PdfViewer(props: {
     update();
     return observeResize(node, update);
   }, []);
-  const { scale, width } = pdfPageWidth(viewport.width, pageWidth, zoom);
-  const offsets = pdfPageOffsets(ratios, width);
   // A new page width moves every page, so the place in view has a new offset before the DOM scrolls.
   const resized = pdf !== null && scrolled.pdf === pdf && scrolled.width !== width;
   const scrollTop = resized ? pdfResizedScrollTop(ratios, scrolled, width) : scrolled.top;
@@ -489,6 +547,12 @@ export default function PdfViewer(props: {
         old[index] === ratio ? old : old.map((value, i) => (i === index ? ratio : value)),
       ),
   );
+  const onPaint = (index: number) => {
+    const move = unpaintedMove.current;
+    if (move?.page !== index) return;
+    unpaintedMove.current = null;
+    scroll.current?.scrollBy({ top: move.by * width * ratios[index]! });
+  };
   const jumpToPage = useEffectEvent((index: number) => {
     scroll.current?.scrollTo({ top: pdfPageScrollTop(offsets, index) });
   });
@@ -509,17 +573,19 @@ export default function PdfViewer(props: {
       if (positions.size > MAX_POSITIONS && !oldest.done) positions.delete(oldest.value);
     }
   };
-  const shownPdf = useRef<PDFDocumentProxy>(null);
   const showDocument = useEffectEvent((pdf: PDFDocumentProxy | null) => {
     const node = scroll.current;
     const live = shownPdf.current !== null;
     shownPdf.current = pdf;
     if (!pdf || !node) return;
-    if (!live)
-      node.scrollTo({
-        top: pdfRestoredScrollTop(ratios, width, initialView, savedPosition?.width),
-        left: initialView.left,
-      });
+    node.scrollTo(
+      live
+        ? { top: scrolled.top }
+        : {
+            top: pdfRestoredScrollTop(ratios, width, initialView, savedPosition?.width),
+            left: initialView.left,
+          },
+    );
     setScrolled({ top: node.scrollTop, width, pdf });
     saveView(node);
   });
@@ -934,7 +1000,7 @@ export default function PdfViewer(props: {
             >
               {visible.map(({ index, ratio }) => (
                 <div
-                  key={index}
+                  key={index - pageShift}
                   className="absolute bg-white shadow-sm"
                   style={
                     {
@@ -952,6 +1018,7 @@ export default function PdfViewer(props: {
                     width={width}
                     query={query}
                     onSize={onSize}
+                    onPaint={onPaint}
                     onError={setError}
                     onPageLink={showPage}
                     onOpenLink={props.onOpenLink}

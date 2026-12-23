@@ -1,6 +1,7 @@
 import type { ReviewCommentPassage } from "@t3tools/contracts";
 import { useGT } from "gt-react";
 import { MessageCircleIcon, Trash2Icon } from "lucide-react";
+import type { PDFDocumentProxy } from "pdfjs-dist";
 import {
   lazy,
   Suspense,
@@ -20,6 +21,7 @@ import {
   type PageBox,
   type PdfPassageSelection,
 } from "./pdfPassage";
+import { findPdfPassagePage } from "./pdfText";
 import type { RenderedPdfPage } from "./PdfViewer";
 
 const PdfViewer = lazy(() => import("./PdfViewer"));
@@ -30,12 +32,18 @@ export interface PassageComment {
   readonly text: string;
 }
 
+type Passage = PassageComment["passage"];
+
+/** A comment and the draft it came from share a passage, as do copies of either. */
+const passageKey = ({ page, prefix, quote, suffix }: Passage) =>
+  JSON.stringify([page, prefix, quote, suffix]);
+
 const percent = (fraction: number) => `${fraction * 100}%`;
 
 /** A passage's highlight, followed through each rendering of its page, with a card below it. */
 function PagePassage(props: {
   readonly page: RenderedPdfPage;
-  readonly passage: PassageComment["passage"];
+  readonly passage: Passage;
   readonly commentId?: string;
   /** Where the passage was, for when an edit has removed its text. */
   readonly lastBoxes?: readonly PageBox[];
@@ -86,7 +94,7 @@ function PagePassage(props: {
 
 /** A PDF whose text can be commented on, with each comment highlighted where it was made. */
 export function PdfPassageViewer(props: {
-  readonly viewer: Omit<ComponentProps<typeof PdfViewer>, "renderOverlay">;
+  readonly viewer: Omit<ComponentProps<typeof PdfViewer>, "renderOverlay" | "prepareDocument">;
   readonly comments: readonly PassageComment[];
   readonly draft?: { readonly selection: PdfPassageSelection; readonly card: ReactNode } | null;
   /** A press on the pages, outside the draft. */
@@ -98,6 +106,30 @@ export function PdfPassageViewer(props: {
   const gt = useGT();
   const [root, setRoot] = useState<HTMLDivElement | null>(null);
   const [openId, setOpenId] = useState<string | null>(null);
+  // Edits move passages to other pages. The replaced document's pages stay until each is redrawn.
+  const [pages, setPages] = useState<ReadonlyMap<PDFDocumentProxy, ReadonlyMap<string, number>>>(
+    new Map(),
+  );
+  const pageOf = (document: PDFDocumentProxy, passage: Passage) =>
+    pages.get(document)?.get(passageKey(passage)) ?? passage.page;
+  const prepareDocument = async (document: PDFDocumentProxy, shown: PDFDocumentProxy | null) => {
+    const passages = props.comments.map(({ passage }) => passage);
+    if (props.draft) passages.push(props.draft.selection);
+    const found = await Promise.all(
+      passages.map(async (passage) => {
+        const page = shown ? pageOf(shown, passage) : passage.page;
+        return [
+          passageKey(passage),
+          await findPdfPassagePage(document, passage, page, shown),
+        ] as const;
+      }),
+    );
+    setPages((old) => {
+      const next = new Map([[document, new Map(found)]]);
+      if (shown) next.set(shown, new Map(old.get(shown)));
+      return next;
+    });
+  };
   const act = (action: (selection: PdfPassageSelection) => void) =>
     function takeSelection(selection: PdfPassageSelection) {
       root?.ownerDocument.getSelection()?.removeAllRanges();
@@ -137,10 +169,11 @@ export function PdfPassageViewer(props: {
       <Suspense fallback={<FileSurfaceLoading />}>
         <PdfViewer
           {...props.viewer}
+          prepareDocument={prepareDocument}
           renderOverlay={(page) => (
             <>
               {props.comments
-                .filter(({ passage }) => passage.page === page.number)
+                .filter(({ passage }) => pageOf(page.document, passage) === page.number)
                 .map(({ id, passage, text }) => (
                   <PagePassage
                     key={id}
@@ -182,7 +215,7 @@ export function PdfPassageViewer(props: {
                     }
                   />
                 ))}
-              {props.draft?.selection.page === page.number ? (
+              {props.draft && pageOf(page.document, props.draft.selection) === page.number ? (
                 <PagePassage
                   page={page}
                   passage={props.draft.selection}

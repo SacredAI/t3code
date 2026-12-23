@@ -1,6 +1,7 @@
 import type { ReviewCommentPassage, TypstPoint } from "@t3tools/contracts";
 import { clampReviewCommentShortString } from "@t3tools/shared/reviewCommentFormat";
 
+import { PDF_CONTEXT_LENGTH, pdfPassageStart, withoutSpace } from "./pdfText";
 import type { RenderedPdfPage } from "./PdfViewer";
 
 export interface PdfPassageSelection extends Omit<ReviewCommentPassage, "documentPath"> {
@@ -22,10 +23,7 @@ interface PageCharacter {
   readonly offset: number;
 }
 
-/**
- * A page's text without its white space, which PDFs place by position rather than as characters
- * and which moves whenever a paragraph wraps differently.
- */
+/** A page's text without its white space, and where the page shows each character of it. */
 function pageCharacters(layer: HTMLElement) {
   const at: PageCharacter[] = [];
   let text = "";
@@ -64,20 +62,19 @@ function characterBoxes(layer: HTMLElement, characters: readonly PageCharacter[]
   return boxes;
 }
 
-const withoutSpace = (text: string) => text.replaceAll(/\s/g, "");
-
 /** Where a page holds a passage, or no boxes once an edit has removed it. */
 export function pdfPassageBoxes(
   { textLayer: layer }: RenderedPdfPage,
-  passage: Pick<ReviewCommentPassage, "quote" | "occurrence">,
+  passage: Pick<ReviewCommentPassage, "quote" | "prefix" | "suffix">,
 ): PageBox[] {
   const { at, text } = pageCharacters(layer);
-  const quote = withoutSpace(passage.quote);
-  let start = text.indexOf(quote);
-  for (let index = 0; index < passage.occurrence && start >= 0; index++)
-    start = text.indexOf(quote, start + 1);
-  return start < 0 ? [] : characterBoxes(layer, at.slice(start, start + quote.length));
+  const start = pdfPassageStart(text, passage);
+  const end = start + withoutSpace(passage.quote).length;
+  return start < 0 ? [] : characterBoxes(layer, at.slice(start, end));
 }
+
+/** Drops the half of a character, such as a math letter, that a slice cut through. */
+const wholeCharacters = (text: string) => text.replaceAll(/^[\udc00-\udfff]|[\ud800-\udbff]$/g, "");
 
 /** The selected text of the first page a selection touches. */
 export function readPdfPassageSelection(root: HTMLElement): PdfPassageSelection | null {
@@ -95,14 +92,9 @@ export function readPdfPassageSelection(root: HTMLElement): PdfPassageSelection 
     if (first < 0) continue;
     const last = at.findLastIndex(selected);
     const quote = clampReviewCommentShortString(readableText(layer, at[first]!, at[last]!));
-    const needle = withoutSpace(quote);
-    let occurrence = 0;
-    for (
-      let index = text.indexOf(needle);
-      index >= 0 && index < first;
-      index = text.indexOf(needle, index + 1)
-    )
-      occurrence++;
+    const quoteEnd = first + withoutSpace(quote).length;
+    const prefix = wholeCharacters(text.slice(Math.max(0, first - PDF_CONTEXT_LENGTH), first));
+    const suffix = wholeCharacters(text.slice(quoteEnd, quoteEnd + PDF_CONTEXT_LENGTH));
     const boxes = characterBoxes(layer, at.slice(first, last + 1));
     const page = Number(layer.dataset.pdfTextLayer);
     const pixelsPerPoint = Number(layer.style.getPropertyValue("--total-scale-factor"));
@@ -114,7 +106,15 @@ export function readPdfPassageSelection(root: HTMLElement): PdfPassageSelection 
         y: ((box!.top + box!.height / 2) * layer.offsetHeight) / pixelsPerPoint,
       };
     };
-    return { page, quote, occurrence, boxes, start: pointAt(at[first]!), end: pointAt(at[last]!) };
+    return {
+      page,
+      quote,
+      prefix,
+      suffix,
+      boxes,
+      start: pointAt(at[first]!),
+      end: pointAt(at[last]!),
+    };
   }
   return null;
 }

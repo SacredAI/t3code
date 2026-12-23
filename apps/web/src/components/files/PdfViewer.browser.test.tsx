@@ -383,21 +383,23 @@ it("keeps the point under a pinch in place when the parent stores each view chan
   }
 });
 
-it("keeps a comment on its passage when the document changes", async () => {
-  const report = (...lines: string[]) =>
+it("keeps the text in view and its comment in place when an edit adds a page before them", async () => {
+  const report = (...pages: string[][]) =>
     URL.createObjectURL(
-      testPdf([
-        {
+      testPdf(
+        pages.map((lines) => ({
           box: "0 0 612 792",
           rotate: 0,
           text: lines
             .map((line, index) => `BT /F1 24 Tf 30 ${700 - index * 40} Td (${line}) Tj ET`)
             .join(" "),
-        },
-      ]),
+        })),
+      ),
     );
-  const before = report("Pumps rest at night.", "Valves rest at noon.");
-  const after = report("A new first line.", "Pumps rest at night.", "Valves rest at noon.");
+  const pumps = "Pumps rest at night and start again at dawn.";
+  const valves = "Valves rest at noon and open again at one.";
+  const before = report([pumps, valves]);
+  const after = report(["A new first page."], ["A new first line.", pumps, valves]);
   const onComment = vi.fn<(selection: PassageComment["passage"]) => void>();
   const viewer = (src: string, comments: PassageComment[]) => (
     <PdfPassageViewer
@@ -418,12 +420,10 @@ it("keeps a comment on its passage when the document changes", async () => {
       expect(span).toBeDefined();
       return span!;
     };
-    const valves = await vi.waitFor(() => line("Valves rest at noon."), { timeout: 10_000 });
-    window.getSelection()!.setBaseAndExtent(valves.firstChild!, 7, valves.firstChild!, 14);
+    const { firstChild: words } = await vi.waitFor(() => line(valves), { timeout: 10_000 });
+    window.getSelection()!.setBaseAndExtent(words!, 7, words!, 14);
     await screen.getByRole("button", { name: "Comment on selection" }).click();
-    expect(onComment).toHaveBeenCalledWith(
-      expect.objectContaining({ page: 1, quote: "rest at", occurrence: 1 }),
-    );
+    expect(onComment).toHaveBeenCalledWith(expect.objectContaining({ page: 1, quote: "rest at" }));
 
     const [passage] = onComment.mock.calls[0]!;
     await screen.rerender(viewer(before, [{ id: "one", passage, text: "Why noon?" }]));
@@ -436,13 +436,17 @@ it("keeps a comment on its passage when the document changes", async () => {
         expect(Math.abs(box.top - bounds.top)).toBeLessThan(2);
         expect(box.left).toBeGreaterThan(bounds.left);
       });
-    await expectHighlightOn("Valves rest at noon.");
+    await expectHighlightOn(valves);
 
+    screen.container.querySelector('[role="region"]')!.scrollTop = 40;
+    const { top } = line(valves).getBoundingClientRect();
     const canvas = screen.container.querySelector("canvas");
     await screen.rerender(viewer(after, [{ id: "one", passage, text: "Why noon?" }]));
     await vi.waitFor(() => line("A new first line."));
-    await expectHighlightOn("Valves rest at noon.");
-    expect(screen.container.querySelector("canvas")).toBe(canvas);
+    await expectHighlightOn(valves);
+    expect(Math.abs(line(valves).getBoundingClientRect().top - top)).toBeLessThan(2);
+    // The page on screen keeps its picture until the new one is painted.
+    expect(screen.container.querySelector('canvas[aria-label="Page 2"]')).toBe(canvas);
   } finally {
     URL.revokeObjectURL(before);
     URL.revokeObjectURL(after);
