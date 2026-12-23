@@ -18,6 +18,7 @@ import {
   type EnvironmentPresentation,
 } from "../connection/presentation.ts";
 import { percentOf, summarizeHostStorage } from "../hostStorage.ts";
+import { availableScratchWorkspaceRoot } from "../operations/projects.ts";
 import { executeAtomQuery } from "./runtime.ts";
 import type { createServerEnvironmentAtoms } from "./server.ts";
 
@@ -31,6 +32,8 @@ type MachineReading =
       readonly status: "ready";
       readonly snapshot: HostResourcesSnapshot;
       readonly pressure: HostPressure | undefined;
+      /** Whether a thread without a project can start there. */
+      readonly offersScratch: boolean;
     };
 
 /** One connected environment's machine, as the Machines tab lists it. */
@@ -41,7 +44,7 @@ export type MachineLoad = MachineReading & {
 };
 
 function readMachine(
-  connection: EnvironmentConnectionPresentation,
+  { connection, serverConfig }: Pick<EnvironmentPresentation, "connection" | "serverConfig">,
   read: () => AsyncResult.AsyncResult<HostResourcesSnapshot, unknown>,
   pressure: HostPressure | undefined,
 ): MachineReading {
@@ -53,7 +56,12 @@ function readMachine(
     case "Failure":
       return { status: "unavailable" };
     case "Success":
-      return { status: "ready", snapshot: result.value, pressure };
+      return {
+        status: "ready",
+        snapshot: result.value,
+        pressure,
+        offersScratch: availableScratchWorkspaceRoot(connection.phase, serverConfig) !== null,
+      };
   }
 }
 
@@ -77,7 +85,7 @@ export function createMachineLoads({
       label: presentation.entry.target.label,
       os: presentation.serverConfig?.environment.platform.os ?? null,
       ...readMachine(
-        presentation.connection,
+        presentation,
         () => get(reading(environmentId)),
         configs.get(environmentId)?.hostPressure,
       ),
@@ -139,6 +147,8 @@ export interface MachineLoadView {
   readonly detail: string;
   readonly warning: { readonly label: string; readonly level: "elevated" | "severe" } | null;
   readonly gauges: ReadonlyArray<MachineGauge>;
+  /** What to ask an agent there; null while the machine is calm or cannot start the thread. */
+  readonly fixPrompt: string | null;
   /** Why there are no gauges. */
   readonly note: string | null;
 }
@@ -212,6 +222,29 @@ function disconnectedNote(connection: EnvironmentConnectionPresentation, resolve
     : connectionStatusText(connection, resolve);
 }
 
+/** Stays English, like every agent prompt. */
+function machineFixPrompt(
+  label: string,
+  snapshot: HostResourcesSnapshot,
+  pressure: HostPressure | undefined,
+  formatBytes: (bytes: number) => string,
+): string | null {
+  const problems = HOST_PRESSURE_KINDS.filter((kind) => (pressure?.[kind] ?? "none") !== "none");
+  if (problems.length === 0) return null;
+  const diskFree = pressure?.diskFreeBytes ?? null;
+  const readings: Record<HostPressureKind, string> = {
+    memory: `Low on memory: ${formatBytes(snapshot.availableMemoryBytes)} of ${formatBytes(snapshot.totalMemoryBytes)} available.`,
+    disk: `Low disk space where T3 Code keeps its data and worktrees${diskFree === null ? "" : `: ${formatBytes(diskFree)} free`}.`,
+    cpu: "High CPU load: tasks are waiting for a free CPU.",
+    io: "Disk I/O waits: tasks are waiting for disk reads or writes.",
+  };
+  return [
+    `${label}, the machine this thread runs on, needs attention:\n${problems.map((kind) => `- ${readings[kind]}`).join("\n")}`,
+    "Find the cause and fix it. You may clear caches and build output that can be rebuilt and that nothing is using. Ask me before you delete anything else, remove a worktree, or stop a process or another agent.",
+    "When you finish, tell me what you changed and the readings before and after.",
+  ].join("\n\n");
+}
+
 /** A machine's card in the reader's language, the same on every client. */
 export function describeMachineLoad(
   machine: MachineLoad,
@@ -228,6 +261,7 @@ export function describeMachineLoad(
       return {
         detail: os ?? "",
         warning: null,
+        fixPrompt: null,
         gauges: [],
         note:
           machine.status === "disconnected"
@@ -239,6 +273,7 @@ export function describeMachineLoad(
       return {
         detail: os ?? "",
         warning: null,
+        fixPrompt: null,
         gauges: [
           { kind: "cpu", label: cpu, ...pending },
           { kind: "memory", label: memory, ...pending },
@@ -263,6 +298,9 @@ export function describeMachineLoad(
       return {
         detail: os === undefined ? cpus : `${os} · ${cpus}`,
         warning: pressureWarning(pressure, resolve),
+        fixPrompt: machine.offersScratch
+          ? machineFixPrompt(machine.label, snapshot, pressure, formatBytes)
+          : null,
         gauges: [
           {
             kind: "cpu",

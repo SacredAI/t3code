@@ -5,16 +5,20 @@ import {
   type MachineLoad,
   type MachineLoadView,
 } from "@t3tools/client-runtime/state/machine-load";
-import type { EnvironmentId } from "@t3tools/contracts";
+import { AuthOrchestrationOperateScope, type EnvironmentId } from "@t3tools/contracts";
 import { Atom } from "effect/reactivity";
 import { useGT, useMessages } from "gt-react";
-import { TriangleAlertIcon } from "lucide-react";
+import { TriangleAlertIcon, WrenchIcon } from "lucide-react";
+import { useState } from "react";
 
 import { useDocumentVisible } from "../../hooks/useDocumentVisible";
+import { useScratchProject } from "../../hooks/useScratchProject";
 import { formatBytes } from "../../lib/formatBytes";
 import { cn } from "../../lib/utils";
 import { machineLoads } from "../../state/machineLoad";
+import { useEnvironmentScope } from "../../state/session";
 import { Badge } from "../ui/badge";
+import { Button } from "../ui/button";
 
 const NOT_POLLING_ATOM = Atom.make<ReadonlyArray<MachineLoad>>([]).pipe(
   Atom.withLabel("usage:machines:not-polling"),
@@ -42,7 +46,7 @@ export function UsageMachines({
 
 function MachineCard({ machine }: { readonly machine: MachineLoad }) {
   const m = useMessages();
-  const { detail, warning, gauges, note } = describeMachineLoad(machine, formatBytes, m);
+  const { detail, warning, fixPrompt, gauges, note } = describeMachineLoad(machine, formatBytes, m);
   return (
     <li className="flex min-w-0 flex-col gap-3 rounded-xl border bg-card p-4">
       <div className="flex min-h-5.5 min-w-0 items-center gap-2">
@@ -71,7 +75,36 @@ function MachineCard({ machine }: { readonly machine: MachineLoad }) {
           ))}
         </div>
       ) : null}
+      {fixPrompt !== null ? (
+        <FixMachineButton environmentId={machine.environmentId} prompt={fixPrompt} />
+      ) : null}
     </li>
+  );
+}
+
+function FixMachineButton(props: {
+  readonly environmentId: EnvironmentId;
+  readonly prompt: string;
+}) {
+  const gt = useGT();
+  const { startScratchThread } = useScratchProject();
+  const allowed = useEnvironmentScope(props.environmentId, AuthOrchestrationOperateScope);
+  const [opening, setOpening] = useState(false);
+  if (!allowed) return null;
+  return (
+    <Button
+      size="xs"
+      variant="outline"
+      className="self-start"
+      disabled={opening}
+      onClick={() => {
+        setOpening(true);
+        void startScratchThread(props.environmentId, props.prompt).finally(() => setOpening(false));
+      }}
+    >
+      <WrenchIcon />
+      {gt`Fix in a thread`}
+    </Button>
   );
 }
 

@@ -3,16 +3,22 @@ import {
   type MachineLoad,
   type MachineLoadView,
 } from "@t3tools/client-runtime/state/machine-load";
+import { AuthOrchestrationOperateScope, type EnvironmentId } from "@t3tools/contracts";
 import { formatBytes } from "@t3tools/shared/formatBytes";
+import { msg } from "gt-i18n";
 import { Text, View } from "nitro-ui-renderer";
+import { useState } from "react";
 
 import { useMessages } from "../../i18n/messages.ts";
+import { useEnvironmentScope } from "../../state/server.ts";
+import { Button } from "../../ui/Button.tsx";
 import { useTheme } from "../../ui/theme.ts";
+import { useStartMachineFix } from "./useStartMachineFix.ts";
 
 export function MachineCard({ machine }: { readonly machine: MachineLoad }) {
   const theme = useTheme();
   const m = useMessages();
-  const { detail, warning, gauges, note } = describeMachineLoad(machine, formatBytes, m);
+  const { detail, warning, fixPrompt, gauges, note } = describeMachineLoad(machine, formatBytes, m);
   return (
     <View layout={{ paddingTop: 12 }}>
       <View
@@ -49,8 +55,34 @@ export function MachineCard({ machine }: { readonly machine: MachineLoad }) {
         {gauges.map((gauge) => (
           <MachineGauge key={gauge.kind} gauge={gauge} />
         ))}
+        {fixPrompt === null ? null : (
+          <FixMachineButton environmentId={machine.environmentId} prompt={fixPrompt} />
+        )}
       </View>
     </View>
+  );
+}
+
+function FixMachineButton(props: {
+  readonly environmentId: EnvironmentId;
+  readonly prompt: string;
+}) {
+  const m = useMessages();
+  const startMachineFix = useStartMachineFix();
+  const allowed = useEnvironmentScope(props.environmentId, AuthOrchestrationOperateScope);
+  const [opening, setOpening] = useState(false);
+  if (!allowed) return null;
+  return (
+    <Button
+      label={m(msg("Fix in a thread"))}
+      icon="wrench.and.screwdriver"
+      compact
+      disabled={opening}
+      onPress={() => {
+        setOpening(true);
+        void startMachineFix(props.environmentId, props.prompt).finally(() => setOpening(false));
+      }}
+    />
   );
 }
 

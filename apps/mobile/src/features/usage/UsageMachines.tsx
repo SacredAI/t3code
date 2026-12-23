@@ -4,16 +4,20 @@ import {
   type MachineLoad,
   type MachineLoadView,
 } from "@t3tools/client-runtime/state/machine-load";
-import type { EnvironmentId } from "@t3tools/contracts";
+import { AuthOrchestrationOperateScope, type EnvironmentId } from "@t3tools/contracts";
 import { formatBytes } from "@t3tools/shared/formatBytes";
 import { useGT, useMessages } from "gt-react-native";
+import { useState } from "react";
 import { View } from "react-native";
 
 import { AppText as Text } from "../../components/ui/AppText";
+import { Button } from "../../components/ui/Button";
 import { cn } from "../../lib/cn";
 import { useAppForeground } from "../../lib/appState";
 import { machineLoads } from "../../state/machineLoad";
+import { useEnvironmentScope } from "../../state/session";
 import { useAtomValueWhileVisible } from "../home/home-route-visibility";
+import { useStartMachineFix } from "./useStartMachineFix";
 
 /** CPU, memory and disk on every selected machine, polled while the tab is showing. */
 export function UsageMachines(props: {
@@ -47,7 +51,7 @@ export function UsageMachines(props: {
 
 function MachineCard({ machine }: { readonly machine: MachineLoad }) {
   const m = useMessages();
-  const { detail, warning, gauges, note } = describeMachineLoad(machine, formatBytes, m);
+  const { detail, warning, fixPrompt, gauges, note } = describeMachineLoad(machine, formatBytes, m);
   return (
     <View className="gap-3 rounded-[24px] border-continuous bg-grouped-card p-4">
       <View className="flex-row items-baseline gap-2">
@@ -76,7 +80,28 @@ function MachineCard({ machine }: { readonly machine: MachineLoad }) {
       {gauges.map((gauge) => (
         <MachineGauge key={gauge.kind} gauge={gauge} />
       ))}
+      {fixPrompt !== null ? <FixMachineButton machine={machine} prompt={fixPrompt} /> : null}
     </View>
+  );
+}
+
+function FixMachineButton(props: { readonly machine: MachineLoad; readonly prompt: string }) {
+  const gt = useGT();
+  const startMachineFix = useStartMachineFix();
+  const allowed = useEnvironmentScope(props.machine.environmentId, AuthOrchestrationOperateScope);
+  const [opening, setOpening] = useState(false);
+  if (!allowed) return null;
+  return (
+    <Button
+      label={gt`Fix in a thread`}
+      icon="wrench.and.screwdriver"
+      size="compact"
+      loading={opening}
+      onPress={() => {
+        setOpening(true);
+        void startMachineFix(props.machine, props.prompt).finally(() => setOpening(false));
+      }}
+    />
   );
 }
 
