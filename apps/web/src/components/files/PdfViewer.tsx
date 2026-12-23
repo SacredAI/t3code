@@ -43,6 +43,7 @@ import {
   pdfPageWidth,
   pdfResizedScrollTop,
   pdfRestoredScrollTop,
+  PDF_MARGIN_MIN_VIEWPORT,
   PDF_MAX_ZOOM,
   PDF_MIN_ZOOM,
   stepPdfZoom,
@@ -97,7 +98,7 @@ function PdfPage(props: {
   onError: (error: string) => void;
   onPageLink: (index: number) => void;
   onOpenLink: ((url: string, event: MouseEvent) => void) | undefined;
-  renderOverlay: ((page: RenderedPdfPage) => ReactNode) | undefined;
+  renderOverlay: (page: RenderedPdfPage) => ReactNode;
 }) {
   const m = useMessages();
   const readMessages = useEffectEvent(() => m);
@@ -281,7 +282,7 @@ function PdfPage(props: {
           })}
         </div>
       ) : null}
-      {rendered && props.renderOverlay?.(rendered)}
+      {rendered && props.renderOverlay(rendered)}
     </>
   );
 }
@@ -298,7 +299,10 @@ export default function PdfViewer(props: {
   initialView?: PdfViewState;
   onViewChange?: (view: PdfViewState) => void;
   onOpenLink?: (url: string, event: MouseEvent) => void;
-  renderOverlay?: (page: RenderedPdfPage) => ReactNode;
+  /** Room to keep on the right of the pages while the viewer is wide enough for both. */
+  margin?: number;
+  /** `margin` is what is there, or 0 without room for it. */
+  renderOverlay?: (page: RenderedPdfPage, margin: number) => ReactNode;
   /** Passed in because the pages for mobile clients have no server connection to read them from. */
   keybindings?: ResolvedKeybindingsConfig;
   actions?: ReactNode;
@@ -387,7 +391,8 @@ export default function PdfViewer(props: {
     setFindError(null);
     setFinding(false);
   };
-  const { scale, width } = pdfPageWidth(viewport.width, pageWidth, zoom);
+  const margin = viewport.width < PDF_MARGIN_MIN_VIEWPORT ? 0 : (props.margin ?? 0);
+  const { scale, width } = pdfPageWidth(viewport.width - margin, pageWidth, zoom);
   const offsets = pdfPageOffsets(ratios, width);
   const prepareDocument = useEffectEvent(async (next: PDFDocumentProxy, shown: typeof pdf) =>
     props.prepareDocument?.(next, shown),
@@ -603,7 +608,8 @@ export default function PdfViewer(props: {
     if (atLimit) scroll.current?.focus({ preventScroll: true });
     showPage(next);
   };
-  const pageLeft = (pageWidthPx: number) => Math.max(16, (viewport.width - pageWidthPx) / 2);
+  const pageLeft = (pageWidthPx: number) =>
+    Math.max(16, (viewport.width - margin - pageWidthPx) / 2);
   const changeZoom = (value: number | null, client?: { x: number; y: number; time: number }) => {
     const node = scroll.current;
     const rect = client && node?.getBoundingClientRect();
@@ -995,7 +1001,7 @@ export default function PdfViewer(props: {
               className="relative"
               style={{
                 height: `max(${offsets.at(-1) ?? 0}px, calc(100% + ${(offsets.at(-2) ?? 16) - 16}px))`,
-                minWidth: width + 32,
+                minWidth: width + margin + 32,
               }}
             >
               {visible.map(({ index, ratio }) => (
@@ -1005,7 +1011,7 @@ export default function PdfViewer(props: {
                   style={
                     {
                       top: offsets[index],
-                      left: Math.max(16, (viewport.width - width) / 2),
+                      left: pageLeft(width),
                       width,
                       height: width * ratio,
                       "--total-scale-factor": 1,
@@ -1022,7 +1028,7 @@ export default function PdfViewer(props: {
                     onError={setError}
                     onPageLink={showPage}
                     onOpenLink={props.onOpenLink}
-                    renderOverlay={props.renderOverlay}
+                    renderOverlay={(page) => props.renderOverlay?.(page, margin)}
                   />
                 </div>
               ))}

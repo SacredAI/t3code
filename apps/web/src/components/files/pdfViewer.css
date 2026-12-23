@@ -62,6 +62,9 @@
   position: absolute;
   background: #ffe97a;
 }
+[data-pdf-passages][data-open] > * {
+  background: #ffcf40;
+}
 [data-pdf-passage-marker] {
   background: #ffe97a;
   color: #4a3d00;

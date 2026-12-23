@@ -7,6 +7,7 @@ import {
   pdfPageOffsets,
   pdfPageScrollTop,
   visiblePdfPages,
+  pdfMarginCardTops,
 } from "./pdfLayout";
 
 describe("mixed-height page layout", () => {
@@ -159,4 +160,14 @@ describe("pdfFindMatchRuns", () => {
     expect(pdfFindIncludes(foldPdfPageText("foo-\n-\nbar"), "foo--bar")).toBe(true);
     expect(pdfFindIncludes(foldPdfPageText("foo-\n-\nbar"), "- bar")).toBe(false);
   });
+});
+
+it("stacks the cards beside a page without overlap, inside the page while they fit", () => {
+  const cards = [
+    { wanted: 100, height: 50 },
+    { wanted: 110, height: 50 },
+    { wanted: 480, height: 50 },
+  ];
+  expect(pdfMarginCardTops(cards, 500)).toEqual([100, 158, 450]);
+  expect(pdfMarginCardTops(cards, 100)).toEqual([0, 58, 116]);
 });

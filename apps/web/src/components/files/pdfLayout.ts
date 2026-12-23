@@ -1,4 +1,7 @@
 const PDF_PAGE_GAP = 16;
+const PDF_MARGIN_CARD_GAP = 8;
+/** Below this, a margin would leave the pages too small to read. */
+export const PDF_MARGIN_MIN_VIEWPORT = 760;
 export const PDF_MIN_ZOOM = 0.25;
 export const PDF_MAX_ZOOM = 3;
 const PDF_ZOOM_STEP = 0.25;
@@ -85,6 +88,33 @@ export function pdfResizedScrollTop(
   const page = currentPdfPage(offsets, ratios.length, from.top);
   const offset = from.top - (offsets[page]! - PDF_PAGE_GAP);
   return pdfRestoredScrollTop(ratios, width, { page, offset }, from.width);
+}
+
+/**
+ * Tops of the cards beside a page, in order: level with what each is about, but clear of the card
+ * above it and inside the page while they all fit.
+ */
+export function pdfMarginCardTops(
+  cards: readonly { readonly wanted: number; readonly height: number }[],
+  pageHeight: number,
+) {
+  const tops: number[] = [];
+  let free = 0;
+  for (const { wanted, height } of cards) {
+    const top = Math.max(wanted, free);
+    tops.push(top);
+    free = top + height + PDF_MARGIN_CARD_GAP;
+  }
+  const packed = cards.reduce(
+    (sum, { height }) => sum + height + PDF_MARGIN_CARD_GAP,
+    -PDF_MARGIN_CARD_GAP,
+  );
+  let end = Math.max(pageHeight, packed);
+  for (let index = cards.length - 1; index >= 0; index--) {
+    tops[index] = Math.min(tops[index]!, end - cards[index]!.height);
+    end = tops[index]! - PDF_MARGIN_CARD_GAP;
+  }
+  return tops;
 }
 
 export function pdfPageText(
