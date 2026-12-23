@@ -149,6 +149,8 @@ export function reviewCommentSectionText(sectionTitle: string, resolve: MessageR
 
 /** A stored `rangeLabel` such as "+12 to +15" or "L3 to L9" for display. */
 export function reviewCommentRangeText(rangeLabel: string, resolve: MessageResolver): string {
+  const page = /^page (\d+)$/u.exec(rangeLabel)?.[1];
+  if (page !== undefined) return resolve(msg`page ${{ page }}`);
   const range = /^([+-]?L?\d+) to ([+-]?L?\d+)$/u.exec(rangeLabel);
   return range === null
     ? rangeLabel
@@ -473,6 +475,7 @@ export function reviewCommentContextRecord(
       ? { fenceLanguage: clampReviewCommentFenceLanguage(comment.fenceLanguage) }
       : {}),
     ...(comment.pullRequest !== undefined ? { pullRequest: comment.pullRequest } : {}),
+    ...(comment.passage !== undefined ? { passage: comment.passage } : {}),
   };
 }
 
@@ -753,6 +756,7 @@ export function reviewCommentFromRecord(record: ReviewCommentContextRecord): Rev
     diff: record.diff,
     ...(record.fenceLanguage !== undefined ? { fenceLanguage: record.fenceLanguage } : {}),
     ...(record.pullRequest !== undefined ? { pullRequest: record.pullRequest } : {}),
+    ...(record.passage !== undefined ? { passage: record.passage } : {}),
   };
 }
 

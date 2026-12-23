@@ -4,6 +4,8 @@ import {
   COMPOSER_CONTEXT_SHORT_STRING_MAX_CHARS,
   type ComposerContextId,
   type ReviewCommentContextRecord,
+  type ReviewCommentPassage,
+  type TypstSource,
 } from "@t3tools/contracts";
 
 import { sanitizeComposerContextLabel } from "./composerContextReferences.ts";
@@ -60,6 +62,8 @@ export interface ReviewCommentTarget<Line extends ReviewCommentLine = ReviewComm
   readonly lines: ReadonlyArray<Line>;
   readonly startIndex: number;
   readonly endIndex: number;
+  /** Set for a comment on a rendered document, whose `lines` are empty when no source is known. */
+  readonly passage?: ReviewCommentPassage;
 }
 
 export function getSelectedReviewCommentLines<Line extends ReviewCommentLine>(
@@ -84,6 +88,27 @@ export function buildReviewCommentTarget<Line extends ReviewCommentLine>(
     lines: target.lines,
     startIndex: Math.min(anchorIndex, lineIndex),
     endIndex: Math.max(anchorIndex, lineIndex),
+  };
+}
+
+/**
+ * A comment on rendered text covers the source that produced it, or the page when none did.
+ * `fileLines` builds the client's rows for a file.
+ */
+export function passageReviewCommentTarget<Line extends ReviewCommentLine>(
+  passage: ReviewCommentPassage,
+  source: TypstSource | null,
+  fileLines: (contents: string) => ReadonlyArray<Line>,
+): ReviewCommentTarget<Line> {
+  const filePath = source?.path ?? passage.documentPath;
+  return {
+    sectionId: `file:${filePath}`,
+    sectionTitle: FILE_COMMENT_SECTION_TITLE,
+    filePath,
+    lines: source === null ? [] : fileLines(source.contents),
+    startIndex: source === null ? 0 : source.startLine - 1,
+    endIndex: source === null ? 0 : source.endLine - 1,
+    passage,
   };
 }
 
@@ -132,6 +157,7 @@ export function formatReviewSelectedRangeLabel<Line extends ReviewCommentLine>(
   target: ReviewCommentTarget<Line>,
 ): string {
   const lines = getSelectedReviewCommentLines(target);
+  if (target.passage !== undefined && lines.length === 0) return `page ${target.passage.page}`;
   const firstLine = lines[0]!;
   const lastLine = lines[lines.length - 1]!;
   const firstNumber = getReviewUnifiedLineNumber(firstLine);
@@ -296,6 +322,7 @@ export function buildReviewCommentContextRecord<Line extends ReviewCommentLine>(
     text: fields.text,
     diff: fields.diff,
     fenceLanguage: fields.fenceLanguage,
+    ...(target.passage !== undefined ? { passage: target.passage } : {}),
   };
 }
 

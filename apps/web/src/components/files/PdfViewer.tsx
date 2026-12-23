@@ -1,4 +1,3 @@
-import { useAtomValue } from "@effect/atom-react";
 import { FilePasswordPrompt } from "./FilePasswordPrompt";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import {
@@ -13,13 +12,14 @@ import {
 } from "react";
 import { PasswordResponses, TextLayer, type PDFDocumentProxy } from "pdfjs-dist";
 import { useMessages, msg, useGT, plural, part } from "gt-react";
+import type { ResolvedKeybindingsConfig } from "@t3tools/contracts";
+import { DEFAULT_RESOLVED_KEYBINDINGS } from "@t3tools/shared/keybindings";
 
 import { ChevronDownIcon, ChevronUpIcon, MinusIcon, PlusIcon, XIcon } from "lucide-react";
 import { Button } from "~/components/ui/button";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "~/components/ui/input-group";
 import { cn } from "~/lib/utils";
 import { resolveShortcutCommand } from "~/keybindings";
-import { primaryServerKeybindingsAtom } from "~/state/server";
 import { observeResize } from "~/lib/observeResize";
 import {
   FileSurfaceAction,
@@ -79,6 +79,9 @@ export type PdfViewState = {
   left: number;
 };
 
+/** A page whose text layer has rendered; a new object each time it renders again. */
+export type RenderedPdfPage = { readonly number: number; readonly textLayer: HTMLElement };
+
 function PdfPage(props: {
   document: PDFDocumentProxy;
   index: number;
@@ -88,10 +91,12 @@ function PdfPage(props: {
   onError: (error: string) => void;
   onPageLink: (index: number) => void;
   onOpenLink: ((url: string, event: MouseEvent) => void) | undefined;
+  renderOverlay: ((page: RenderedPdfPage) => ReactNode) | undefined;
 }) {
   const m = useMessages();
   const readMessages = useEffectEvent(() => m);
   const gt = useGT();
+  const [rendered, setRendered] = useState<RenderedPdfPage | null>(null);
   const [links, setLinks] = useState<readonly PdfLink[]>([]);
   const canvas = useRef<HTMLCanvasElement>(null);
   const text = useRef<HTMLDivElement>(null);
@@ -171,7 +176,11 @@ function PdfPage(props: {
       });
       // A page whose annotations cannot be read still renders, without links.
       const linkedOrNone = linked.catch(() => undefined);
-      await Promise.all([shown, layer.render(), linkedOrNone]);
+      const textLayer = text.current;
+      const selectable = layer.render().then(() => {
+        if (!cancelled) setRendered({ number: index + 1, textLayer });
+      });
+      await Promise.all([shown, selectable, linkedOrNone]);
     })().catch((cause: unknown) => {
       if (!cancelled)
         onError(
@@ -217,7 +226,7 @@ function PdfPage(props: {
         aria-label={gt`Page ${{ number: String(index + 1) }}`}
         className="block h-full w-full"
       />
-      <div ref={text} data-pdf-text-layer />
+      <div ref={text} data-pdf-text-layer={index + 1} />
       {links.length ? (
         <div className="pointer-events-none absolute inset-0">
           {links.map((link) => {
@@ -264,24 +273,29 @@ function PdfPage(props: {
           })}
         </div>
       ) : null}
+      {rendered && props.renderOverlay?.(rendered)}
     </>
   );
 }
 
 export default function PdfViewer(props: {
   src: string;
+  /** Loads `src` again when it changes, keeping the pages on screen until the new ones are ready. */
+  revision?: string;
   title: string;
   isLocalFile?: boolean | undefined;
   positionKey?: string;
   initialView?: PdfViewState;
   onViewChange?: (view: PdfViewState) => void;
   onOpenLink?: (url: string, event: MouseEvent) => void;
+  renderOverlay?: (page: RenderedPdfPage) => ReactNode;
+  /** Passed in because the pages for mobile clients have no server connection to read them from. */
+  keybindings?: ResolvedKeybindingsConfig;
   actions?: ReactNode;
 }) {
   const m = useMessages();
   const readMessages = useEffectEvent(() => m);
   const gt = useGT();
-  const keybindings = useAtomValue(primaryServerKeybindingsAtom);
   const [savedPosition] = useState(() =>
     props.positionKey === undefined ? undefined : positions.get(props.positionKey),
   );
@@ -304,6 +318,11 @@ export default function PdfViewer(props: {
     setError(null);
     setDownloadTooLarge(null);
     setPdf(null);
+  }
+  const [liveRevision, setLiveRevision] = useState(props.revision);
+  if (liveRevision !== props.revision) {
+    setLiveRevision(props.revision);
+    setSrc(props.src);
   }
   const [ratios, setRatios] = useState<readonly number[]>([]);
   const [zoom, setZoom] = useState(initialView.zoom);
@@ -357,6 +376,7 @@ export default function PdfViewer(props: {
   useEffect(() => {
     const controller = new AbortController();
     let disposed = false;
+    let shown = false;
     let task: ReturnType<typeof openPdf> | undefined;
     const startTimeout = () =>
       setTimeout(() => {
@@ -398,15 +418,19 @@ export default function PdfViewer(props: {
           }),
         );
         if (controller.signal.aborted) return;
+        shown = true;
+        setError(null);
+        setDownloadTooLarge(null);
         setPageWidth(first.width);
-        setRatios(
-          savedPosition?.ratios.length === document.numPages
-            ? savedPosition.ratios
+        setRatios((old) => {
+          const known = old.length > 0 ? old : (savedPosition?.ratios ?? []);
+          return known.length === document.numPages
+            ? known
             : Array.from(
                 { length: document.numPages },
-                (_, index) => sizes[index] ?? first.height / first.width,
-              ),
-        );
+                (_, index) => sizes[index] ?? known[index] ?? first.height / first.width,
+              );
+        });
         setPdf(document);
       })
       .catch((cause: unknown) => {
@@ -423,9 +447,13 @@ export default function PdfViewer(props: {
       submitPassword.current = null;
       controller.abort();
       clearTimeout(timeout);
-      void task?.destroy();
+      if (!shown) void task?.destroy();
     };
   }, [src, revision, initialPage, savedPosition, allowLargeFile]);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Release the pdf.js document once its pages leave the screen, which a live revision delays past the load effect.
+  useEffect(() => {
+    if (pdf) return () => void pdf.loadingTask.destroy();
+  }, [pdf]);
   const retry = () => {
     closeFind();
     setError(null);
@@ -481,19 +509,23 @@ export default function PdfViewer(props: {
       if (positions.size > MAX_POSITIONS && !oldest.done) positions.delete(oldest.value);
     }
   };
-  const restoreView = useEffectEvent(() => {
+  const shownPdf = useRef<PDFDocumentProxy>(null);
+  const showDocument = useEffectEvent((pdf: PDFDocumentProxy | null) => {
     const node = scroll.current;
+    const live = shownPdf.current !== null;
+    shownPdf.current = pdf;
     if (!pdf || !node) return;
-    node.scrollTo({
-      top: pdfRestoredScrollTop(ratios, width, initialView, savedPosition?.width),
-      left: initialView.left,
-    });
+    if (!live)
+      node.scrollTo({
+        top: pdfRestoredScrollTop(ratios, width, initialView, savedPosition?.width),
+        left: initialView.left,
+      });
     setScrolled({ top: node.scrollTop, width, pdf });
     saveView(node);
   });
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Restore the saved PDF scroll position after the loaded document's page layout commits.
   useLayoutEffect(() => {
-    if (pdf) restoreView();
+    showDocument(pdf);
   }, [pdf]);
   const showPage = (index: number) => {
     scroll.current?.scrollTo({ top: pdfPageScrollTop(offsets, index) });
@@ -717,9 +749,13 @@ export default function PdfViewer(props: {
           closeFind();
           return;
         }
-        const command = resolveShortcutCommand(event, keybindings, {
-          context: { previewFocus: true, previewOpen: true, rightPanelOpen: true },
-        });
+        const command = resolveShortcutCommand(
+          event,
+          props.keybindings ?? DEFAULT_RESOLVED_KEYBINDINGS,
+          {
+            context: { previewFocus: true, previewOpen: true, rightPanelOpen: true },
+          },
+        );
         if (command !== "preview.find") return;
         event.preventDefault();
         event.stopPropagation();
@@ -919,6 +955,7 @@ export default function PdfViewer(props: {
                     onError={setError}
                     onPageLink={showPage}
                     onOpenLink={props.onOpenLink}
+                    renderOverlay={props.renderOverlay}
                   />
                 </div>
               ))}

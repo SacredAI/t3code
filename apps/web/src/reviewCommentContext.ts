@@ -1,5 +1,9 @@
 import type { FileDiffMetadata, SelectedLineRange, SelectionSide } from "@pierre/diffs";
-import { PullRequestContextMetadata, type PullRequestReviewPosition } from "@t3tools/contracts";
+import {
+  PullRequestContextMetadata,
+  type PullRequestReviewPosition,
+  ReviewCommentPassage,
+} from "@t3tools/contracts";
 import * as Schema from "effect/Schema";
 import { quoteGitPatchPath } from "@t3tools/shared/gitPatchPath";
 import {
@@ -38,6 +42,7 @@ export const ReviewCommentContextSchema = Schema.Struct({
   fenceLanguage: Schema.optional(Schema.String),
   selection: Schema.optional(ReviewCommentSelectionSchema),
   pullRequest: Schema.optional(PullRequestContextMetadata),
+  passage: Schema.optional(ReviewCommentPassage),
 });
 
 export interface ReviewCommentContext {
@@ -53,6 +58,7 @@ export interface ReviewCommentContext {
   readonly fenceLanguage?: string | undefined;
   readonly selection?: ReviewCommentSelection | undefined;
   readonly pullRequest?: PullRequestContextMetadata | undefined;
+  readonly passage?: ReviewCommentPassage | undefined;
 }
 
 export function formatReviewCommentFence(language: string, contents: string): string {

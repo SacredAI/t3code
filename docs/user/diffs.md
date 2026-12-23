@@ -20,12 +20,15 @@ In [multi-repo projects](./multi-repo-projects.md), use the repository picker be
 Open files from agent file links, the file picker, or the Diff pane to read or edit them beside the conversation (editing over a remote connection requires `filesystem:write`).
 
 - Supports syntax-highlighted code/JSON, rendered and raw views for Markdown, HTML, CSV, and TSV, PDF previews, and ZIP browsing. Large files open automatically when the app and environment run on the same machine. If a remote file exceeds the preview download limit, select **Load anyway**.
+- Typst documents (`.typ`) open as rendered pages that update as you or your agent edit them, included files too. While the source does not compile, the last good pages stay under a list of what to fix. Each environment downloads [Tinymist](https://github.com/Myriad-Dreamin/tinymist) from GitHub (about 33 MB) on first use.
 - Files outside the workspace open read-only.
 - Edits save on their own. If an agent changes the same file while you edit it, T3 Code keeps both texts and asks which one to use.
 
 ## Inline review comments
 
 Select lines in any diff or workspace file to leave a review comment. Comments attach to your composer as inline context chips so you can collect feedback across multiple files and send it to the agent in one message.
+
+In a rendered Typst document, select text and choose **Comment**. The passage stays highlighted until you send the message, and the agent gets the text you selected with the file and lines it comes from. Select the highlight to read or delete the comment.
 
 ## Diff settings
 

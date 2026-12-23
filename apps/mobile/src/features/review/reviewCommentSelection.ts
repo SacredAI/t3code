@@ -223,6 +223,8 @@ function readNonNegativeInteger(value: string | undefined): number | null {
 
 /** A stored "12 to 18" range label in the UI language, as the web chip shows it. */
 export function reviewCommentRangeText(rangeLabel: string, resolve: MessageResolver): string {
+  const page = /^page (\d+)$/u.exec(rangeLabel)?.[1];
+  if (page !== undefined) return resolve(msg`page ${{ page }}`);
   const range = /^([+-]?L?\d+) to ([+-]?L?\d+)$/u.exec(rangeLabel);
   return range === null
     ? rangeLabel

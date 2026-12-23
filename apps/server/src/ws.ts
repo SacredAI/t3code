@@ -289,6 +289,7 @@ import { assertCheckoutIdle } from "./git/sharedCheckoutGuard.ts";
 import { refreshPushedPullRequests } from "./git/refreshPushedPullRequests.ts";
 import { linkCreatedPullRequest } from "./git/linkCreatedPullRequest.ts";
 import * as ReviewService from "./review/ReviewService.ts";
+import * as TypstPreview from "./typst/TypstPreview.ts";
 import * as ProjectEnrichmentService from "./project/ProjectEnrichmentService.ts";
 import * as ProjectService from "./project/ProjectService.ts";
 import { threadWorkspaceRoot } from "./project/threadWorkspaceRoot.ts";
@@ -3493,6 +3494,7 @@ const layerWsRpc = (
         const externalLauncher = yield* ExternalLauncher.ExternalLauncher;
         const gitWorkflow = yield* GitWorkflowService.GitWorkflowService;
         const review = yield* ReviewService.ReviewService;
+        const typstPreview = yield* TypstPreview.TypstPreview;
         const vcsProvisioning = yield* VcsProvisioningService.VcsProvisioningService;
         const vcsStatusBroadcaster = yield* VcsStatusBroadcaster.VcsStatusBroadcaster;
         const previewManager = yield* PreviewManager.PreviewManager;
@@ -4735,6 +4737,8 @@ const layerWsRpc = (
                   }),
               ),
             ),
+          [WS_METHODS.typstPreview]: (input) => typstPreview.preview(input),
+          [WS_METHODS.typstLocate]: (input) => typstPreview.locate(input),
           [WS_METHODS.projectsWriteFile]: (input) =>
             workspaceFileSystem.writeFile(input).pipe(
               Effect.mapError(
@@ -5276,6 +5280,7 @@ export const layer = Layer.unwrap(
     const peerThreadRelay = yield* PeerThreadRelay.PeerThreadRelay;
     const peerClientPairing = yield* PeerClientPairing.PeerClientPairing;
     const threadHandoff = yield* ThreadHandoff.ThreadHandoff;
+    const typstPreview = yield* TypstPreview.TypstPreview;
     const sql = yield* SqlClient.SqlClient;
     return makeWsRoute((connection) =>
       RpcServer.make(ServerWsRpcGroup, WS_RPC_SERVER_OPTIONS).pipe(
@@ -5326,6 +5331,7 @@ export const layer = Layer.unwrap(
               Layer.provide(Layer.succeed(PeerThreadRelay.PeerThreadRelay, peerThreadRelay)),
               Layer.provide(Layer.succeed(PeerClientPairing.PeerClientPairing, peerClientPairing)),
               Layer.provide(Layer.succeed(ThreadHandoff.ThreadHandoff, threadHandoff)),
+              Layer.provide(Layer.succeed(TypstPreview.TypstPreview, typstPreview)),
               Layer.provide(
                 SourceControlDiscovery.layer.pipe(
                   Layer.provide(

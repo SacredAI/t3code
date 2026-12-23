@@ -73,14 +73,11 @@ export function buildNativeSourceTokens(
   );
 }
 
-export function buildNativeSourceCommentData(
-  filePath: string,
+/** A file's lines as the rows a comment covers. */
+export function nativeSourceCommentLines(
   lines: ReadonlyArray<string>,
-): {
-  readonly commentTargetsByRowId: ReadonlyMap<string, NativeReviewDiffCommentTarget>;
-  readonly rowIdByCommentLineId: ReadonlyMap<string, string>;
-} {
-  const commentLines: ReviewRenderableLineRow[] = lines.map((content, index) => ({
+): ReadonlyArray<ReviewRenderableLineRow> {
+  return lines.map((content, index) => ({
     kind: "line",
     id: nativeSourceRowId(index),
     change: "context",
@@ -93,6 +90,16 @@ export function buildNativeSourceCommentData(
     deletionTokenIndex: null,
     comparison: null,
   }));
+}
+
+export function buildNativeSourceCommentData(
+  filePath: string,
+  lines: ReadonlyArray<string>,
+): {
+  readonly commentTargetsByRowId: ReadonlyMap<string, NativeReviewDiffCommentTarget>;
+  readonly rowIdByCommentLineId: ReadonlyMap<string, string>;
+} {
+  const commentLines = nativeSourceCommentLines(lines);
   const commentTargetsByRowId = new Map<string, NativeReviewDiffCommentTarget>();
   const rowIdByCommentLineId = new Map<string, string>();
   commentLines.forEach((line, lineIndex) => {

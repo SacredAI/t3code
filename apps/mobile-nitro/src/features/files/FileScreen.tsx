@@ -2,7 +2,11 @@ import { projectEntryPath } from "@t3tools/client-runtime/project-entry-path";
 import { useAtomValue } from "@effect/atom-react";
 import { ProjectReadFileError, type AssetResource, type ScopedThreadRef } from "@t3tools/contracts";
 import { filePreviewDelimiter, parseDelimitedPreview } from "@t3tools/shared/delimitedPreview";
-import { filePreviewKind, isWorkspaceImagePreviewPath } from "@t3tools/shared/filePreview";
+import {
+  filePreviewKind,
+  isTypstPreviewFile,
+  isWorkspaceImagePreviewPath,
+} from "@t3tools/shared/filePreview";
 import {
   fileBasename,
   isAbsolutePath,
@@ -69,6 +73,7 @@ import {
   splitSourceFileLines,
 } from "./SourceView.tsx";
 import { SvgFilePreview } from "./SvgFilePreview.tsx";
+import { TypstFilePreview } from "./TypstFilePreview.tsx";
 import { useThreadWorkspace } from "./threadWorkspace.ts";
 import { VideoFilePreview } from "./VideoFilePreview.tsx";
 import { ZipArchiveView } from "./ZipArchiveView.tsx";
@@ -77,13 +82,14 @@ import { isZipFile } from "./zipFile.ts";
 const isProjectReadFileError = Schema.is(ProjectReadFileError);
 
 type AssetViewKind = "image" | "pdf" | "video" | "audio" | "epub" | "zip";
-type TextView = "text" | "markdown" | "svg" | "html";
+type TextView = "text" | "markdown" | "svg" | "html" | "typst";
 type FileView = AssetViewKind | TextView;
 
 const IDLE_FILE_ATOM = Atom.make(AsyncResult.initial());
 
 function fileView(path: string): FileView {
   if (/\.svg$/i.test(path)) return "svg";
+  if (isTypstPreviewFile(path)) return "typst";
   if (isZipFile({ name: path })) return "zip";
   const kind = filePreviewKind({ name: path });
   if (isWorkspaceImagePreviewPath(path)) return "image";
@@ -97,7 +103,9 @@ function fileView(path: string): FileView {
 }
 
 function isAssetView(view: FileView): view is AssetViewKind {
-  return view !== "text" && view !== "markdown" && view !== "svg" && view !== "html";
+  return (
+    view !== "text" && view !== "markdown" && view !== "svg" && view !== "html" && view !== "typst"
+  );
 }
 
 /** What the server may sign for `path`: video and audio, or files outside the workspace, as media. */
@@ -314,9 +322,10 @@ function TextFile(props: FileProps & { readonly kind: TextView; readonly line?: 
     threadRef.environmentId,
     previewsHtml ? workspaceAssetResource(threadRef, cwd, path) : null,
   );
-  // The HTML preview loads the file itself; its source is read only when shown.
+  const previewsTypst = props.kind === "typst" && rendered;
+  // These previews load the file themselves; its source is read only when shown.
   const fileResult: Atom.Type<typeof fileAtom> = useAtomValue(
-    previewsHtml ? IDLE_FILE_ATOM : fileAtom,
+    previewsHtml || previewsTypst ? IDLE_FILE_ATOM : fileAtom,
   );
   const file = AsyncResult.getOrElse(fileResult, () => null);
   const delimiter = filePreviewDelimiter({ name: path });
@@ -325,7 +334,11 @@ function TextFile(props: FileProps & { readonly kind: TextView; readonly line?: 
       ? parseDelimitedPreview(file.contents, delimiter, { inputComplete: !file.truncated })
       : null;
   const hasRenderedView =
-    props.kind === "markdown" || props.kind === "svg" || props.kind === "html" || table !== null;
+    props.kind === "markdown" ||
+    props.kind === "svg" ||
+    props.kind === "html" ||
+    props.kind === "typst" ||
+    table !== null;
   const showsSource = !hasRenderedView || !rendered;
   const sourceCommentLines = useMemo(
     () =>
@@ -490,6 +503,7 @@ function TextFile(props: FileProps & { readonly kind: TextView; readonly line?: 
       );
     }
     if (previewsHtml) return <HtmlFilePreview url={htmlUrl} />;
+    if (previewsTypst) return <TypstFilePreview threadRef={threadRef} cwd={cwd} path={path} />;
     if (file === null) return <ListMessage icon="ellipsis" title={m(msg("Loading file..."))} />;
     if (props.kind === "svg" && rendered) {
       return <SvgFilePreview svg={file.contents} />;

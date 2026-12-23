@@ -123,6 +123,7 @@ function PdfDocumentRevision(props: {
 }) {
   const [src] = useState(props.src);
   const openLink = useOpenLink(props.threadRef);
+  const keybindings = useAtomValue(primaryServerKeybindingsAtom);
   // The Electron shell does not enable PDF plugins. WebKit embeds on iOS
   // expose only the first page, even when pdfViewerEnabled reports support.
   const native =
@@ -147,6 +148,7 @@ function PdfDocumentRevision(props: {
         positionKey={props.positionKey}
         initialView={props.initialView}
         onViewChange={props.onViewChange}
+        keybindings={keybindings}
         onOpenLink={(url, event) => {
           void openLink(url, { event }).catch((cause: unknown) => console.error(cause));
         }}

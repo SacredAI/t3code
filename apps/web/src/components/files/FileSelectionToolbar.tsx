@@ -32,8 +32,8 @@ export type FileSelectionPlacement = Pick<
   "bounds" | "selection" | "anchorLeft"
 >;
 
-export interface ResolvedFileSelection {
-  readonly range: FileLineSelectionRange;
+export interface ResolvedFileSelection<Range = FileLineSelectionRange> {
+  readonly range: Range;
   readonly placement: FileSelectionPlacement;
 }
 
@@ -112,13 +112,13 @@ export function resolveMountedLineSelectionPlacement(
   return resolveVisibleSelectionPlacement(bounds, lineRects);
 }
 
-interface ActiveFileSelection {
+interface ActiveFileSelection<Range> {
   readonly container: HTMLElement;
   readonly resetKey: string | number | undefined;
-  readonly value: ResolvedFileSelection;
+  readonly value: ResolvedFileSelection<Range>;
 }
 
-export function FileSelectionToolbar({
+export function FileSelectionToolbar<Range = FileLineSelectionRange>({
   container,
   disabled = false,
   resetKey,
@@ -133,11 +133,11 @@ export function FileSelectionToolbar({
   readonly resetKey?: string | number;
   readonly watchKeyboard?: boolean;
   readonly toolbarElementRef?: RefObject<HTMLDivElement | null>;
-  readonly resolveSelection: () => ResolvedFileSelection | null;
-  readonly onQuote: (range: FileLineSelectionRange) => void;
-  readonly onComment?: (range: FileLineSelectionRange) => void;
+  readonly resolveSelection: () => ResolvedFileSelection<Range> | null;
+  readonly onQuote?: (range: Range) => void;
+  readonly onComment?: (range: Range) => void;
 }) {
-  const [activeSelection, setActiveSelection] = useState<ActiveFileSelection | null>(null);
+  const [activeSelection, setActiveSelection] = useState<ActiveFileSelection<Range> | null>(null);
   const toolbarRef = useRef<HTMLDivElement | null>(null);
   const actionsRef = useRef<ReturnType<typeof observeSelectionActions> | null>(null);
   const gt = useGT();
@@ -234,7 +234,7 @@ export function FileSelectionToolbar({
     // A keystroke can change the selection before the pending refresh replaces this snapshot.
     const range = resolveSelection()?.range;
     dismiss();
-    if (range) onQuote(range);
+    if (range) onQuote?.(range);
   };
 
   const handleComment = () => {
@@ -262,16 +262,18 @@ export function FileSelectionToolbar({
         }
       }}
     >
-      <Button
-        type="button"
-        size="sm"
-        variant="ghost"
-        aria-label={gt`Quote selection in composer`}
-        onClick={handleQuote}
-      >
-        <QuoteIcon aria-hidden="true" />
-        {gt({ context: "verb, quotes selected code into the prompt" })`Quote`}
-      </Button>
+      {onQuote ? (
+        <Button
+          type="button"
+          size="sm"
+          variant="ghost"
+          aria-label={gt`Quote selection in composer`}
+          onClick={handleQuote}
+        >
+          <QuoteIcon aria-hidden="true" />
+          {gt({ context: "verb, quotes selected code into the prompt" })`Quote`}
+        </Button>
+      ) : null}
       {onComment ? (
         <Button
           type="button"

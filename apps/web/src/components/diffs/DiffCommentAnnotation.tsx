@@ -40,6 +40,7 @@ interface DiffCommentAnnotationProps {
   onComment: (text: string) => void;
   onDelete?: () => void;
   placeholder?: string;
+  inputLabel?: string;
   submitLabel?: string;
   pending?: boolean;
   secondaryAction?: DiffCommentSecondaryAction;
@@ -60,6 +61,7 @@ export function DiffCommentAnnotation({
   onComment,
   onDelete,
   placeholder,
+  inputLabel,
   submitLabel,
   pending = false,
   secondaryAction,
@@ -159,7 +161,10 @@ export function DiffCommentAnnotation({
           value={displayedText}
           dir={markdownProseDirection(displayedText)}
           placeholder={placeholder ?? gt`Add a comment…`}
-          aria-label={gt`Comment on lines ${{ rangeLabel: reviewCommentRangeText(rangeLabel, messages) }}`}
+          aria-label={
+            inputLabel ??
+            gt`Comment on lines ${{ rangeLabel: reviewCommentRangeText(rangeLabel, messages) }}`
+          }
           onValueChange={onTextChange ?? setLocalDraftText}
           onFocus={(event) => {
             const end = event.currentTarget.value.length;

@@ -44,6 +44,7 @@ vi.mock(import("./pdfDocument"), async (importOriginal) => {
   };
 });
 
+import { type PassageComment, PdfPassageViewer } from "./PdfPassageViewer";
 import PdfViewer, { type PdfViewState } from "./PdfViewer";
 import { readPdfBinaryAsset } from "./pdfDocument";
 
@@ -379,6 +380,72 @@ it("keeps the point under a pinch in place when the parent stores each view chan
     expect(Math.abs(pointY() - y)).toBeLessThan(3);
   } finally {
     URL.revokeObjectURL(url);
+  }
+});
+
+it("keeps a comment on its passage when the document changes", async () => {
+  const report = (...lines: string[]) =>
+    URL.createObjectURL(
+      testPdf([
+        {
+          box: "0 0 612 792",
+          rotate: 0,
+          text: lines
+            .map((line, index) => `BT /F1 24 Tf 30 ${700 - index * 40} Td (${line}) Tj ET`)
+            .join(" "),
+        },
+      ]),
+    );
+  const before = report("Pumps rest at night.", "Valves rest at noon.");
+  const after = report("A new first line.", "Pumps rest at night.", "Valves rest at noon.");
+  const onComment = vi.fn<(selection: PassageComment["passage"]) => void>();
+  const viewer = (src: string, comments: PassageComment[]) => (
+    <PdfPassageViewer
+      viewer={{ src, revision: src, title: "Report" }}
+      comments={comments}
+      onComment={onComment}
+      onDelete={() => {}}
+    />
+  );
+  try {
+    const container = document.createElement("div");
+    container.style.cssText = "display:flex;width:500px;height:600px";
+    await using screen = await render(viewer(before, []), { container });
+    const line = (text: string) => {
+      const span = Array.from(screen.container.querySelectorAll("[data-pdf-text-layer] span")).find(
+        (node) => node.textContent === text,
+      );
+      expect(span).toBeDefined();
+      return span!;
+    };
+    const valves = await vi.waitFor(() => line("Valves rest at noon."), { timeout: 10_000 });
+    window.getSelection()!.setBaseAndExtent(valves.firstChild!, 7, valves.firstChild!, 14);
+    await screen.getByRole("button", { name: "Comment on selection" }).click();
+    expect(onComment).toHaveBeenCalledWith(
+      expect.objectContaining({ page: 1, quote: "rest at", occurrence: 1 }),
+    );
+
+    const [passage] = onComment.mock.calls[0]!;
+    await screen.rerender(viewer(before, [{ id: "one", passage, text: "Why noon?" }]));
+    const expectHighlightOn = (text: string) =>
+      vi.waitFor(() => {
+        const bounds = line(text).getBoundingClientRect();
+        const box = screen.container
+          .querySelector("[data-comment-id] > *")!
+          .getBoundingClientRect();
+        expect(Math.abs(box.top - bounds.top)).toBeLessThan(2);
+        expect(box.left).toBeGreaterThan(bounds.left);
+      });
+    await expectHighlightOn("Valves rest at noon.");
+
+    const canvas = screen.container.querySelector("canvas");
+    await screen.rerender(viewer(after, [{ id: "one", passage, text: "Why noon?" }]));
+    await vi.waitFor(() => line("A new first line."));
+    await expectHighlightOn("Valves rest at noon.");
+    expect(screen.container.querySelector("canvas")).toBe(canvas);
+  } finally {
+    URL.revokeObjectURL(before);
+    URL.revokeObjectURL(after);
   }
 });
 

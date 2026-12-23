@@ -462,6 +462,13 @@ function formatComposerContextProviderPayload(record: KnownComposerContextRecord
         `range: ${record.rangeLabel} (${record.startIndex}-${record.endIndex})`,
         `section: ${record.sectionTitle}`,
       ];
+      if (record.passage !== undefined) {
+        lines.push(
+          `rendered in: ${record.passage.documentPath}, page ${record.passage.page}`,
+          "rendered text:",
+          indent(record.passage.quote),
+        );
+      }
       if (record.text.trim()) lines.push("comment:", indent(record.text.trim()));
       if (record.diff.trim()) {
         lines.push(`${record.fenceLanguage ?? "diff"}:`, indent(record.diff.replace(/\n+$/, "")));

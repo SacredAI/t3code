@@ -50,3 +50,19 @@
 [data-pdf-text-layer] .pdf-find-match {
   background: #ffc80066;
 }
+[data-pdf-passages] {
+  position: absolute;
+  inset: 0;
+  overflow: clip;
+  pointer-events: none;
+  /* The page is white in every theme, and multiplying keeps its text black. */
+  mix-blend-mode: multiply;
+}
+[data-pdf-passages] > * {
+  position: absolute;
+  background: #ffe97a;
+}
+[data-pdf-passage-marker] {
+  background: #ffe97a;
+  color: #4a3d00;
+}

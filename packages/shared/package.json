@@ -123,6 +123,7 @@
     "./previewViewport": "./src/previewViewport.ts",
     "./mediaPreview": "./src/mediaPreview.ts",
     "./filePreview": "./src/filePreview.ts",
+    "./typstPreviewPage": "./src/typstPreviewPage.ts",
     "./imageDimensions": "./src/imageDimensions.ts",
     "./fileTreeIcons": "./src/fileTreeIcons.ts",
     "./video": "./src/video.ts",

@@ -195,6 +195,16 @@ export const PreviewAnnotationContextRecord = Schema.Struct({
 });
 export type PreviewAnnotationContextRecord = typeof PreviewAnnotationContextRecord.Type;
 
+/** The text of a rendered document a comment was made on; its file and lines are the source of it. */
+export const ReviewCommentPassage = Schema.Struct({
+  documentPath: Schema.NonEmptyString.check(Schema.isMaxLength(2_048)),
+  page: PositiveInt,
+  quote: Schema.NonEmptyString.check(Schema.isMaxLength(COMPOSER_CONTEXT_SHORT_STRING_MAX_CHARS)),
+  /** How many times the page repeats the quote before this one. */
+  occurrence: NonNegativeInt,
+});
+export type ReviewCommentPassage = typeof ReviewCommentPassage.Type;
+
 export const ReviewCommentContextRecord = Schema.Struct({
   ...recordBase,
   kind: Schema.Literal("review-comment"),
@@ -208,6 +218,7 @@ export const ReviewCommentContextRecord = Schema.Struct({
   diff: BoundedString(COMPOSER_CONTEXT_REVIEW_DIFF_MAX_CHARS),
   fenceLanguage: Schema.optionalKey(BoundedString(64)),
   pullRequest: Schema.optionalKey(PullRequestContextMetadata),
+  passage: Schema.optionalKey(ReviewCommentPassage),
 }).check(Schema.makeFilter((record) => record.endIndex >= record.startIndex));
 export type ReviewCommentContextRecord = typeof ReviewCommentContextRecord.Type;
 

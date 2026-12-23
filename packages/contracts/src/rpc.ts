@@ -201,6 +201,13 @@ import {
   ReviewDiffPreviewInput,
   ReviewDiffPreviewResult,
 } from "./review.ts";
+import {
+  TypstDocument,
+  TypstLocateInput,
+  TypstPreviewError,
+  TypstPreviewState,
+  TypstSource,
+} from "./typst.ts";
 import { KeybindingsConfigError } from "./keybindings.ts";
 import { OrchestrationSearchThreadsError } from "./threadSearch.ts";
 import {
@@ -548,6 +555,8 @@ export const WS_METHODS = {
   projectsListEntries: "projects.listEntries",
   projectsListIgnoredFiles: "projects.listIgnoredFiles",
   projectsReadFile: "projects.readFile",
+  typstPreview: "typst.preview",
+  typstLocate: "typst.locate",
   projectsSearchContents: "projects.searchContents",
   projectsSearchEntries: "projects.searchEntries",
   projectsWriteFile: "projects.writeFile",
@@ -1872,6 +1881,19 @@ const WsProjectsReadFileRpc = Rpc.make(WS_METHODS.projectsReadFile, {
   error: Schema.Union([ProjectReadFileError, EnvironmentAuthorizationError]),
 });
 
+const WsTypstPreviewRpc = Rpc.make(WS_METHODS.typstPreview, {
+  payload: TypstDocument,
+  success: TypstPreviewState,
+  error: Schema.Union([TypstPreviewError, EnvironmentAuthorizationError]),
+  stream: true,
+});
+
+const WsTypstLocateRpc = Rpc.make(WS_METHODS.typstLocate, {
+  payload: TypstLocateInput,
+  success: Schema.NullOr(TypstSource),
+  error: Schema.Union([TypstPreviewError, EnvironmentAuthorizationError]),
+});
+
 const WsProjectsWriteFileRpc = Rpc.make(WS_METHODS.projectsWriteFile, {
   payload: ProjectWriteFileInput,
   success: ProjectWriteFileResult,
@@ -2995,6 +3017,8 @@ export const WsRpcGroup = RpcGroup.make(
   WsProjectsCreateFromThreadRpc,
   WsThreadsMoveWorkspaceRpc,
   WsProjectsWriteFileRpc,
+  WsTypstPreviewRpc,
+  WsTypstLocateRpc,
   WsProjectsMutateRpc,
   WsShellOpenInEditorRpc,
   WsFilesystemBrowseRpc,

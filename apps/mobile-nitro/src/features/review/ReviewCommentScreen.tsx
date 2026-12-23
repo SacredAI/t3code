@@ -59,8 +59,10 @@ export function ReviewCommentScreen() {
   const lines = getSelectedReviewCommentLines(target);
   const first = lines[0] === undefined ? null : getReviewUnifiedLineNumber(lines[0]);
   const last = lines.at(-1) === undefined ? null : getReviewUnifiedLineNumber(lines.at(-1)!);
-  const selectionLabel =
-    lines.length === 1
+  const { passage } = target;
+  const selectionLabel = passage
+    ? m(msg`Page ${{ number: passage.page }}`)
+    : lines.length === 1
       ? first !== null
         ? m(msg`Line ${{ line: first }}`)
         : m(msg("File comment"))
@@ -69,6 +71,7 @@ export function ReviewCommentScreen() {
         : m(
             msg`${plural({ count: lines.length }, { one: part`${{ count: lines.length }} lines selected`, other: part`${{ count: lines.length }} lines selected` })}`,
           );
+  const shownLines = passage ? [] : lines;
   const isFileTarget = isFileReviewSectionId(target.sectionId);
   const canSubmit = comment.trim().length > 0;
   const quoteIcon = Platform.OS === "ios" ? "quote.bubble" : "text.bubble";
@@ -120,7 +123,17 @@ export function ReviewCommentScreen() {
           layout={{ overflow: "hidden", paddingTop: 6, paddingBottom: 6 }}
           style={{ background: diffTheme.background, cornerRadius: 18 }}
         >
-          {lines.slice(0, PREVIEW_MAX_LINES).map((line) => (
+          {passage ? (
+            <Text
+              fontSize={14}
+              color={diffTheme.text}
+              numberOfLines={PREVIEW_MAX_LINES}
+              layout={{ paddingLeft: 14, paddingRight: 14, paddingTop: 4, paddingBottom: 4 }}
+            >
+              {passage.quote}
+            </Text>
+          ) : null}
+          {shownLines.slice(0, PREVIEW_MAX_LINES).map((line) => (
             <View
               key={line.id}
               layout={{ flexDirection: "row", gap: 8, paddingLeft: 10, paddingRight: 10 }}
@@ -153,7 +166,7 @@ export function ReviewCommentScreen() {
               </Text>
             </View>
           ))}
-          {lines.length > PREVIEW_MAX_LINES ? (
+          {shownLines.length > PREVIEW_MAX_LINES ? (
             <Text
               fontSize={12}
               color={diffTheme.mutedText}

@@ -18,6 +18,8 @@ import { videoMimeType } from "./video.ts";
 
 const EPUB_PREVIEW_PATH = "/epub-preview.html";
 
+export const isTypstPreviewFile = (path: string): boolean => /\.typ$/i.test(path);
+
 export function epubPreviewRequest(url: URL): { src: string; name: string } | null {
   const params = new URLSearchParams(url.hash.slice(1));
   const path = params.get("file");

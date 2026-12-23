@@ -28,6 +28,7 @@ import { FILE_COMMENT_SECTION_TITLE } from "@t3tools/shared/reviewCommentFormat"
 import { videoMimeType } from "@t3tools/shared/video";
 import {
   filePreviewKind,
+  isTypstPreviewFile,
   isWorkspaceBrowserPreviewPath,
   isWorkspaceImagePreviewPath,
   mediaMimeTypeFromExtension,
@@ -78,6 +79,7 @@ import { ThreadFileNavigatorPane } from "./thread-file-navigator-pane";
 import { AppBar } from "../../components/ui/AppBar";
 import { Toast } from "../../components/ui/Toast";
 import { useContentTopInset, useUnadjustedBottomInset } from "../../components/ui/useBarInset";
+import { TypstFilePreview } from "./TypstFilePreview";
 import { WorkspaceFileImagePreview } from "./WorkspaceFileImagePreview";
 import { WorkspaceFilePreviewError } from "./WorkspaceFilePreviewError";
 import { WorkspaceFileVideoPreview } from "./WorkspaceFileVideoPreview";
@@ -230,6 +232,7 @@ function defaultViewMode(path: string | null): FileViewMode {
       isVideoPreviewFile(path) ||
       isAudioPreviewFile(path) ||
       filePreviewKind({ name: path }) === "epub" ||
+      isTypstPreviewFile(path) ||
       filePreviewDelimiter({ name: path }) !== null)
     ? "preview"
     : "source";
@@ -326,6 +329,17 @@ function FileContent(props: {
 
   if (props.activeMode === "preview" && isBrowserFile) {
     return <WorkspaceFileWebPreview uri={props.previewUri} />;
+  }
+
+  if (props.activeMode === "preview" && isTypstPreviewFile(props.relativePath)) {
+    return (
+      <TypstFilePreview
+        environmentId={props.environmentId}
+        threadId={props.threadId}
+        cwd={props.cwd}
+        path={props.relativePath}
+      />
+    );
   }
 
   if (props.fileError && props.fileContents === null) {
@@ -716,11 +730,14 @@ export function ThreadFileScreen(props: ThreadFileRouteScreenProps) {
       isVideoFile ||
       isAudioFile ||
       isEpubFile ||
+      isTypstPreviewFile(relativePath) ||
       filePreviewDelimiter({ name: relativePath }) !== null);
   const activeMode =
     relativePath !== null && modeOverride?.path === relativePath
       ? modeOverride.mode
-      : targetLine !== null && filePreviewDelimiter({ name: relativePath ?? "" }) !== null
+      : targetLine !== null &&
+          (isTypstPreviewFile(relativePath ?? "") ||
+            filePreviewDelimiter({ name: relativePath ?? "" }) !== null)
         ? "source"
         : defaultViewMode(relativePath);
   const resolvedActiveMode =
