@@ -17,7 +17,9 @@ In [multi-repo projects](./multi-repo-projects.md), use the repository picker be
 
 ## Workspace files
 
-Open files from agent file links, the file picker, or the Diff pane to read or edit them beside the conversation (editing over a remote connection requires `filesystem:write`).
+Open files from agent file links, the file picker, or the Diff pane to read or edit them (editing over a remote connection requires `filesystem:write`).
+
+On web and desktop, a file link in the chat opens in a dialog, so the right panel keeps what it was showing. **Open in panel** moves the file beside the conversation, and folder links always open there. To open files in the panel every time, change **Settings → Chat → Open file links in**.
 
 - Supports syntax-highlighted code/JSON, rendered and raw views for Markdown, HTML, CSV, and TSV, PDF previews, and ZIP browsing. Large files open automatically when the app and environment run on the same machine. If a remote file exceeds the preview download limit, select **Load anyway**.
 - Typst documents (`.typ`) open as rendered pages that update as you or your agent edit them, included files too. While the source does not compile, the last good pages stay under a list of what to fix. Each environment downloads [Tinymist](https://github.com/Myriad-Dreamin/tinymist) from GitHub (about 33 MB) on first use.
