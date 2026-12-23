@@ -11,6 +11,7 @@ import {
   type ReactNode,
 } from "react";
 import { PasswordResponses, TextLayer, type PDFDocumentProxy } from "pdfjs-dist";
+import { flushSync } from "react-dom";
 import { useMessages, msg, useGT, plural, part } from "gt-react";
 import type { ResolvedKeybindingsConfig } from "@t3tools/contracts";
 import { DEFAULT_RESOLVED_KEYBINDINGS } from "@t3tools/shared/keybindings";
@@ -135,7 +136,7 @@ function PdfPage(props: {
         window.devicePixelRatio || 1,
         Math.sqrt((8 * 1024 * 1024) / (viewport.width * viewport.height)),
       );
-      // Resizing a canvas blanks it, so the page paints off screen and replaces the old one whole.
+      // The page is made off screen and replaces the old one whole: its picture, text and overlay.
       const buffer = document.createElement("canvas");
       buffer.width = Math.ceil(viewport.width * ratio);
       buffer.height = Math.ceil(viewport.height * ratio);
@@ -145,20 +146,26 @@ function PdfPage(props: {
         transform: [ratio, 0, 0, ratio, 0, 0],
         background: "white",
       });
-      text.current.replaceChildren();
-      text.current.style.setProperty("--total-scale-factor", String(viewport.scale));
+      const nextText = document.createElement("div");
+      nextText.style.setProperty("--total-scale-factor", String(viewport.scale));
       layer = new TextLayer({
-        container: text.current,
+        container: nextText,
         viewport,
         textContentSource: page.streamTextContent(),
       });
-      const shown = paint.promise.then(() => {
-        if (cancelled || !canvas.current) return;
+      const shown = Promise.all([paint.promise, layer.render()]).then(() => {
+        const textLayer = text.current;
+        if (cancelled || !canvas.current || !textLayer) return;
         canvas.current.width = buffer.width;
         canvas.current.height = buffer.height;
         canvas.current.getContext("2d", { alpha: false })?.drawImage(buffer, 0, 0);
         buffer.width = 0;
+        textLayer.replaceChildren();
+        while (nextText.firstChild) textLayer.append(nextText.firstChild);
+        textLayer.style.cssText = nextText.style.cssText;
+        textLayer.dataset.mainRotation = nextText.dataset.mainRotation;
         painted.current = pdf;
+        flushSync(() => setRendered({ document: pdf, number: index + 1, textLayer }));
         onPaint(index);
       });
       const linked = page.getAnnotations({ intent: "display" }).then(async (annotations) => {
@@ -185,11 +192,7 @@ function PdfPage(props: {
       });
       // A page whose annotations cannot be read still renders, without links.
       const linkedOrNone = linked.catch(() => undefined);
-      const textLayer = text.current;
-      const selectable = Promise.all([shown, layer.render()]).then(() => {
-        if (!cancelled) setRendered({ document: pdf, number: index + 1, textLayer });
-      });
-      await Promise.all([selectable, linkedOrNone]);
+      await Promise.all([shown, linkedOrNone]);
     })().catch((cause: unknown) => {
       if (!cancelled)
         onError(

@@ -79,10 +79,16 @@ export async function findPdfPassagePage(
   shown: PDFDocumentProxy | null,
 ) {
   const reach = shown ? editReach(shown, pdf) : pdf.numPages;
+  const quote = withoutSpace(passage.quote);
+  const quoted: number[] = [];
   for (let distance = 0; distance <= reach; distance++)
-    for (const index of pagesAt(pdf, page - 1, distance))
-      if (passageInContext((await pageText(pdf, index)).text, passage) >= 0) return index + 1;
-  return page;
+    for (const index of pagesAt(pdf, page - 1, distance)) {
+      const { text } = await pageText(pdf, index);
+      if (passageInContext(text, passage) >= 0) return index + 1;
+      if (text.includes(quote)) quoted.push(index + 1);
+    }
+  // A page break takes away the text on both sides of a line.
+  return quoted.length === 1 ? quoted[0]! : page;
 }
 
 /** A page's index, and a fraction of its height. */

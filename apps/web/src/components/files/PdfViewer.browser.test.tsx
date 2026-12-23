@@ -400,6 +400,7 @@ it("keeps the text in view and its comment in place when an edit adds a page bef
   const valves = "Valves rest at noon and open again at one.";
   const before = report([pumps, valves]);
   const after = report(["A new first page."], ["A new first line.", pumps, valves]);
+  const broken = report(["A new first page."], ["A new first line.", pumps], [valves]);
   const onComment = vi.fn<(selection: PassageComment["passage"]) => void>();
   const viewer = (src: string, comments: PassageComment[]) => (
     <PdfPassageViewer
@@ -426,30 +427,43 @@ it("keeps the text in view and its comment in place when an edit adds a page bef
     expect(onComment).toHaveBeenCalledWith(expect.objectContaining({ page: 1, quote: "rest at" }));
 
     const [passage] = onComment.mock.calls[0]!;
-    await screen.rerender(viewer(before, [{ id: "one", passage, text: "Why noon?" }]));
-    const expectHighlightOn = (text: string) =>
+    const prefix = pumps.replaceAll(" ", "").slice(-32);
+    const comments = [
+      { id: "words", passage, text: "Why noon?" },
+      { id: "line", passage: { page: 1, quote: valves, prefix, suffix: "" }, text: "Why one?" },
+    ];
+    await screen.rerender(viewer(before, comments));
+    const expectHighlights = () =>
       vi.waitFor(() => {
-        const bounds = line(text).getBoundingClientRect();
-        const box = screen.container
-          .querySelector("[data-comment-id] > *")!
-          .getBoundingClientRect();
-        expect(Math.abs(box.top - bounds.top)).toBeLessThan(2);
-        expect(box.left).toBeGreaterThan(bounds.left);
+        const bounds = line(valves).getBoundingClientRect();
+        const [words, whole] = comments.map(({ id }) =>
+          screen.container.querySelector(`[data-comment-id="${id}"] > *`)!.getBoundingClientRect(),
+        );
+        expect(Math.abs(words!.top - bounds.top)).toBeLessThan(2);
+        expect(words!.left).toBeGreaterThan(bounds.left);
+        expect(Math.abs(whole!.top - bounds.top)).toBeLessThan(2);
       });
-    await expectHighlightOn(valves);
+    await expectHighlights();
 
     screen.container.querySelector('[role="region"]')!.scrollTop = 40;
     const { top } = line(valves).getBoundingClientRect();
     const canvas = screen.container.querySelector("canvas");
-    await screen.rerender(viewer(after, [{ id: "one", passage, text: "Why noon?" }]));
+    await screen.rerender(viewer(after, comments));
     await vi.waitFor(() => line("A new first line."));
-    await expectHighlightOn(valves);
+    await expectHighlights();
     expect(Math.abs(line(valves).getBoundingClientRect().top - top)).toBeLessThan(2);
     // The page on screen keeps its picture until the new one is painted.
     expect(screen.container.querySelector('canvas[aria-label="Page 2"]')).toBe(canvas);
+
+    await screen.rerender(viewer(broken, comments));
+    await vi.waitFor(() =>
+      expect(line(valves).closest('[data-pdf-text-layer="3"]')).not.toBeNull(),
+    );
+    await expectHighlights();
   } finally {
     URL.revokeObjectURL(before);
     URL.revokeObjectURL(after);
+    URL.revokeObjectURL(broken);
   }
 });
 
