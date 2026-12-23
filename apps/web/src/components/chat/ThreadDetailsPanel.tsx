@@ -21,6 +21,7 @@ import { useState, type ComponentProps, type ReactNode } from "react";
 import { ThreadDetailsCard } from "./ThreadDetailsCard";
 import { OpenInPicker } from "./OpenInPicker";
 import { ThreadDetailsMachineLoad } from "./ThreadDetailsMachineLoad";
+import { ThreadDetailsMachines } from "./ThreadDetailsMachines";
 import { ThreadAutomationsPanel } from "./ThreadAutomationsPanel";
 import { ThreadRelationshipsPanel } from "./ThreadRelationshipsControl";
 import { ThreadRepositorySections } from "./ThreadRepositorySections";
@@ -356,6 +357,7 @@ export function ThreadDetailsPanel(props: ThreadDetailsPanelProps) {
           machineLoad: visible.machineLoad ? (
             <ThreadDetailsMachineLoad environmentId={props.environmentId} />
           ) : null,
+          machines: density !== "essential" && visible.machines ? <ThreadDetailsMachines /> : null,
         };
         return (
           <>

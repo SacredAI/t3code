@@ -36,6 +36,11 @@ export const THREAD_DETAILS_ITEMS = [
     label: msg({ context: "thread details item: CPU, memory and disk use" })`Machine load`,
     defaultVisible: false,
   },
+  {
+    id: "machines",
+    label: msg({ context: "thread details item: every connected machine's status" })`All machines`,
+    defaultVisible: true,
+  },
 ] as const;
 
 export type ThreadDetailsItemId = (typeof THREAD_DETAILS_ITEMS)[number]["id"];
@@ -112,6 +117,11 @@ export const THREAD_DETAILS_BLOCKS = [
     id: "machineLoad",
     group: null,
     label: msg({ context: "thread details item: CPU, memory and disk use" })`Machine load`,
+  },
+  {
+    id: "machines",
+    group: null,
+    label: msg({ context: "thread details item: every connected machine's status" })`All machines`,
   },
 ] as const;
 

@@ -13,6 +13,7 @@ import { msg, part, plural, type M } from "gt-i18n";
 
 import {
   connectionStatusText,
+  connectionStatusTitle,
   type EnvironmentConnectionPresentation,
   type EnvironmentPresentation,
 } from "../connection/presentation.ts";
@@ -142,7 +143,65 @@ export interface MachineLoadView {
   readonly note: string | null;
 }
 
+const STATUS_LABEL = {
+  none: msg({ context: "machine status" })`Okay`,
+  elevated: msg({ context: "machine status" })`Warning`,
+  severe: msg({ context: "machine status" })`Critical`,
+};
+
 const NO_READING = "–";
+
+/** What strains the machine most, or null while it is calm. */
+function pressureWarning(pressure: HostPressure | undefined, resolve: M) {
+  const strained = (level: HostPressureLevel) =>
+    HOST_PRESSURE_KINDS.find((kind) => pressure?.[kind] === level);
+  const severe = strained("severe");
+  const kind = severe ?? strained("elevated");
+  if (kind === undefined) return null;
+  return {
+    label: resolve(WARNING_LABEL[kind]),
+    level: severe === undefined ? ("elevated" as const) : ("severe" as const),
+  };
+}
+
+export interface MachineStatus {
+  readonly label: string;
+  readonly level: HostPressureLevel;
+  /** Null when the label says it all. */
+  readonly reason: string | null;
+}
+
+/** One word for how a machine is doing, from what its server already streams. */
+export function describeMachineStatus(
+  { connection, serverConfig }: Pick<EnvironmentPresentation, "connection" | "serverConfig">,
+  pressure: HostPressure | undefined,
+  resolve: M,
+): MachineStatus {
+  if (connection.phase === "connecting" || (connection.phase === "connected" && !serverConfig)) {
+    return { label: resolve(msg("Connecting...")), level: "none", reason: null };
+  }
+  if (connection.phase !== "connected") {
+    return {
+      label: resolve(msg({ context: "connection status" })`Offline`),
+      level: "none",
+      reason: connectionStatusTitle(connection, resolve),
+    };
+  }
+  // A calm server's config holds no pressure, so only the capability tells calm from unknown.
+  if (serverConfig?.environment.capabilities.hostPressure !== true) {
+    return {
+      label: NO_READING,
+      level: "none",
+      reason: resolve(msg("Could not read this machine’s load.")),
+    };
+  }
+  const warning = pressureWarning(pressure, resolve);
+  return {
+    label: resolve(STATUS_LABEL[warning?.level ?? "none"]),
+    level: warning?.level ?? "none",
+    reason: warning?.label ?? null,
+  };
+}
 
 /** A machine that stopped answering is offline here; Settings has the transport error. */
 function disconnectedNote(connection: EnvironmentConnectionPresentation, resolve: M): string {
@@ -192,10 +251,6 @@ export function describeMachineLoad(
       const { snapshot, pressure } = machine;
       const usedMemory = snapshot.totalMemoryBytes - snapshot.availableMemoryBytes;
       const storage = summarizeHostStorage(snapshot)?.primary;
-      const strained = (level: HostPressureLevel) =>
-        HOST_PRESSURE_KINDS.find((kind) => pressure?.[kind] === level);
-      const severe = strained("severe");
-      const warning = severe ?? strained("elevated");
       const cpus = resolve(
         msg`${plural(
           { count: snapshot.cpuCount },
@@ -207,13 +262,7 @@ export function describeMachineLoad(
       );
       return {
         detail: os === undefined ? cpus : `${os} · ${cpus}`,
-        warning:
-          warning === undefined
-            ? null
-            : {
-                label: resolve(WARNING_LABEL[warning]),
-                level: severe === undefined ? "elevated" : "severe",
-              },
+        warning: pressureWarning(pressure, resolve),
         gauges: [
           {
             kind: "cpu",

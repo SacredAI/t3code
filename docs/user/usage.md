@@ -48,6 +48,8 @@ t3 usage cost --since 2026-09-01 --until 2026-09-26
 
 **Usage → Machines** shows the CPU, memory and free disk space of every connected environment's machine, updated every 15 seconds while you look at it. An amber or red bar means work there is slowing down or stalling, or the disk is nearly full. A busy machine that keeps up stays gray.
 
+On web and desktop, the thread details card also lists every machine as **Okay**, **Warning**, **Critical** or **Offline** once you have connected two or more. Click one to open **Machines**, or hide the list under **Settings → Appearance → Thread details → All machines**.
+
 Agents see the same readings for their own machine and the ones it links to, so you can ask one to pick the machine with the most room.
 
 ## Subscription limits

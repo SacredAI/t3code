@@ -41,7 +41,11 @@ import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "../ui/collaps
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { UsageAccessDialog } from "../usage/UsageAccessDialog";
 import { AccountChip, accountInitials } from "../usage/UsageLimitsPooled";
-import { readUsagePagePreferences, saveUsagePagePreferences } from "../usage/usagePagePreferences";
+import {
+  readUsagePagePreferences,
+  saveUsagePagePreferences,
+  type UsagePagePreferences,
+} from "../usage/usagePagePreferences";
 import { formatContextWindowCompactionMessage } from "./compaction.logic";
 import { ProviderInstanceIcon } from "./ProviderInstanceIcon";
 import { ThreadDetailsControl } from "./ThreadDetailsControl";
@@ -82,8 +86,8 @@ function limitTone(left: number, ahead: boolean): UsageTone {
   return null;
 }
 
-function openUsageLimits() {
-  saveUsagePagePreferences({ ...readUsagePagePreferences(), metric: "limits" });
+function selectUsageTab(metric: UsagePagePreferences["metric"]) {
+  saveUsagePagePreferences({ ...readUsagePagePreferences(), metric });
 }
 
 export function ThreadDetailsUsage({
@@ -184,7 +188,7 @@ export function ThreadDetailsUsage({
             value={gt`Unavailable`}
             description={[notice]}
             tooltip={<span className="text-foreground">{notice}</span>}
-            opensUsage
+            opensUsage="limits"
           />
         ) : null}
         {groups.map(({ key, group, limits, weeklyLimits }) => {
@@ -520,7 +524,7 @@ function LimitRow({
         render={
           <Link
             to="/usage"
-            onClick={openUsageLimits}
+            onClick={() => selectUsageTab("limits")}
             // A description is only read on focus, so NVDA browse mode would skip these details.
             aria-label={[
               accounts > 1 ? title : gt`${{ label: window.label }}: ${{ value: ariaValue }}`,
@@ -588,7 +592,7 @@ function LimitRow({
   );
 }
 
-/** One label, hairline, and value row; the whole row opens the details tooltip. With `opensUsage` it links to the usage page. */
+/** One label, hairline, and value row; the whole row opens the details tooltip. With `opensUsage` it links to that tab of the usage page. */
 export function UsageRow({
   label,
   fill,
@@ -599,7 +603,7 @@ export function UsageRow({
   description = [],
   tooltip,
   muted = false,
-  opensUsage = false,
+  opensUsage = null,
 }: {
   readonly label: string;
   /** Bar fill from 0 to 100. Null hides the bar. */
@@ -613,7 +617,7 @@ export function UsageRow({
   readonly description?: readonly string[];
   readonly tooltip: ReactNode;
   readonly muted?: boolean;
-  readonly opensUsage?: boolean;
+  readonly opensUsage?: UsagePagePreferences["metric"] | null;
 }) {
   const gt = useGT();
   // A description is only read on focus, so NVDA browse mode would skip these details.
@@ -621,7 +625,7 @@ export function UsageRow({
     "aria-label": [gt`${{ label }}: ${{ value: ariaValue }}`, ...description].join(". "),
     className: cn(
       "col-span-3 grid h-6 grid-cols-subgrid items-center rounded-lg px-2.5 outline-none hover:bg-black/[0.035] focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring data-popup-open:bg-black/[0.035] dark:hover:bg-white/[0.08] dark:data-popup-open:bg-white/[0.08]",
-      opensUsage
+      opensUsage !== null
         ? "group cursor-pointer active:bg-black/[0.06] dark:active:bg-white/[0.12]"
         : "cursor-default",
     ),
@@ -630,8 +634,8 @@ export function UsageRow({
     <Tooltip>
       <TooltipTrigger
         render={
-          opensUsage ? (
-            <Link to="/usage" onClick={openUsageLimits} {...rowProps} />
+          opensUsage !== null ? (
+            <Link to="/usage" onClick={() => selectUsageTab(opensUsage)} {...rowProps} />
           ) : (
             <div tabIndex={0} {...rowProps} />
           )
@@ -688,7 +692,9 @@ export function UsageRow({
       <TooltipPopup side="left" sideOffset={16}>
         <div className="flex flex-col gap-0.5">
           {tooltip}
-          {opensUsage ? <span className="text-muted-foreground">{gt`Open usage`}</span> : null}
+          {opensUsage !== null ? (
+            <span className="text-muted-foreground">{gt`Open usage`}</span>
+          ) : null}
         </div>
       </TooltipPopup>
     </Tooltip>
