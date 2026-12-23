@@ -255,6 +255,9 @@ const requireProject = Effect.fn("EnvironmentToolkit.requireProject")(function* 
 const GB = 1e9;
 const gigabytes = (bytes: number) => Math.round((bytes / GB) * 10) / 10;
 
+const gigabytesOrNull = (bytes: number | null | undefined) =>
+  bytes === undefined || bytes === null ? null : gigabytes(bytes);
+
 const machine = Effect.gen(function* () {
   const hostResources = yield* HostResources.HostResources;
   const [snapshot, pressure] = yield* Effect.all([hostResources.read, hostResources.readPressure], {
@@ -272,10 +275,8 @@ const machine = Effect.gen(function* () {
       snapshot.cpuUtilization === null ? null : Math.round(snapshot.cpuUtilization * 100),
     memoryAvailableGb: gigabytes(snapshot.availableMemoryBytes),
     memoryTotalGb: gigabytes(snapshot.totalMemoryBytes),
-    diskFreeGb:
-      snapshot.diskFreeBytes === undefined || snapshot.diskFreeBytes === null
-        ? null
-        : gigabytes(snapshot.diskFreeBytes),
+    diskFreeGb: gigabytesOrNull(snapshot.diskFreeBytes),
+    diskTotalGb: gigabytesOrNull(snapshot.diskTotalBytes),
   };
 });
 

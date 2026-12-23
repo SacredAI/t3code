@@ -3,7 +3,7 @@
 Track token usage, cache hit rates, estimated API-equivalent costs, and pooled subscription quotas across all connected environments.
 
 - **Open Usage**: Click **Usage** in the sidebar, press `mod+u` (web/desktop outside terminals), or pick **Usage** on mobile.
-- **Quick shortcuts** (web/desktop on Usage): `C` (Cost), `T` (Tokens), `L` (Limits), `mod+Shift+1/2/3/4` (24h / 7d / 30d / 90d), `Esc` (back).
+- **Quick shortcuts** (web/desktop on Usage): `C` (Cost), `T` (Tokens), `L` (Limits), `M` (Machines), `mod+Shift+1/2/3/4` (24h / 7d / 30d / 90d), `Esc` (back).
 
 ## Understand your usage
 
@@ -43,6 +43,12 @@ t3 usage cost --since 2026-09-01 --until 2026-09-26
   }
 }
 ```
+
+## Machines
+
+**Usage → Machines** shows the CPU, memory and free disk space of every connected environment's machine, updated every 15 seconds while you look at it. An amber or red bar means work there is slowing down or stalling, or the disk is nearly full. A busy machine that keeps up stays gray.
+
+Agents see the same readings for their own machine and the ones it links to, so you can ask one to pick the machine with the most room.
 
 ## Subscription limits
 

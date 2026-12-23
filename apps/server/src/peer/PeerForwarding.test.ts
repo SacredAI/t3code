@@ -4,6 +4,7 @@ import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import {
   type AuthMcpClientAccess,
+  CALM_HOST_PRESSURE,
   EnvironmentId,
   EventId,
   managedPolicyDeniedMessage,
@@ -18,6 +19,7 @@ import {
   ThreadId,
   TurnItemId,
 } from "@t3tools/contracts";
+import * as McpProviderSessions from "@t3tools/provider-core/server/McpProviderSessions";
 import * as ProviderContinuationRequests from "@t3tools/provider-core/server/ProviderContinuationRequests";
 import { expect, it } from "@effect/vitest";
 import * as Context from "effect/Context";
@@ -26,6 +28,7 @@ import * as Effect from "effect/Effect";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as Layer from "effect/Layer";
 import * as Ref from "effect/Ref";
+import * as Stream from "effect/Stream";
 import * as SqlClient from "effect/sql/SqlClient";
 import { McpSchema, McpServer } from "effect/ai";
 
@@ -36,7 +39,9 @@ import * as ServerConfig from "../config.ts";
 import * as ServerEnvironment from "../environment/ServerEnvironment.ts";
 import * as McpHttpServer from "../mcp/McpHttpServer.ts";
 import * as McpInvocationContext from "../mcp/McpInvocationContext.ts";
+import * as McpSignInNotices from "../mcp/McpSignInNotices.ts";
 import { idleThreadProjection, liveThreadShell } from "../mcp/McpToolAccess.testkit.ts";
+import * as McpSignIn from "../mcpApps/McpSignIn.ts";
 import * as CommandReceiptStore from "../orchestration-v2/CommandReceiptStore.ts";
 import * as EventSink from "../orchestration-v2/EventSink.ts";
 import * as EventStore from "../orchestration-v2/EventStore.ts";
@@ -49,6 +54,7 @@ import * as ThreadManagement from "../orchestration-v2/ThreadManagementService.t
 import * as SqlitePersistence from "../persistence/Sqlite.ts";
 import * as ManagedProjectFolders from "../project/ManagedProjectFolders.ts";
 import * as ProjectService from "../project/ProjectService.ts";
+import * as HostResources from "../resourceTelemetry/HostResources.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import * as SourceControlRepositoryService from "../sourceControl/SourceControlRepositoryService.ts";
 import * as PeerForwarding from "./PeerForwarding.ts";
@@ -414,6 +420,20 @@ const seedBoxState = Layer.effectDiscard(
   }),
 ).pipe(Layer.provide(ProjectStore.layer));
 
+const layerBoxMachine = Layer.succeed(HostResources.HostResources, {
+  read: Effect.succeed({
+    sampledAt: 0,
+    cpuUtilization: 0.25,
+    cpuCount: 12,
+    availableMemoryBytes: 16e9,
+    totalMemoryBytes: 32e9,
+    diskFreeBytes: 500e9,
+    diskTotalBytes: 1000e9,
+  }),
+  readPressure: Effect.succeed({ ...CALM_HOST_PRESSURE, disk: "elevated" as const }),
+  pressure: Stream.empty,
+});
+
 const layerNamedProjectsRoot = Layer.effect(
   ManagedProjectFolders.ManagedProjectFolders,
   Effect.map(ManagedProjectFolders.ManagedProjectFolders, (real) =>
@@ -460,6 +480,12 @@ const serveBox = (seen: Ref.Ref<Seen>, linkSession: Ref.Ref<string>) =>
       McpHttpServer.layerOrchestratorToolkit,
       McpHttpServer.layerProjectRegistration,
       McpHttpServer.layerThreadToolkit,
+      McpHttpServer.layerEnvironmentToolkit.pipe(
+        Layer.provide(layerBoxMachine),
+        Layer.provide(McpSignIn.layer),
+        Layer.provide(McpSignInNotices.layer),
+        Layer.provide(McpProviderSessions.layer),
+      ),
     ).pipe(
       Layer.provide(DocumentText.layer),
       Layer.provide(wrapBoxThreads(seen, linkSession)),
@@ -629,7 +655,22 @@ it.effect("an agent here works on a linked environment's threads within its own 
       expect(listed.structuredContent).toMatchObject({
         environmentId: laptop.environmentId,
         links: [
-          { environmentId: box.environmentId, label: "Box", status: "reachable", access: "auto" },
+          {
+            environmentId: box.environmentId,
+            label: "Box",
+            status: "reachable",
+            access: "auto",
+            lastError: null,
+            machine: {
+              pressure: { memory: "none", cpu: "none", io: "none", disk: "elevated" },
+              cpuCount: 12,
+              cpuUsedPercent: 25,
+              memoryAvailableGb: 16,
+              memoryTotalGb: 32,
+              diskFreeGb: 500,
+              diskTotalGb: 1000,
+            },
+          },
         ],
       });
 

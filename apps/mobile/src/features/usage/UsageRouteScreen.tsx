@@ -57,6 +57,8 @@ import { useFormattingLocale } from "../../i18n/formattingLocale";
 import type { MessageResolver } from "../../i18n/messages";
 import { SettingsScreen } from "../settings/components/SettingsScreen";
 import { NativeWorkspaceTabActivityContext } from "../../native/v5-workspace-context";
+import { appAtomRegistry } from "../../state/atom-registry";
+import { machineLoads } from "../../state/machineLoad";
 import { useUsage, type EnvironmentUsageStatus } from "../../state/usage";
 import { SettingsSection } from "../settings/components/SettingsSection";
 import { usageAxisDayLabel, usageAxisHourLabel } from "./usageAxisLabels";
@@ -65,6 +67,7 @@ import { UsageDailyChart } from "./UsageDailyChart";
 import { toggleUsageEnvironment } from "./usageEnvironmentSelection";
 import { useRefreshLimits } from "./UsageLimitsSection";
 import { UsageLimitsSection } from "./UsageLimitsPooled";
+import { UsageMachines } from "./UsageMachines";
 import type { UsageChartMetric } from "./usageChartData";
 import {
   PROVIDER_LABEL,
@@ -73,11 +76,12 @@ import {
   useUsageMixColors,
 } from "./usageProviders";
 
-type UsageView = UsageChartMetric | "limits";
+type UsageView = UsageChartMetric | "limits" | "machines";
 const VIEW_OPTIONS = [
   { value: "cost", label: msg({ context: "usage view tab" })`Cost` },
   { value: "tokens", label: msg({ context: "usage view tab" })`Tokens` },
   { value: "limits", label: msg({ context: "usage view tab, subscription limits" })`Limits` },
+  { value: "machines", label: msg({ context: "usage view tab" })`Machines` },
 ] as const satisfies readonly { value: UsageView; label: string | Msg }[];
 
 const WINDOW_OPTIONS = [
@@ -138,7 +142,9 @@ function UsageScreen(props: {
     accessibilityLabel: m(option.accessibilityLabel),
   }));
   const insets = useSafeAreaInsets();
-  const headerOnly = use(NativeWorkspaceTabActivityContext)?.headerOnly === true;
+  const tabActivity = use(NativeWorkspaceTabActivityContext);
+  const headerOnly = tabActivity?.headerOnly === true;
+  const tabActive = tabActivity?.active ?? true;
   const [selection, setSelection] = useState(() => ({
     params: props.tabParam,
     view: (props.tabParam === "usage" ? "cost" : "limits") as UsageView,
@@ -209,6 +215,15 @@ function UsageScreen(props: {
   const [refreshingUsage, setRefreshingUsage] = useState(false);
   const refreshingRef = useRef(false);
   const showingLimits = view === "limits";
+  const showingMachines = view === "machines";
+  const showingUsage = !showingLimits && !showingMachines;
+  const [refreshingMachines, setRefreshingMachines] = useState(false);
+  const refreshMachines = () => {
+    setRefreshingMachines(true);
+    void machineLoads
+      .refresh(appAtomRegistry, selectedEnvironmentIds)
+      .finally(() => setRefreshingMachines(false));
+  };
   const metric: UsageChartMetric = view === "tokens" ? "tokens" : "cost";
   const progress = usageProgress(
     selectedEnvironments,
@@ -266,9 +281,9 @@ function UsageScreen(props: {
     })),
   };
   const filterMenu = {
-    title: showingLimits ? gt`Filter usage environments` : gt`Filters`,
+    title: showingUsage ? gt`Filters` : gt`Filter usage environments`,
     icon:
-      selectedEnvironmentIds === null && (showingLimits || hiddenProviders.size === 0)
+      selectedEnvironmentIds === null && (!showingUsage || hiddenProviders.size === 0)
         ? ("line.3.horizontal.decrease" as const)
         : ("line.3.horizontal.decrease.circle.fill" as const),
     items: [
@@ -281,7 +296,9 @@ function UsageScreen(props: {
       ...environments.map((environment) => ({
         id: `environment:${environment.environmentId}`,
         title: environment.label,
-        subtitle: usageEnvironmentStatus(environment, refreshingUsage, m),
+        ...(showingMachines
+          ? {}
+          : { subtitle: usageEnvironmentStatus(environment, refreshingUsage, m) }),
         selected:
           selectedEnvironmentIds === null || selectedEnvironmentIds.has(environment.environmentId),
         onPress: () =>
@@ -289,7 +306,7 @@ function UsageScreen(props: {
             toggleUsageEnvironment(selected, environments, environment.environmentId),
           ),
       })),
-      ...(showingLimits ? [] : [providerGroup]),
+      ...(showingUsage ? [providerGroup] : []),
     ],
   };
 
@@ -309,10 +326,22 @@ function UsageScreen(props: {
           contentContainerStyle={{ paddingBottom: Math.max(insets.bottom, 18) + 18 }}
           onLayout={(event) => setWidth(event.nativeEvent.layout.width)}
           refreshControl={
-            showingLimits || canReadDiagnostics ? (
+            !showingUsage || canReadDiagnostics ? (
               <RefreshControl
-                refreshing={showingLimits ? limits.refreshing : refreshingUsage}
-                onRefresh={showingLimits ? () => void limits.refresh() : refreshWindow}
+                refreshing={
+                  showingLimits
+                    ? limits.refreshing
+                    : showingMachines
+                      ? refreshingMachines
+                      : refreshingUsage
+                }
+                onRefresh={
+                  showingLimits
+                    ? () => void limits.refresh()
+                    : showingMachines
+                      ? refreshMachines
+                      : refreshWindow
+                }
               />
             ) : undefined
           }
@@ -320,7 +349,7 @@ function UsageScreen(props: {
           <View className="w-full gap-4 self-center" style={{ maxWidth: MAX_CONTENT_WIDTH }}>
             {wide ? (
               <View className="flex-row items-center gap-3">
-                {showingLimits ? (
+                {!showingUsage ? (
                   <View className="flex-1" />
                 ) : (
                   <SegmentedControl
@@ -349,11 +378,17 @@ function UsageScreen(props: {
               />
             )}
             <Animated.View
-              key={showingLimits ? "limits" : "usage"}
+              key={showingUsage ? "usage" : view}
               entering={FadeIn.duration(160).reduceMotion(ReduceMotion.System)}
               className="gap-4"
             >
-              {accessPrompts.length > 0 ? (
+              {showingMachines ? (
+                <UsageMachines
+                  selectedEnvironmentIds={selectedEnvironmentIds}
+                  active={isFocused && tabActive}
+                  wide={wide}
+                />
+              ) : accessPrompts.length > 0 ? (
                 <UsageAccessCard prompts={accessPrompts} />
               ) : showingLimits ? (
                 <UsageLimitsSection

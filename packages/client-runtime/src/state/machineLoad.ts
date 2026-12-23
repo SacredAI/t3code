@@ -1,0 +1,258 @@
+import {
+  HOST_PRESSURE_KINDS,
+  type EnvironmentId,
+  type ExecutionEnvironmentPlatform,
+  type HostPressure,
+  type HostPressureKind,
+  type HostPressureLevel,
+  type HostResourcesSnapshot,
+  type ServerConfig,
+} from "@t3tools/contracts";
+import { AsyncResult, Atom, type AtomRegistry } from "effect/reactivity";
+import { msg, part, plural, type M } from "gt-i18n";
+
+import {
+  connectionStatusText,
+  type EnvironmentConnectionPresentation,
+  type EnvironmentPresentation,
+} from "../connection/presentation.ts";
+import { percentOf, summarizeHostStorage } from "../hostStorage.ts";
+import { executeAtomQuery } from "./runtime.ts";
+import type { createServerEnvironmentAtoms } from "./server.ts";
+
+type MachineReading =
+  | {
+      readonly status: "disconnected";
+      readonly connection: EnvironmentConnectionPresentation;
+    }
+  | { readonly status: "loading" | "unavailable" }
+  | {
+      readonly status: "ready";
+      readonly snapshot: HostResourcesSnapshot;
+      readonly pressure: HostPressure | undefined;
+    };
+
+/** One connected environment's machine, as the Machines tab lists it. */
+export type MachineLoad = MachineReading & {
+  readonly environmentId: EnvironmentId;
+  readonly label: string;
+  readonly os: ExecutionEnvironmentPlatform["os"] | null;
+};
+
+function readMachine(
+  connection: EnvironmentConnectionPresentation,
+  read: () => AsyncResult.AsyncResult<HostResourcesSnapshot, unknown>,
+  pressure: HostPressure | undefined,
+): MachineReading {
+  if (connection.phase !== "connected") return { status: "disconnected", connection };
+  const result = read();
+  switch (result._tag) {
+    case "Initial":
+      return { status: "loading" };
+    case "Failure":
+      return { status: "unavailable" };
+    case "Success":
+      return { status: "ready", snapshot: result.value, pressure };
+  }
+}
+
+/** Every environment's machine. Each connected one is polled while the list is mounted. */
+export function createMachineLoads({
+  presentationsAtom,
+  serverConfigsAtom,
+  liveHostResources,
+}: {
+  readonly presentationsAtom: Atom.Atom<ReadonlyMap<EnvironmentId, EnvironmentPresentation>>;
+  readonly serverConfigsAtom: Atom.Atom<
+    ReadonlyMap<EnvironmentId, Pick<ServerConfig, "hostPressure">>
+  >;
+  readonly liveHostResources: ReturnType<typeof createServerEnvironmentAtoms>["liveHostResources"];
+}) {
+  const reading = (environmentId: EnvironmentId) => liveHostResources({ environmentId, input: {} });
+  const loadsAtom = Atom.make((get): ReadonlyArray<MachineLoad> => {
+    const configs = get(serverConfigsAtom);
+    return Array.from(get(presentationsAtom), ([environmentId, presentation]) => ({
+      environmentId,
+      label: presentation.entry.target.label,
+      os: presentation.serverConfig?.environment.platform.os ?? null,
+      ...readMachine(
+        presentation.connection,
+        () => get(reading(environmentId)),
+        configs.get(environmentId)?.hostPressure,
+      ),
+    }));
+  }).pipe(Atom.withLabel("machine-loads"));
+  return {
+    loadsAtom,
+    /** Samples the selected connected machines now. A failed read shows on its own machine. */
+    refresh: (
+      registry: AtomRegistry.AtomRegistry,
+      selectedEnvironmentIds: ReadonlySet<EnvironmentId> | null,
+    ) =>
+      Promise.all(
+        selectMachines(registry.get(loadsAtom), selectedEnvironmentIds)
+          .filter(({ status }) => status !== "disconnected")
+          .map(({ environmentId }) =>
+            executeAtomQuery(registry, reading(environmentId), {
+              reportFailure: false,
+              refresh: true,
+            }),
+          ),
+      ),
+  };
+}
+
+export function selectMachines(
+  machines: ReadonlyArray<MachineLoad>,
+  selectedEnvironmentIds: ReadonlySet<EnvironmentId> | null,
+): ReadonlyArray<MachineLoad> {
+  return selectedEnvironmentIds === null
+    ? machines
+    : machines.filter(({ environmentId }) => selectedEnvironmentIds.has(environmentId));
+}
+
+const OS_LABEL: Partial<Record<ExecutionEnvironmentPlatform["os"], string>> = {
+  darwin: "macOS",
+  linux: "Linux",
+  windows: "Windows",
+};
+
+const WARNING_LABEL: Record<HostPressureKind, string> = {
+  memory: msg("Low on memory"),
+  disk: msg("Low disk space"),
+  cpu: msg("High CPU load"),
+  io: msg("Disk I/O waits"),
+};
+
+interface MachineGauge {
+  readonly kind: "cpu" | "memory" | "disk";
+  readonly label: string;
+  readonly value: string;
+  /** Null draws an empty bar: there is no reading. */
+  readonly usedPercent: number | null;
+  readonly level: HostPressureLevel;
+}
+
+export interface MachineLoadView {
+  /** Such as `macOS · 12 CPUs`. */
+  readonly detail: string;
+  readonly warning: { readonly label: string; readonly level: "elevated" | "severe" } | null;
+  readonly gauges: ReadonlyArray<MachineGauge>;
+  /** Why there are no gauges. */
+  readonly note: string | null;
+}
+
+const NO_READING = "–";
+
+/** A machine that stopped answering is offline here; Settings has the transport error. */
+function disconnectedNote(connection: EnvironmentConnectionPresentation, resolve: M): string {
+  return connection.phase === "reconnecting" &&
+    connection.error !== null &&
+    connection.awaitingApproval !== true
+    ? resolve(msg({ context: "connection status" })`Offline`)
+    : connectionStatusText(connection, resolve);
+}
+
+/** A machine's card in the reader's language, the same on every client. */
+export function describeMachineLoad(
+  machine: MachineLoad,
+  formatBytes: (bytes: number) => string,
+  resolve: M,
+): MachineLoadView {
+  const os = machine.os === null ? undefined : OS_LABEL[machine.os];
+  const cpu = resolve(msg({ context: "machine load row label" })`CPU`);
+  const memory = resolve(msg({ context: "machine load row label" })`Memory`);
+  const disk = resolve(msg({ context: "machine load row label" })`Disk`);
+  switch (machine.status) {
+    case "disconnected":
+    case "unavailable":
+      return {
+        detail: os ?? "",
+        warning: null,
+        gauges: [],
+        note:
+          machine.status === "disconnected"
+            ? disconnectedNote(machine.connection, resolve)
+            : resolve(msg("Could not read this machine’s load.")),
+      };
+    case "loading": {
+      const pending = { value: NO_READING, usedPercent: null, level: "none" } as const;
+      return {
+        detail: os ?? "",
+        warning: null,
+        gauges: [
+          { kind: "cpu", label: cpu, ...pending },
+          { kind: "memory", label: memory, ...pending },
+          { kind: "disk", label: disk, ...pending },
+        ],
+        note: null,
+      };
+    }
+    case "ready": {
+      const { snapshot, pressure } = machine;
+      const usedMemory = snapshot.totalMemoryBytes - snapshot.availableMemoryBytes;
+      const storage = summarizeHostStorage(snapshot)?.primary;
+      const strained = (level: HostPressureLevel) =>
+        HOST_PRESSURE_KINDS.find((kind) => pressure?.[kind] === level);
+      const severe = strained("severe");
+      const warning = severe ?? strained("elevated");
+      const cpus = resolve(
+        msg`${plural(
+          { count: snapshot.cpuCount },
+          {
+            one: part`${{ count: snapshot.cpuCount }} CPU`,
+            other: part`${{ count: snapshot.cpuCount }} CPUs`,
+          },
+        )}`,
+      );
+      return {
+        detail: os === undefined ? cpus : `${os} · ${cpus}`,
+        warning:
+          warning === undefined
+            ? null
+            : {
+                label: resolve(WARNING_LABEL[warning]),
+                level: severe === undefined ? "elevated" : "severe",
+              },
+        gauges: [
+          {
+            kind: "cpu",
+            label: cpu,
+            value:
+              snapshot.cpuUtilization === null
+                ? NO_READING
+                : `${percentOf(snapshot.cpuUtilization)}%`,
+            usedPercent:
+              snapshot.cpuUtilization === null ? null : percentOf(snapshot.cpuUtilization),
+            level: pressure?.cpu ?? "none",
+          },
+          {
+            kind: "memory",
+            label: memory,
+            value: `${formatBytes(usedMemory)} / ${formatBytes(snapshot.totalMemoryBytes)}`,
+            usedPercent:
+              snapshot.totalMemoryBytes > 0
+                ? percentOf(usedMemory / snapshot.totalMemoryBytes)
+                : null,
+            level: pressure?.memory ?? "none",
+          },
+          {
+            kind: "disk",
+            label: disk,
+            value:
+              storage === undefined
+                ? NO_READING
+                : resolve(
+                    msg({
+                      context: "disk space",
+                    })`${{ free: formatBytes(storage.freeBytes) }} free`,
+                  ),
+            usedPercent: storage?.usedPercent ?? null,
+            level: pressure?.disk ?? "none",
+          },
+        ],
+        note: null,
+      };
+    }
+  }
+}

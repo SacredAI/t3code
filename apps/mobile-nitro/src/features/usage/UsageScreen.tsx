@@ -1,4 +1,5 @@
 import { useAtomValue } from "@effect/atom-react";
+import { selectMachines, type MachineLoad } from "@t3tools/client-runtime/state/machine-load";
 import { toggleUsageProvider } from "@t3tools/client-runtime/state/usage";
 import { usageProgress } from "@t3tools/client-runtime/state/usage-progress";
 import { type EnvironmentId, type UsageProviderKind } from "@t3tools/contracts";
@@ -22,6 +23,7 @@ import {
   type DailyTotals,
   type MergedUsage,
 } from "@t3tools/shared/usageMerge";
+import { Atom } from "effect/reactivity";
 import { msg, part, plural, type Msg } from "gt-i18n";
 import {
   type ReactNode,
@@ -37,7 +39,10 @@ import { ListDataSource, List, type ListRenderers, Text, View } from "nitro-ui-r
 
 import { type MessageResolver, useFormattingLocale, useMessages } from "../../i18n/messages.ts";
 import { environmentPresentations } from "../../state/environments.ts";
+import { machineLoads } from "../../state/machineLoad.ts";
+import { appAtomRegistry } from "../../state/registry.ts";
 import { useUsage } from "../../state/usage.ts";
+import { useAppForeground } from "../../lib/screenState.ts";
 import { SegmentedControl } from "../../ui/SegmentedControl.tsx";
 import { filterMenu, NavigationBar } from "../../ui/NavigationBar.tsx";
 import { useTheme } from "../../ui/theme.ts";
@@ -50,18 +55,20 @@ import {
 } from "./UsageLimits.tsx";
 import { buildChartDays, type UsageChartMetric } from "./usageChartData.ts";
 import { UsageDailyChart } from "./UsageDailyChart.tsx";
+import { MachineCard } from "./UsageMachines.tsx";
 import { useProviderColors, useUsageMixColors } from "./usageColors.ts";
 import { toggleUsageEnvironment } from "./usageEnvironmentSelection.ts";
 import { PROVIDER_LABEL, PROVIDER_ORDER } from "./usageProviders.ts";
 import { useListBottomPadding } from "../../ui/bottomInsets.ts";
 import { useSafeArea } from "../../ui/safeArea.ts";
 
-type UsageView = UsageChartMetric | "limits";
+type UsageView = UsageChartMetric | "limits" | "machines";
 const TOKENS_LABEL = msg({ context: "usage view tab" })`Tokens`;
 const VIEW_OPTIONS = [
   { value: "cost", label: msg({ context: "usage view tab" })`Cost` },
   { value: "tokens", label: TOKENS_LABEL },
   { value: "limits", label: msg({ context: "usage view tab, subscription limits" })`Limits` },
+  { value: "machines", label: msg({ context: "usage view tab" })`Machines` },
 ] as const satisfies readonly { value: UsageView; label: string | Msg }[];
 
 const WINDOW_OPTIONS = [
@@ -73,6 +80,10 @@ const WINDOW_OPTIONS = [
 
 const CHART_HEIGHT = 156;
 const providerLabel = (provider: UsageProviderKind) => PROVIDER_LABEL[provider];
+
+const NO_MACHINES_ATOM = Atom.make<ReadonlyArray<MachineLoad>>([]).pipe(
+  Atom.withLabel("nitro:usage:machines-hidden"),
+);
 
 type BlockItem = { readonly node: ReactNode; readonly signature?: string };
 type Blocks = { block: BlockItem };
@@ -109,8 +120,10 @@ export function UsageScreen() {
     readonly window: ReturnType<typeof makeWindow>;
   } | null>(null);
   const showingLimits = view === "limits";
+  const showingMachines = view === "machines";
+  const showingUsage = !showingLimits && !showingMachines;
   const resolvedWindowSelection =
-    !showingLimits && windowSelection === null
+    showingUsage && windowSelection === null
       ? { days: 30, window: makeWindow(30) }
       : windowSelection;
   const windowDays = resolvedWindowSelection?.days ?? 30;
@@ -125,11 +138,23 @@ export function UsageScreen() {
     window,
     selectedEnvironmentIds,
     hiddenProviders,
-    !showingLimits,
+    showingUsage,
   );
   const isFocused = useIsFocused();
   const limits = useRefreshLimits(selectedEnvironmentIds, isFocused && showingLimits);
-  const sourceMessages = showingLimits
+  const machinesVisible = useAppForeground() && isFocused && showingMachines;
+  const machines = selectMachines(
+    useAtomValue(machinesVisible ? machineLoads.loadsAtom : NO_MACHINES_ATOM),
+    selectedEnvironmentIds,
+  );
+  const [refreshingMachines, setRefreshingMachines] = useState(false);
+  const refreshMachines = () => {
+    setRefreshingMachines(true);
+    void machineLoads
+      .refresh(appAtomRegistry, selectedEnvironmentIds)
+      .finally(() => setRefreshingMachines(false));
+  };
+  const sourceMessages = !showingUsage
     ? []
     : usageSourceMessages(
         selectedEnvironments.flatMap((environment) => environment.summary?.sources ?? []),
@@ -142,7 +167,7 @@ export function UsageScreen() {
 
   const [refreshingUsage, setRefreshingUsage] = useState(false);
   const refreshingRef = useRef(false);
-  const progress = showingLimits
+  const progress = !showingUsage
     ? { label: null, dimmed: false }
     : usageProgress(
         selectedEnvironments,
@@ -154,7 +179,7 @@ export function UsageScreen() {
       );
 
   const selectView = useCallback((next: UsageView) => {
-    if (next !== "limits") {
+    if (next === "cost" || next === "tokens") {
       setWindowSelection((current) => current ?? { days: 30, window: makeWindow(30) });
     }
     setView(next);
@@ -241,7 +266,7 @@ export function UsageScreen() {
 
   const filters = [
     ...(showEnvironmentFilter ? [environmentFilter] : []),
-    ...(!showingLimits && environments.length > 0 ? [providerFilter] : []),
+    ...(showingUsage && environments.length > 0 ? [providerFilter] : []),
   ];
 
   const blocks: { key: string; node: ReactNode; signature?: string }[] = [];
@@ -287,6 +312,22 @@ export function UsageScreen() {
 
   if (showingLimits) {
     for (const block of limitBlocks) blocks.push(block);
+  } else if (showingMachines) {
+    for (const machine of machines) {
+      add(
+        `machine:${machine.environmentId}`,
+        <MachineCard machine={machine} />,
+        JSON.stringify(machine),
+      );
+    }
+    if (machinesVisible && machines.length === 0) {
+      muted(
+        "machines:empty",
+        environments.length === 0
+          ? m(msg("Connect an environment to see its machine."))
+          : m(msg("Select an environment to see its machine.")),
+      );
+    }
   } else if (window !== null) {
     add(
       "window",
@@ -438,11 +479,19 @@ export function UsageScreen() {
           bottom: listBottomPadding,
         }}
         layout={{ flex: 1 }}
-        {...(showingLimits || canReadDiagnostics
+        {...(!showingUsage || canReadDiagnostics
           ? {
               refreshControl: {
-                refreshing: showingLimits ? limits.refreshing : refreshingUsage,
-                onRefresh: showingLimits ? () => void limits.refresh() : refreshWindow,
+                refreshing: showingLimits
+                  ? limits.refreshing
+                  : showingMachines
+                    ? refreshingMachines
+                    : refreshingUsage,
+                onRefresh: showingLimits
+                  ? () => void limits.refresh()
+                  : showingMachines
+                    ? refreshMachines
+                    : refreshWindow,
               },
             }
           : {})}

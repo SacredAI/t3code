@@ -2,6 +2,8 @@ import {
   type EnvironmentId,
   OrchestratorMcpFailure,
   type OrchestratorMcpEnvironmentLinksResult,
+  OrchestratorMcpEnvironmentTarget,
+  OrchestratorMcpMachine,
   OrchestratorMcpThreadInterruptInput,
   OrchestratorMcpThreadInterruptResult,
   OrchestratorMcpThreadReadInput,
@@ -90,6 +92,10 @@ export const linkedEnvironmentsOff = new OrchestratorMcpFailure({
 });
 
 const isRuntimeMode = Schema.is(RuntimeMode);
+
+const MACHINE_READ_TIMEOUT = "5 seconds";
+const MachineReadInput = Schema.Struct({ environmentId: OrchestratorMcpEnvironmentTarget });
+const MachineRead = Schema.Struct({ machine: Schema.optionalKey(OrchestratorMcpMachine) });
 
 const linkStorageFailure = (error: PeerLinkError) =>
   new OrchestratorMcpFailure({ code: "orchestration_error", message: error.message });
@@ -295,6 +301,32 @@ const make = Effect.gen(function* () {
     return Effect.andThen(requireEnabled, forwarded);
   };
 
+  /** What `t3_environment_read` there says about its machine; older servers leave it out. */
+  const readMachine = (scope: Scope, environmentId: EnvironmentId) =>
+    forward<typeof MachineRead.Type>(
+      scope,
+      "t3_environment_read",
+      MachineReadInput,
+      MachineRead,
+      environmentId,
+      {},
+    ).pipe(
+      Effect.timeoutOrElse({
+        duration: MACHINE_READ_TIMEOUT,
+        orElse: () =>
+          Effect.fail(
+            new OrchestratorMcpFailure({
+              code: "orchestration_error",
+              message: `It did not report its machine load within ${MACHINE_READ_TIMEOUT}.`,
+            }),
+          ),
+      }),
+      Effect.match({
+        onFailure: (failure) => ({ lastError: failure.message }),
+        onSuccess: ({ machine }) => (machine === undefined ? {} : { machine }),
+      }),
+    );
+
   /**
    * The next step for an agent whose machine is not linked: without it, an
    * empty list reads as a dead end and agents go looking elsewhere.
@@ -307,16 +339,24 @@ const make = Effect.gen(function* () {
       yield* forwardingCaller(scope);
       yield* requireEnabled;
       const listed = yield* links.list.pipe(Effect.mapError(linkStorageFailure));
+      const withMachines = yield* Effect.forEach(
+        listed,
+        Effect.fnUntraced(function* (link) {
+          return {
+            environmentId: link.environmentId,
+            label: link.label,
+            status: link.status,
+            access: link.access,
+            expiresAt: DateTime.formatIso(link.expiresAt),
+            lastError: link.lastError,
+            ...(link.status === "reachable" ? yield* readMachine(scope, link.environmentId) : {}),
+          };
+        }),
+        { concurrency: "unbounded" },
+      );
       return {
         environmentId: scope.environmentId,
-        links: listed.map((link) => ({
-          environmentId: link.environmentId,
-          label: link.label,
-          status: link.status,
-          access: link.access,
-          expiresAt: DateTime.formatIso(link.expiresAt),
-          lastError: link.lastError,
-        })),
+        links: withMachines,
         notListed: NOT_LISTED,
       };
     },
