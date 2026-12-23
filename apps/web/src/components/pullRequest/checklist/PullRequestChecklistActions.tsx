@@ -159,7 +159,7 @@ export function PullRequestChecklistActions({
   const approveAndMerge = async (choice: MergeChoice) => {
     const approved =
       detail.viewer !== undefined &&
-      latestPullRequestReviewOutcomes(detail.comments, detail.commits).some(
+      latestPullRequestReviewOutcomes(detail).some(
         (entry) =>
           entry.actor?.login === detail.viewer && entry.outcome === "approved" && !entry.stale,
       );
