@@ -28,7 +28,7 @@ Open files from agent file links, the file picker, or the Diff pane to read or e
 
 Select lines in any diff or workspace file to leave a review comment. Comments attach to your composer as inline context chips so you can collect feedback across multiple files and send it to the agent in one message.
 
-In a rendered Typst document, select text and choose **Comment**. The passage stays highlighted until you send the message, and the agent gets the text you selected with the file and lines it comes from. Select the highlight to read or delete the comment.
+In a rendered Typst document, select text and choose **Comment**. The passage stays highlighted until you send the message, and the agent gets the text you selected with the file and lines it comes from. A wide panel shows each comment in the margin beside its passage; in a narrow one, select the highlight to read or delete the comment.
 
 ## Diff settings
 
