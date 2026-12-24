@@ -234,13 +234,13 @@ function machineFixPrompt(
   const diskFree = pressure?.diskFreeBytes ?? null;
   const readings: Record<HostPressureKind, string> = {
     memory: `Low on memory: ${formatBytes(snapshot.availableMemoryBytes)} of ${formatBytes(snapshot.totalMemoryBytes)} available.`,
-    disk: `Low disk space where T3 Code keeps its data and worktrees${diskFree === null ? "" : `: ${formatBytes(diskFree)} free`}.`,
+    disk: `Low disk space${diskFree === null ? "" : `: ${formatBytes(diskFree)} free`}.`,
     cpu: "High CPU load: tasks are waiting for a free CPU.",
     io: "Disk I/O waits: tasks are waiting for disk reads or writes.",
   };
   return [
     `${label}, the machine this thread runs on, needs attention:\n${problems.map((kind) => `- ${readings[kind]}`).join("\n")}`,
-    "Find the cause and fix it. You may clear caches and build output that can be rebuilt and that nothing is using. Ask me before you delete anything else, remove a worktree, or stop a process or another agent.",
+    "Look across the whole machine, not only T3 Code, then find the cause and fix it. You may clear caches and build output that can be rebuilt and that nothing is using. Ask me before you delete anything else, remove a worktree, or stop a process or another agent.",
     "When you finish, tell me what you changed and the readings before and after.",
   ].join("\n\n");
 }
