@@ -229,10 +229,10 @@ export function useSettingsEnvironmentMenu(): {
 
   return {
     noServerTargets: selectedTargets.length === 0,
-    // As on web, Tools shows once an environment has MCP servers, one that failed, or the gateway on.
+    // As on web, Tools shows once an environment has Teams, MCP servers, one that failed, or the gateway on.
     hasToolsSettings: selectedTargets.some(
       (target) =>
-        hasToolsSettings(target.serverConfig.settings) ||
+        hasToolsSettings(target.serverConfig) ||
         mcpFailures.some((entry) => entry.environmentId === target.environmentId),
     ),
     hasAgentFeedback:

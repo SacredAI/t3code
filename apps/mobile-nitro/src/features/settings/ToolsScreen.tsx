@@ -77,6 +77,7 @@ import {
   useSettingsScopeFilter,
 } from "./EnvironmentPicker.tsx";
 import { startMcpServerEditor } from "./mcpServerEditor.ts";
+import { TeamsSection } from "./TeamsSection.tsx";
 
 export const TOOLS_TITLE = msg("Tools");
 
@@ -106,7 +107,7 @@ const quiet = { reportFailure: false, reportDefect: false } as const;
 /**
  * apps/mobile's Settings → Tools, as on web: each environment's own MCP servers with the sign-ins
  * T3 holds for them, and the servers its agents load from their own configs, ready to add. With a
- * project selected, the servers that project adds come first.
+ * project selected, the servers that project adds come first. Microsoft Teams follows them.
  */
 export function ToolsScreen() {
   const m = useMessages();
@@ -351,6 +352,9 @@ function EnvironmentTools(props: {
           }
           run={run}
         />
+      ) : null}
+      {props.target.serverConfig.environment.capabilities.teams === true ? (
+        <TeamsSection target={props.target} title={titled} projectScoped={projectScoped} />
       ) : null}
     </View>
   );

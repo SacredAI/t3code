@@ -273,10 +273,10 @@ function useSettingsIndexSections(): SettingsListSection[] {
         serverPage("SettingsProviderAccounts", "person.crop.circle", gt`Providers`),
         serverPage("SettingsThreads", "text.bubble", gt`Threads`),
         page("SettingsScheduledTasks", "clock", gt`Scheduled tasks`),
-        // As on web, only once an environment has MCP servers, one that failed, or the gateway on.
+        // As on web, only once an environment has Teams, MCP servers, one that failed, or the gateway on.
         ...(selectedTargets.some(
           (target) =>
-            hasToolsSettings(target.serverConfig.settings) ||
+            hasToolsSettings(target.serverConfig) ||
             mcpFailures.some((entry) => entry.environmentId === target.environmentId),
         )
           ? [serverPage("SettingsTools", "wrench.and.screwdriver", gt`Tools`)]

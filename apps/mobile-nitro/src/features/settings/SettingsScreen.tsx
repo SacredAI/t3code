@@ -441,6 +441,7 @@ function settingsSections(input: {
                   "oauth",
                   msg({ context: "settings search keyword" })`gateway`,
                   msg({ context: "settings search keyword" })`connector`,
+                  msg("Microsoft Teams"),
                 ],
                 open: openPage("Tools"),
               },

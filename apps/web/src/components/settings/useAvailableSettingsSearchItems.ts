@@ -35,9 +35,7 @@ export function useHasMcpGatewayEnvironment() {
   const hasFailures = useAtomValue(hasMcpFailuresAtom);
   return (
     hasFailures ||
-    environments.some(
-      ({ serverConfig }) => serverConfig !== null && hasToolsSettings(serverConfig.settings),
-    )
+    environments.some(({ serverConfig }) => serverConfig !== null && hasToolsSettings(serverConfig))
   );
 }
 

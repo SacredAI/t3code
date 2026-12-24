@@ -68,6 +68,7 @@ import { McpSignInSheet, type McpSignInTarget } from "../threads/McpSignInSheet"
 import { SettingsScreen } from "./components/SettingsScreen";
 import { useSettingsEnvironmentMenu } from "./components/SettingsEnvironmentFilterHeader";
 import { SettingsSection } from "./components/SettingsSection";
+import { TeamsSection } from "./components/TeamsSection";
 import { McpServerSheet } from "./McpServerSheet";
 import { useSettingsEnvironmentFilter, type SettingsTarget } from "./settings-environment-filter";
 import { pushSettingsPage } from "./settings-navigation";
@@ -75,7 +76,7 @@ import { pushSettingsPage } from "./settings-navigation";
 /**
  * Settings → Tools, as on web: each environment's own MCP servers with the sign-ins T3 holds for
  * them, and the servers its agents load from their own configs, ready to add. With a project
- * selected, the servers that project adds come first.
+ * selected, the servers that project adds come first. Microsoft Teams follows them.
  */
 export function SettingsToolsRouteScreen() {
   const gt = useGT();
@@ -316,6 +317,9 @@ function EnvironmentTools(props: {
             })
           }
         />
+      ) : null}
+      {props.target.serverConfig.environment.capabilities.teams === true ? (
+        <TeamsSection target={props.target} title={titled} projectScoped={projectScoped} />
       ) : null}
       {form === null ? null : (
         <McpServerSheet

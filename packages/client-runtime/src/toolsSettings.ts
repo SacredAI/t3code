@@ -12,6 +12,7 @@ import {
   type McpStartupFailure,
   type ProjectId,
   type ProviderInstanceId,
+  type ServerConfig,
   type ServerProvider,
   type ServerSettings,
   type ServerSettingsPatch,
@@ -51,11 +52,13 @@ export interface GroupedMcpServers {
   readonly servers: ReadonlyArray<McpGatewayServer>;
 }
 
-/** Whether Settings → Tools has anything to show for an environment's settings. */
-export function hasToolsSettings(
-  settings: Pick<ServerSettings, "mcpGatewayEnabled" | "disabledAgentMcpServers" | "mcpServers">,
-): boolean {
+/** Whether Settings → Tools has anything to show for an environment. */
+export function hasToolsSettings({
+  environment,
+  settings,
+}: Pick<ServerConfig, "environment" | "settings">): boolean {
   return (
+    environment.capabilities.teams === true ||
     settings.mcpGatewayEnabled ||
     settings.disabledAgentMcpServers.length > 0 ||
     Object.keys(settings.mcpServers).length > 0
