@@ -162,6 +162,7 @@ import * as NativeChildWorkQuery from "./orchestration-v2/NativeChildWorkQuery.t
 import * as ServerConfig from "./config.ts";
 import * as EnvironmentTheme from "./environmentTheme.ts";
 import * as HomeWidgets from "./homeWidgets.ts";
+import * as TeamsSignIn from "./teams/TeamsSignIn.ts";
 import * as Keybindings from "./keybindings.ts";
 import * as ExternalLauncher from "./process/externalLauncher.ts";
 import * as ThreadManagementService from "./orchestration-v2/ThreadManagementService.ts";
@@ -3480,6 +3481,7 @@ const layerWsRpc = (
           new WorkflowRequestError({ message: error.message });
         const secretRequests = yield* SecretRequests.SecretRequests;
         const feedbackStore = yield* FeedbackStore.FeedbackStore;
+        const teamsSignIn = yield* TeamsSignIn.TeamsSignIn;
         const guestShares = yield* GuestShareService.GuestShareService;
         const pullRequests = yield* PullRequestService.PullRequestService;
         const issues = yield* IssueService.IssueService;
@@ -4112,6 +4114,12 @@ const layerWsRpc = (
               Effect.map((file) => ({ file })),
             ),
           [WS_METHODS.agentFeedbackAnswerRequest]: (input) => feedbackStore.answer(input),
+          [WS_METHODS.teamsStatus]: () =>
+            teamsSignIn.account.pipe(Effect.map((account) => ({ account }))),
+          [WS_METHODS.teamsSignInStart]: () => teamsSignIn.start,
+          [WS_METHODS.teamsSignInWait]: () => teamsSignIn.wait,
+          [WS_METHODS.teamsSignInCancel]: () => teamsSignIn.cancel,
+          [WS_METHODS.teamsSignOut]: () => teamsSignIn.signOut,
           [WS_METHODS.scheduledTasksListWebhookDeliveries]: (input) =>
             Effect.annotateCurrentSpan({ "scheduled_task.id": input.id }).pipe(
               Effect.andThen(scheduledTasks.listWebhookDeliveries(input)),

@@ -1136,6 +1136,52 @@ export function summarizeT3ToolCalls(
           );
       break;
     }
+    case "teams-chats": {
+      const count = selected.length;
+      label = done
+        ? resolve(
+            msg`${plural(
+              { count },
+              {
+                one: part`Searched Teams chats ${{ count }} time`,
+                other: part`Searched Teams chats ${{ count }} times`,
+              },
+            )}`,
+          )
+        : resolve(
+            msg`${plural(
+              { count },
+              {
+                one: part`Tried to search Teams chats ${{ count }} time`,
+                other: part`Tried to search Teams chats ${{ count }} times`,
+              },
+            )}`,
+          );
+      break;
+    }
+    case "teams-send": {
+      const count = selected.length;
+      label = done
+        ? resolve(
+            msg`${plural(
+              { count },
+              {
+                one: part`Sent ${{ count }} Teams message`,
+                other: part`Sent ${{ count }} Teams messages`,
+              },
+            )}`,
+          )
+        : resolve(
+            msg`${plural(
+              { count },
+              {
+                one: part`Tried to send ${{ count }} Teams message`,
+                other: part`Tried to send ${{ count }} Teams messages`,
+              },
+            )}`,
+          );
+      break;
+    }
     case "send-to-user": {
       const count = selected.length;
       label = done

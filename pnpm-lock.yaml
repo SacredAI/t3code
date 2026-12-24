@@ -2515,6 +2515,9 @@ importers:
       hast-util-sanitize:
         specifier: ^5.0.2
         version: 5.0.2
+      hast-util-to-html:
+        specifier: ^9.0.5
+        version: 9.0.7
       jsonc-parser:
         specifier: 'catalog:'
         version: 3.3.1
@@ -2594,9 +2597,6 @@ importers:
       '@types/node':
         specifier: 24.12.4
         version: 24.12.4
-      hast-util-to-html:
-        specifier: ^9.0.5
-        version: 9.0.7
       koffi:
         specifier: 3.3.6
         version: 3.3.6
