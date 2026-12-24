@@ -19,7 +19,11 @@ import { useStartMachineFix } from "./useStartMachineFix.ts";
 export function MachineCard({ machine }: { readonly machine: MachineLoad }) {
   const theme = useTheme();
   const m = useMessages();
-  const { detail, warning, fixPrompt, gauges, note } = describeMachineLoad(machine, formatBytes, m);
+  const { detail, warning, fixPrompt, gauges, network, note } = describeMachineLoad(
+    machine,
+    formatBytes,
+    m,
+  );
   return (
     <View layout={{ paddingTop: 12 }}>
       <View
@@ -56,6 +60,7 @@ export function MachineCard({ machine }: { readonly machine: MachineLoad }) {
         {gauges.map((gauge) => (
           <MachineGauge key={gauge.kind} gauge={gauge} />
         ))}
+        {network === null ? null : <MachineNetwork network={network} />}
         {fixPrompt === null ? null : (
           <FixMachineButton environmentId={machine.environmentId} prompt={fixPrompt} />
         )}
@@ -117,6 +122,31 @@ function MachineGauge({ gauge }: { readonly gauge: MachineLoadView["gauges"][num
           />
         )}
       </View>
+    </View>
+  );
+}
+
+function MachineNetwork({
+  network: { label, link, value },
+}: {
+  readonly network: NonNullable<MachineLoadView["network"]>;
+}) {
+  const theme = useTheme();
+  return (
+    <View layout={{ gap: 2 }}>
+      <View layout={{ flexDirection: "row", justifyContent: "space-between", gap: 12 }}>
+        <Text fontSize={14} color={theme.secondary}>
+          {label}
+        </Text>
+        <Text fontSize={14} color={theme.foreground}>
+          {value}
+        </Text>
+      </View>
+      {link === null ? null : (
+        <Text fontSize={12} color={theme.secondary}>
+          {link}
+        </Text>
+      )}
     </View>
   );
 }

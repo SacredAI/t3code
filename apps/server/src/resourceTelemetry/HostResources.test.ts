@@ -15,6 +15,7 @@ import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 import * as TestClock from "effect/testing/TestClock";
 
 import * as Config from "../config.ts";
+import { darwinCounters, darwinLink } from "./hostNetwork.ts";
 import * as HostResources from "./HostResources.ts";
 import * as NativeTelemetryClient from "./NativeTelemetryClient.ts";
 import * as WindowsFixedDrives from "./windowsFixedDrives.ts";
@@ -555,6 +556,83 @@ module.exports = {
       ]);
     }).pipe(Effect.scoped, Effect.provide(Layer.mergeAll(layerConfig, NodeServices.layer))),
   );
+});
+
+describe("host network", () => {
+  const dev = (received: number, sent: number) =>
+    [
+      "Inter-|   Receive                                                |  Transmit",
+      " face |bytes    packets errs drop fifo frame compressed multicast|bytes    packets errs drop fifo colls carrier compressed",
+      `docker0: ${received * 9} 1 0 0 0 0 0 0 ${sent * 9} 1 0 0 0 0 0 0`,
+      `enp6s0:${received} 9 0 0 0 0 0 0 ${sent} 9 0 0 0 0 0 0`,
+      "",
+    ].join("\n");
+
+  it.effect("reports the default route's link and average traffic on Linux", () =>
+    Effect.gen(function* () {
+      const host = yield* HostResources.HostResources;
+      const link = { kind: "ethernet", mbps: 1000 };
+      // 200 ms between the first two readings, then the 15 seconds between two polls.
+      expect((yield* read).network).toEqual({
+        link,
+        traffic: { receivedBytesPerSecond: 5_000, sentBytesPerSecond: 500 },
+      });
+      yield* TestClock.adjust("15 seconds");
+      expect((yield* host.read).network).toEqual({
+        link,
+        traffic: { receivedBytesPerSecond: 2_000_000, sentBytesPerSecond: 20_000 },
+      });
+    }).pipe(
+      Effect.provide(
+        linuxHost({
+          ...unlimitedCgroup,
+          "/proc/net/route": [
+            [
+              "Iface\tDestination\tGateway \tFlags\tRefCnt\tUse\tMetric\tMask\t\tMTU\tWindow\tIRTT",
+              "wlp5s0\t00000000\t0156A8C0\t0003\t0\t0\t600\t00000000\t0\t0\t0",
+              "enp6s0\t00000000\t0156A8C0\t0003\t0\t0\t100\t00000000\t0\t0\t0",
+              "docker0\t000011AC\t00000000\t0001\t0\t0\t0\t0000FFFF\t0\t0\t0",
+              "",
+            ].join("\n"),
+          ],
+          "/proc/net/dev": [dev(1_000, 100), dev(2_000, 200), dev(30_002_000, 300_200)],
+          "/sys/class/net/enp6s0/uevent": ["INTERFACE=enp6s0\nIFINDEX=2\n"],
+          "/sys/class/net/enp6s0/device/uevent": ["DRIVER=r8169\n"],
+          "/sys/class/net/enp6s0/speed": ["1000\n"],
+        }),
+      ),
+    ),
+  );
+
+  it("reads macOS counters and links", () => {
+    const header =
+      "Name       Mtu   Network       Address            Ipkts Ierrs     Ibytes    Opkts Oerrs     Obytes  Coll";
+    expect(
+      darwinCounters(
+        `${header}\nen0        1500  <Link#11>   52:d3:c6:99:e5:0a 136125382     0 156493353128 64687495     0 49164913624     0\nen0        1500  192.168.4     192.168.4.105 136125382     - 156493353128 64687495     - 49164913624     -\n`,
+      ),
+    ).toEqual({ receivedBytes: 156493353128, sentBytes: 49164913624 });
+    // A tunnel has no address.
+    expect(
+      darwinCounters(
+        `${header}\nutun4      1280  <Link#22>   900     0 1000 800     0 2000     0\n`,
+      ),
+    ).toEqual({ receivedBytes: 1000, sentBytes: 2000 });
+
+    const ports =
+      "\nHardware Port: Ethernet\nDevice: en0\nEthernet Address: 52:d3:c6:99:e5:0a\n\nHardware Port: Wi-Fi\nDevice: en1\nEthernet Address: 52:d3:c6:99:e5:0b\n";
+    const media = (value: string) =>
+      `en0: flags=8863<UP> mtu 1500\n\tmedia: ${value}\n\tstatus: active\n`;
+    expect(
+      darwinLink("en0", ports, media("autoselect (1000baseT <full-duplex,flow-control>)")),
+    ).toEqual({ kind: "ethernet", mbps: 1000 });
+    expect(darwinLink("en0", ports, media("autoselect (10Gbase-T <full-duplex>)"))).toEqual({
+      kind: "ethernet",
+      mbps: 10_000,
+    });
+    expect(darwinLink("en1", ports, media("autoselect"))).toEqual({ kind: "wifi", mbps: null });
+    expect(darwinLink("utun4", ports, "utun4: flags=8051<UP> mtu 1280\n")).toBeNull();
+  });
 });
 
 describe("host mount parsers", () => {

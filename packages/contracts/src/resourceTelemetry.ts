@@ -134,6 +134,25 @@ export const HostDiskSnapshot = Schema.Struct({
 });
 export type HostDiskSnapshot = typeof HostDiskSnapshot.Type;
 
+/** The interface that holds the machine's default route. */
+export const HostNetworkSnapshot = Schema.Struct({
+  /** Null for a VPN, bridge or container interface. */
+  link: Schema.NullOr(
+    Schema.Struct({
+      kind: Schema.Literals(["ethernet", "wifi"]),
+      mbps: Schema.NullOr(NonNegativeInt),
+    }),
+  ),
+  /** Average since the previous sample; null when there is none to compare with. */
+  traffic: Schema.NullOr(
+    Schema.Struct({
+      receivedBytesPerSecond: NonNegativeInt,
+      sentBytesPerSecond: NonNegativeInt,
+    }),
+  ),
+});
+export type HostNetworkSnapshot = typeof HostNetworkSnapshot.Type;
+
 export const HostResourcesSnapshot = Schema.Struct({
   sampledAt: NonNegativeInt,
   cpuUtilization: Schema.NullOr(Schema.Number.check(Schema.isBetween({ minimum: 0, maximum: 1 }))),
@@ -145,6 +164,8 @@ export const HostResourcesSnapshot = Schema.Struct({
   diskTotalBytes: Schema.optionalKey(Schema.NullOr(NonNegativeInt)),
   /** Mounted local storage volumes on the host; absent from older servers or when unreadable. */
   disks: Schema.optionalKey(Schema.Array(HostDiskSnapshot)),
+  /** Absent from older servers; null without a default route or a reading. */
+  network: Schema.optionalKey(Schema.NullOr(HostNetworkSnapshot)),
 });
 export type HostResourcesSnapshot = typeof HostResourcesSnapshot.Type;
 

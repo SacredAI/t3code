@@ -25,7 +25,7 @@ const NOT_POLLING_ATOM = Atom.make<ReadonlyArray<MachineLoad>>([]).pipe(
   Atom.withLabel("usage:machines:not-polling"),
 );
 
-/** CPU, memory and disk on every selected machine, polled while the page is showing. */
+/** CPU, memory, disk and network on every selected machine, polled while the page is showing. */
 export function UsageMachines({
   selectedEnvironmentIds,
 }: {
@@ -47,7 +47,11 @@ export function UsageMachines({
 
 function MachineCard({ machine }: { readonly machine: MachineLoad }) {
   const m = useMessages();
-  const { detail, warning, fixPrompt, gauges, note } = describeMachineLoad(machine, formatBytes, m);
+  const { detail, warning, fixPrompt, gauges, network, note } = describeMachineLoad(
+    machine,
+    formatBytes,
+    m,
+  );
   return (
     <li className="flex min-w-0 flex-col gap-3 rounded-xl border bg-card p-4">
       <div className="flex min-h-5.5 min-w-0 items-center gap-2">
@@ -74,6 +78,7 @@ function MachineCard({ machine }: { readonly machine: MachineLoad }) {
           {gauges.map((gauge) => (
             <MachineGauge key={gauge.kind} gauge={gauge} />
           ))}
+          {network !== null ? <MachineNetwork network={network} /> : null}
         </div>
       ) : null}
       {fixPrompt !== null ? (
@@ -138,6 +143,26 @@ function MachineGauge({ gauge }: { readonly gauge: MachineLoadView["gauges"][num
         ) : null}
       </span>
       <span className="min-w-28 text-end text-foreground tabular-nums">{value}</span>
+    </div>
+  );
+}
+
+function MachineNetwork({
+  network: { label, link, value, spokenValue },
+}: {
+  readonly network: NonNullable<MachineLoadView["network"]>;
+}) {
+  return (
+    <div className="col-span-3 grid grid-cols-subgrid items-baseline">
+      <span className="text-muted-foreground">{label}</span>
+      {/* Spans the bar's column, so a changing rate never resizes the bars above. */}
+      <span className="col-span-2 flex min-w-0 flex-wrap gap-x-3">
+        <span className="text-muted-foreground">{link}</span>
+        <span aria-hidden className="ms-auto whitespace-pre text-foreground tabular-nums">
+          {value}
+        </span>
+        <span className="sr-only">{spokenValue}</span>
+      </span>
     </div>
   );
 }

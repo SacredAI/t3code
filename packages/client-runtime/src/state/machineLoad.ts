@@ -2,6 +2,7 @@ import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type { ExecutionEnvironmentPlatform } from "@t3tools/contracts/environment";
 import {
   HOST_PRESSURE_KINDS,
+  type HostNetworkSnapshot,
   type HostPressure,
   type HostPressureKind,
   type HostPressureLevel,
@@ -144,11 +145,24 @@ interface MachineGauge {
   readonly level: HostPressureLevel;
 }
 
+/** Traffic has no limit to measure against, so it is text and never a warning. */
+interface MachineNetwork {
+  readonly label: string;
+  /** Such as `Ethernet · 1 Gbps`. */
+  readonly link: string | null;
+  /** Such as `↓ 285 Mbps  ↑ 2 Mbps`. */
+  readonly value: string;
+  /** The value for a screen reader. */
+  readonly spokenValue: string;
+}
+
 export interface MachineLoadView {
   /** Such as `macOS · 12 CPUs`. */
   readonly detail: string;
   readonly warning: { readonly label: string; readonly level: "elevated" | "severe" } | null;
   readonly gauges: ReadonlyArray<MachineGauge>;
+  /** Null without gauges, or when an older server does not report it. */
+  readonly network: MachineNetwork | null;
   /** What to ask an agent there; null while the machine is calm or cannot start the thread. */
   readonly fixPrompt: string | null;
   /** Why there are no gauges. */
@@ -162,6 +176,42 @@ const STATUS_LABEL = {
 };
 
 const NO_READING = "–";
+
+const LINK_LABEL = {
+  ethernet: msg({ context: "network link type" })`Ethernet`,
+  wifi: msg({ context: "network link type" })`Wi-Fi`,
+};
+
+function formatMbps(mbps: number, resolve: M): string {
+  const rounded = Math.round(mbps);
+  if (rounded >= 1000) {
+    const rate = Number((rounded / 1000).toFixed(1));
+    return resolve(msg({ context: "network speed" })`${{ rate }} Gbps`);
+  }
+  const rate = mbps > 0 && mbps < 1 ? "<1" : rounded;
+  return resolve(msg({ context: "network speed" })`${{ rate }} Mbps`);
+}
+
+function describeNetwork(network: HostNetworkSnapshot | null, resolve: M): MachineNetwork {
+  const label = resolve(msg({ context: "machine load row label" })`Network`);
+  const link = network?.link ?? null;
+  const traffic = network?.traffic ?? null;
+  const linkLabel = link === null ? null : resolve(LINK_LABEL[link.kind]);
+  const down = traffic && formatMbps((traffic.receivedBytesPerSecond * 8) / 1e6, resolve);
+  const up = traffic && formatMbps((traffic.sentBytesPerSecond * 8) / 1e6, resolve);
+  return {
+    label,
+    link:
+      linkLabel === null || !link?.mbps
+        ? linkLabel
+        : `${linkLabel} · ${formatMbps(link.mbps, resolve)}`,
+    value: traffic === null ? NO_READING : `↓ ${down}  ↑ ${up}`,
+    spokenValue:
+      down === null || up === null
+        ? NO_READING
+        : resolve(msg({ context: "network traffic" })`Down ${{ down }}, up ${{ up }}`),
+  };
+}
 
 /** What strains the machine most, or null while it is calm. */
 function pressureWarning(pressure: HostPressure | undefined, resolve: M) {
@@ -265,6 +315,7 @@ export function describeMachineLoad(
         warning: null,
         fixPrompt: null,
         gauges: [],
+        network: null,
         note:
           machine.status === "disconnected"
             ? disconnectedNote(machine.connection, resolve)
@@ -281,6 +332,7 @@ export function describeMachineLoad(
           { kind: "memory", label: memory, ...pending },
           { kind: "disk", label: disk, ...pending },
         ],
+        network: describeNetwork(null, resolve),
         note: null,
       };
     }
@@ -340,6 +392,7 @@ export function describeMachineLoad(
             level: pressure?.disk ?? "none",
           },
         ],
+        network: snapshot.network === undefined ? null : describeNetwork(snapshot.network, resolve),
         note: null,
       };
     }

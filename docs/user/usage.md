@@ -46,7 +46,9 @@ t3 usage cost --since 2026-09-01 --until 2026-09-26
 
 ## Machines
 
-**Usage → Machines** shows the CPU, memory and free disk space of every connected environment's machine, updated every 15 seconds while you look at it. An amber or red bar means work there is slowing down or stalling, or the disk is nearly full. A busy machine that keeps up stays gray.
+**Usage → Machines** shows the CPU, memory, free disk space and network traffic of every connected environment's machine, updated every 15 seconds while you look at it. An amber or red bar means work there is slowing down or stalling, or the disk is nearly full. A busy machine that keeps up stays gray.
+
+**Network** shows how the machine is connected and how much it is downloading and uploading right now, which helps you find the machine that is filling a shared connection. It is not a speed test: T3 Code reads the machine's own counters and sends nothing. The connection type is missing behind a VPN or in a container, and Wi-Fi speed shows on Windows only.
 
 A machine with a warning also offers **Fix in a thread**. It opens a new thread on that machine with the problem already written up, so you can edit the message or pick a model before you send it. The message lets the agent clear caches and build output across the whole machine, and tells it to ask before it deletes anything else or stops a process.
 

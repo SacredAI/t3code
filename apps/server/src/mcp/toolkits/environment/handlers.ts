@@ -274,6 +274,9 @@ const gigabytes = (bytes: number) => Math.round((bytes / GB) * 10) / 10;
 const gigabytesOrNull = (bytes: number | null | undefined) =>
   bytes === undefined || bytes === null ? null : gigabytes(bytes);
 
+const megabitsOrNull = (bytesPerSecond: number | undefined) =>
+  bytesPerSecond === undefined ? null : Math.round((bytesPerSecond * 8) / 1e5) / 10;
+
 const machine = Effect.gen(function* () {
   const hostResources = yield* HostResources.HostResources;
   const [snapshot, pressure] = yield* Effect.all([hostResources.read, hostResources.readPressure], {
@@ -293,6 +296,14 @@ const machine = Effect.gen(function* () {
     memoryTotalGb: gigabytes(snapshot.totalMemoryBytes),
     diskFreeGb: gigabytesOrNull(snapshot.diskFreeBytes),
     diskTotalGb: gigabytesOrNull(snapshot.diskTotalBytes),
+    network: snapshot.network
+      ? {
+          link: snapshot.network.link?.kind ?? null,
+          linkMbps: snapshot.network.link?.mbps ?? null,
+          downMbps: megabitsOrNull(snapshot.network.traffic?.receivedBytesPerSecond),
+          upMbps: megabitsOrNull(snapshot.network.traffic?.sentBytesPerSecond),
+        }
+      : null,
   };
 });
 

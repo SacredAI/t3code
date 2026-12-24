@@ -34,6 +34,7 @@ import * as ChildProcess from "effect/process/ChildProcess";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 
 import * as Config from "../config.ts";
+import { makeReadNetwork, networkBetween, type NetworkReading } from "./hostNetwork.ts";
 import { macAgentUsage } from "./Model.ts";
 import * as NativeTelemetryClient from "./NativeTelemetryClient.ts";
 import { readWindowsFixedDrivesNative, type WindowsFixedDrive } from "./windowsFixedDrives.ts";
@@ -721,6 +722,8 @@ const make = Effect.fn("makeHostResources")(function* () {
   const unreadSamples = yield* Ref.make({ memory: 0, cpu: 0, io: 0, disk: 0 });
   const lastHostCpu = yield* Ref.make<CpuReading | null>(null);
   const lastSnapshotCpu = yield* Ref.make<CpuReading | null>(null);
+  const lastSnapshotNetwork = yield* Ref.make<NetworkReading | null>(null);
+  const readNetwork = yield* makeReadNetwork();
   const lastAgentCpu = yield* Ref.make<{
     readonly at: number;
     readonly usage: ReadonlyMap<string, number>;
@@ -1332,11 +1335,15 @@ const make = Effect.fn("makeHostResources")(function* () {
     const lastCpu = yield* Ref.get(lastSnapshotCpu);
     let cpu = yield* readServerCpu(cgroup);
     let previousCpu = lastCpu ?? cpu;
+    let network = yield* readNetwork;
+    let previousNetwork = yield* Ref.get(lastSnapshotNetwork);
     // Averaging since the last snapshot counts the bursts a 200 ms look would miss.
     if (lastCpu?.quota !== cpu.quota || cpuIdleBetween(lastCpu, cpu) === null) {
       previousCpu = cpu;
+      previousNetwork = network;
       yield* Effect.sleep("200 millis");
       cpu = yield* readServerCpu(cgroup);
+      network = yield* readNetwork;
     }
     const elapsedMicros = (cpu.at - previousCpu.at) * 1000;
     const totalDelta = cpu.total - previousCpu.total;
@@ -1404,6 +1411,7 @@ const make = Effect.fn("makeHostResources")(function* () {
     }
     const { disk, disks } = yield* sampleDisks;
     yield* Ref.set(lastSnapshotCpu, cpu);
+    yield* Ref.set(lastSnapshotNetwork, network);
     return {
       sampledAt: DateTime.toEpochMillis(yield* DateTime.now),
       cpuUtilization,
@@ -1413,6 +1421,7 @@ const make = Effect.fn("makeHostResources")(function* () {
       diskFreeBytes: disk?.free ?? null,
       diskTotalBytes: disk?.total ?? null,
       ...(disks.length > 0 ? { disks } : {}),
+      network: networkBetween(previousNetwork, network),
     };
   });
 

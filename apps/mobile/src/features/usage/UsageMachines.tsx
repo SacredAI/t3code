@@ -20,7 +20,7 @@ import { useEnvironmentScope } from "../../state/session";
 import { useAtomValueWhileVisible } from "../home/home-route-visibility";
 import { useStartMachineFix } from "./useStartMachineFix";
 
-/** CPU, memory and disk on every selected machine, polled while the tab is showing. */
+/** CPU, memory, disk and network on every selected machine, polled while the tab is showing. */
 export function UsageMachines(props: {
   readonly selectedEnvironmentIds: ReadonlySet<EnvironmentId> | null;
   readonly active: boolean;
@@ -52,7 +52,11 @@ export function UsageMachines(props: {
 
 function MachineCard({ machine }: { readonly machine: MachineLoad }) {
   const m = useMessages();
-  const { detail, warning, fixPrompt, gauges, note } = describeMachineLoad(machine, formatBytes, m);
+  const { detail, warning, fixPrompt, gauges, network, note } = describeMachineLoad(
+    machine,
+    formatBytes,
+    m,
+  );
   return (
     <View className="gap-3 rounded-[24px] border-continuous bg-grouped-card p-4">
       <View className="flex-row items-baseline gap-2">
@@ -81,6 +85,7 @@ function MachineCard({ machine }: { readonly machine: MachineLoad }) {
       {gauges.map((gauge) => (
         <MachineGauge key={gauge.kind} gauge={gauge} />
       ))}
+      {network !== null ? <MachineNetwork network={network} /> : null}
       {fixPrompt !== null ? <FixMachineButton machine={machine} prompt={fixPrompt} /> : null}
     </View>
   );
@@ -135,6 +140,27 @@ function MachineGauge({ gauge }: { readonly gauge: MachineLoadView["gauges"][num
           />
         ) : null}
       </View>
+    </View>
+  );
+}
+
+function MachineNetwork({
+  network: { label, link, value, spokenValue },
+}: {
+  readonly network: NonNullable<MachineLoadView["network"]>;
+}) {
+  return (
+    <View
+      accessible
+      accessibilityLabel={label}
+      accessibilityValue={{ text: link === null ? spokenValue : `${link}, ${spokenValue}` }}
+      className="gap-0.5"
+    >
+      <View className="flex-row justify-between gap-3">
+        <Text className="text-sm text-foreground-muted">{label}</Text>
+        <Text className="text-sm tabular-nums text-foreground">{value}</Text>
+      </View>
+      {link !== null ? <Text className="text-xs text-foreground-muted">{link}</Text> : null}
     </View>
   );
 }

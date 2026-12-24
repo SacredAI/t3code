@@ -931,6 +931,17 @@ export const OrchestratorMcpMachine = Schema.Struct({
   diskFreeGb: Schema.NullOr(Schema.Number),
   /** Absent from older servers. */
   diskTotalGb: Schema.optionalKey(Schema.NullOr(Schema.Number)),
+  /** Absent from older servers. */
+  network: Schema.optionalKey(
+    Schema.NullOr(
+      Schema.Struct({
+        link: Schema.NullOr(Schema.Literals(["ethernet", "wifi"])),
+        linkMbps: Schema.NullOr(Schema.Number),
+        downMbps: Schema.NullOr(Schema.Number),
+        upMbps: Schema.NullOr(Schema.Number),
+      }),
+    ),
+  ),
 });
 export type OrchestratorMcpMachine = typeof OrchestratorMcpMachine.Type;
 
