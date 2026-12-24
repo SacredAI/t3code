@@ -5,6 +5,8 @@ import * as Atom from "effect/reactivity/Atom";
 import type * as AtomRegistry from "effect/reactivity/AtomRegistry";
 
 import type { EnvironmentRegistry } from "../connection/registry.ts";
+import { resendAfterSocketLoss } from "../operations/commands.ts";
+import { requestGuarded } from "../rpc/client.ts";
 import { createEnvironmentRpcCommand, createEnvironmentRpcQueryAtomFamily } from "./runtime.ts";
 
 export function createTeamsEnvironmentAtoms<R, E>(
@@ -32,6 +34,8 @@ export function createTeamsEnvironmentAtoms<R, E>(
     waitForSignIn: createEnvironmentRpcCommand(runtime, {
       label: "environment-data:teams:sign-in-wait",
       tag: WS_METHODS.teamsSignInWait,
+      // Opening Microsoft puts a phone's app in the background, which drops its connection.
+      execute: (input) => resendAfterSocketLoss(requestGuarded(WS_METHODS.teamsSignInWait, input)),
       onSuccess: refreshStatus,
     }),
     cancelSignIn: createEnvironmentRpcCommand(runtime, {

@@ -4,11 +4,16 @@ import {
   runTeamsSignIn,
   TEAMS_DESCRIPTION,
   TEAMS_TITLE,
+  teamsAccountAction,
+  teamsAccountNote,
+  teamsAccountTitle,
+  teamsMachineReach,
   teamsSenderNote,
   teamsSenders,
   type TeamsSignInState,
 } from "@t3tools/client-runtime/teams-settings";
 import { AuthSettingsWriteScope } from "@t3tools/contracts/auth";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import { isManagedSettingPath } from "@t3tools/contracts/managedPolicy";
 import * as Clipboard from "expo-clipboard";
 import { useGT, useMessages } from "gt-react-native";
@@ -21,6 +26,7 @@ import { ListRowLayout } from "../../../components/ui/ListRowLayout";
 import { Menu } from "../../../components/ui/Menu";
 import { tryOpenExternalUrl } from "../../../lib/openExternalUrl";
 import { useLinkedEnvironments } from "../../../state/peerLinks";
+import { environmentPresentations } from "../../../state/presentation";
 import { useEnvironmentQuery } from "../../../state/query";
 import { serverEnvironment } from "../../../state/server";
 import { useEnvironmentScope } from "../../../state/session";
@@ -44,31 +50,14 @@ export function TeamsSection(props: {
   const { settings, managedPolicy } = props.target.serverConfig;
   const { sendFrom } = settings.teams;
   const canWrite = useEnvironmentScope(environmentId, AuthSettingsWriteScope);
-  const canSignIn =
-    useAtomValue(teamsEnvironment.startSignIn.permissionAtom(environmentId)) &&
-    !props.projectScoped;
   const update = useAtomCommand(serverEnvironment.updateSettings);
-  const start = useAtomCommand(teamsEnvironment.startSignIn, { reportFailure: false });
-  const wait = useAtomCommand(teamsEnvironment.waitForSignIn, { reportFailure: false });
-  const cancel = useAtomCommand(teamsEnvironment.cancelSignIn, { reportFailure: false });
-  const signOut = useAtomCommand(teamsEnvironment.signOut);
-  const status = useEnvironmentQuery(teamsEnvironment.status({ environmentId, input: {} }));
-  const [state, setState] = useState<TeamsSignInState>({ status: "idle" });
   const senders = teamsSenders(
     { environmentId, sendFrom, linkedEnvironments: useLinkedEnvironments(environmentId) },
     m,
   );
   const sender = senders.find(({ id }) => id === sendFrom)!;
-  const account = status.data?.account ?? null;
-  const target = { environmentId, input: {} };
   const locked = isManagedSettingPath(managedPolicy, "teams.sendFrom");
   const disabled = !canWrite || props.projectScoped || locked;
-  const problem =
-    account !== null
-      ? undefined
-      : state.status === "failed"
-        ? (errorDisplayMessage(state.error, m) ?? String(state.error))
-        : (status.error ?? undefined);
   const row = (
     <ListRowLayout
       icon="bubble.left.and.bubble.right"
@@ -86,54 +75,131 @@ export function TeamsSection(props: {
     />
   );
 
+  const account = { title: props.title, projectScoped: props.projectScoped };
+  return (
+    <>
+      <SettingsSection
+        separated
+        title={props.title(m(TEAMS_TITLE))}
+        footer={[
+          m(TEAMS_DESCRIPTION),
+          teamsSenderNote(sender, environmentId, m),
+          ...(locked && managedPolicy
+            ? [gt`Managed by ${{ organization: managedPolicy.organization }}.`]
+            : props.projectScoped
+              ? [gt`This applies to the whole environment. Select All projects to change it.`]
+              : []),
+        ].join(" ")}
+      >
+        {disabled ? (
+          row
+        ) : (
+          <Menu
+            actions={senders.map(({ id, label }) => ({
+              id: id ?? OFF,
+              title: label,
+              state: id === sendFrom ? "on" : "off",
+            }))}
+            onPressAction={({ nativeEvent }) => {
+              const next = senders.find(({ id }) => (id ?? OFF) === nativeEvent.event);
+              if (next === undefined) return;
+              void update({ environmentId, input: { patch: { teams: { sendFrom: next.id } } } });
+            }}
+          >
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={gt`${{ label: gt`Send from` }}, ${{ value: sender.label }}`}
+              className="active:opacity-70"
+            >
+              {row}
+            </Pressable>
+          </Menu>
+        )}
+      </SettingsSection>
+      {sendFrom !== null && sendFrom !== environmentId ? (
+        <TeamsAccountSection
+          key={sendFrom}
+          {...account}
+          environmentId={sendFrom}
+          machine={sender.label}
+          chosen
+        />
+      ) : null}
+      <TeamsAccountSection
+        {...account}
+        environmentId={environmentId}
+        machine={null}
+        chosen={sendFrom === environmentId}
+      />
+    </>
+  );
+}
+
+/** A machine's Microsoft sign-in, managed over this app's own connection to that machine. */
+function TeamsAccountSection(props: {
+  readonly environmentId: EnvironmentId;
+  /** The linked machine's name, or null for the one these settings are for. */
+  readonly machine: string | null;
+  readonly chosen: boolean;
+  readonly title: (title: string) => string;
+  readonly projectScoped: boolean;
+}) {
+  const gt = useGT();
+  const m = useMessages();
+  const { environmentId, machine, chosen } = props;
+  const reach = useAtomValue(
+    environmentPresentations.presentationAtom(environmentId),
+    (presentation) => teamsMachineReach(environmentId, presentation),
+  );
+  const canSignIn =
+    useAtomValue(teamsEnvironment.startSignIn.permissionAtom(environmentId)) &&
+    !props.projectScoped;
+  const status = useEnvironmentQuery(teamsEnvironment.status({ environmentId, input: {} }));
+  const update = useAtomCommand(serverEnvironment.updateSettings);
+  const start = useAtomCommand(teamsEnvironment.startSignIn, { reportFailure: false });
+  const wait = useAtomCommand(teamsEnvironment.waitForSignIn, { reportFailure: false });
+  const cancel = useAtomCommand(teamsEnvironment.cancelSignIn, { reportFailure: false });
+  const signOut = useAtomCommand(teamsEnvironment.signOut);
+  const [state, setState] = useState<TeamsSignInState>({ status: "idle" });
+  const account = status.data?.account ?? null;
+  const action = teamsAccountAction({ account, chosen, reach, state });
+  // A machine that no longer sends still shows a sign-in it holds, so it can be removed.
+  if (action === null || (machine !== null && reach === "unreachable")) return null;
+
+  const target = { environmentId, input: {} };
+  const turnOn = () =>
+    update({ environmentId, input: { patch: { teams: { sendFrom: environmentId } } } });
+  const problem =
+    account !== null
+      ? undefined
+      : state.status === "failed"
+        ? (errorDisplayMessage(state.error, m) ?? String(state.error))
+        : (status.error ?? undefined);
+  const signedInAs = account === null ? undefined : `${account.name} · ${account.email}`;
   return (
     <SettingsSection
       separated
-      title={props.title(m(TEAMS_TITLE))}
+      title={props.title(teamsAccountTitle({ machine, chosen }, m))}
       problem={problem}
-      footer={[
-        m(TEAMS_DESCRIPTION),
-        teamsSenderNote(sender, environmentId, m),
-        ...(locked && managedPolicy
-          ? [gt`Managed by ${{ organization: managedPolicy.organization }}.`]
-          : props.projectScoped
-            ? [gt`This applies to the whole environment. Select All projects to change it.`]
-            : []),
-      ].join(" ")}
+      footer={account === null ? teamsAccountNote(machine, m) : undefined}
     >
-      {disabled ? (
-        row
-      ) : (
-        <Menu
-          actions={senders.map(({ id, label }) => ({
-            id: id ?? OFF,
-            title: label,
-            state: id === sendFrom ? "on" : "off",
-          }))}
-          onPressAction={({ nativeEvent }) => {
-            const next = senders.find(({ id }) => (id ?? OFF) === nativeEvent.event);
-            if (next === undefined) return;
-            void update({ environmentId, input: { patch: { teams: { sendFrom: next.id } } } });
-          }}
-        >
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={gt`${{ label: gt`Send from` }}, ${{ value: sender.label }}`}
-            className="active:opacity-70"
-          >
-            {row}
-          </Pressable>
-        </Menu>
-      )}
-      {account !== null ? (
+      {action === "sign-out" ? (
         <ListActionRow
           icon="person.crop.circle"
           label={gt`Sign out`}
-          description={`${account.name} · ${account.email}`}
+          description={signedInAs}
           disabled={!canSignIn}
           onPress={() => void signOut(target)}
         />
-      ) : sendFrom !== environmentId ? null : state.status === "waiting" ? (
+      ) : action === "turn-on" ? (
+        <ListActionRow
+          icon="person.crop.circle"
+          label={gt`Turn on sending`}
+          description={signedInAs}
+          disabled={!canSignIn}
+          onPress={() => void turnOn()}
+        />
+      ) : action === "cancel" && state.status === "waiting" ? (
         <ListActionRow
           icon="safari"
           label={gt`Copy code & open Microsoft`}
@@ -147,15 +213,19 @@ export function TeamsSection(props: {
         <ListActionRow
           icon="person.crop.circle"
           label={gt`Sign in with Microsoft`}
-          description={gt`Messages go out under the account you sign in with.`}
           disabled={!canSignIn || status.data === null}
           loading={state.status === "starting"}
           onPress={() =>
-            void runTeamsSignIn({ start: () => start(target), wait: () => wait(target), setState })
+            void runTeamsSignIn({
+              start: () => start(target),
+              wait: () => wait(target),
+              onSignedIn: reach === "off" ? turnOn : undefined,
+              setState,
+            })
           }
         />
       )}
-      {account === null && state.status === "waiting" ? (
+      {action === "cancel" ? (
         <ListActionRow
           icon="xmark"
           label={gt`Cancel`}

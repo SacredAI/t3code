@@ -4,6 +4,10 @@ import {
   runTeamsSignIn,
   TEAMS_DESCRIPTION,
   TEAMS_TITLE,
+  teamsAccountAction,
+  teamsAccountNote,
+  teamsAccountTitle,
+  teamsMachineReach,
   teamsSenderNote,
   teamsSenders,
   type TeamsSignInState,
@@ -13,6 +17,7 @@ import { T, useGT, useMessages } from "gt-react";
 import { useState } from "react";
 
 import { useLinkedEnvironments } from "~/state/peerLinks";
+import { environmentPresentations } from "~/state/presentation";
 import { useEnvironmentQuery } from "~/state/query";
 import { serverEnvironment } from "~/state/server";
 import { teamsEnvironment } from "~/state/teams";
@@ -73,32 +78,51 @@ export function TeamsSettings({
           </Select>
         }
       />
-      <TeamsAccountRow environmentId={environmentId} sendsHere={sendFrom === environmentId} />
+      {sendFrom !== null && sendFrom !== environmentId ? (
+        <TeamsAccountRow key={sendFrom} environmentId={sendFrom} machine={sender.label} chosen />
+      ) : null}
+      <TeamsAccountRow
+        environmentId={environmentId}
+        machine={null}
+        chosen={sendFrom === environmentId}
+      />
     </SettingsSection>
   );
 }
 
+/** A machine's Microsoft sign-in, managed over this app's own connection to that machine. */
 function TeamsAccountRow({
   environmentId,
-  sendsHere,
+  machine,
+  chosen,
 }: {
   readonly environmentId: EnvironmentId;
-  readonly sendsHere: boolean;
+  /** The linked machine's name, or null for the one these settings are for. */
+  readonly machine: string | null;
+  readonly chosen: boolean;
 }) {
   const gt = useGT();
   const m = useMessages();
+  const reach = useAtomValue(
+    environmentPresentations.presentationAtom(environmentId),
+    (presentation) => teamsMachineReach(environmentId, presentation),
+  );
   const status = useEnvironmentQuery(teamsEnvironment.status({ environmentId, input: {} }));
   const canSignIn = useAtomValue(teamsEnvironment.startSignIn.permissionAtom(environmentId));
   const start = useAtomCommand(teamsEnvironment.startSignIn, { reportFailure: false });
   const wait = useAtomCommand(teamsEnvironment.waitForSignIn, { reportFailure: false });
   const cancel = useAtomCommand(teamsEnvironment.cancelSignIn, { reportFailure: false });
   const signOut = useAtomCommand(teamsEnvironment.signOut);
+  const updateSettings = useAtomCommand(serverEnvironment.updateSettings);
   const [state, setState] = useState<TeamsSignInState>({ status: "idle" });
   const account = status.data?.account ?? null;
+  const action = teamsAccountAction({ account, chosen, reach, state });
   // A machine that no longer sends still shows a sign-in it holds, so it can be removed.
-  if (!sendsHere && account === null) return null;
+  if (action === null || (machine !== null && reach === "unreachable")) return null;
 
   const target = { environmentId, input: {} };
+  const turnOn = () =>
+    updateSettings({ environmentId, input: { patch: { teams: { sendFrom: environmentId } } } });
   const problem =
     state.status === "failed"
       ? (thrownErrorMessage(state.error, m) ?? String(state.error))
@@ -106,13 +130,13 @@ function TeamsAccountRow({
   return (
     <SettingsRow
       serverScoped
-      title={<T>Microsoft account</T>}
+      title={teamsAccountTitle({ machine, chosen }, m)}
       description={
         account !== null
           ? gt`Signed in as ${{ account: `${account.name} · ${account.email}` }}`
           : state.status === "waiting"
             ? gt`Enter this code at Microsoft to finish signing in.`
-            : gt`Messages go out under the account you sign in with.`
+            : teamsAccountNote(machine, m)
       }
       status={
         problem && account === null ? (
@@ -122,7 +146,7 @@ function TeamsAccountRow({
         ) : undefined
       }
       control={
-        account !== null ? (
+        action === "sign-out" ? (
           <Button
             size="sm"
             variant="outline"
@@ -131,7 +155,11 @@ function TeamsAccountRow({
           >
             <T>Sign out</T>
           </Button>
-        ) : state.status === "waiting" ? (
+        ) : action === "turn-on" ? (
+          <Button size="sm" disabled={!canSignIn} onClick={() => void turnOn()}>
+            <T>Turn on sending</T>
+          </Button>
+        ) : action === "cancel" ? (
           <Button
             size="sm"
             variant="ghost"
@@ -150,6 +178,7 @@ function TeamsAccountRow({
               void runTeamsSignIn({
                 start: () => start(target),
                 wait: () => wait(target),
+                onSignedIn: reach === "off" ? turnOn : undefined,
                 setState,
               })
             }
@@ -160,7 +189,7 @@ function TeamsAccountRow({
         )
       }
     >
-      {account === null && state.status === "waiting" ? (
+      {action === "cancel" && state.status === "waiting" ? (
         <div className="mt-3">
           <DeviceCodePrompt prompt={state.prompt} openLabel={<T>Copy code & open Microsoft</T>} />
         </div>

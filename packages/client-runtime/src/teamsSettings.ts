@@ -3,6 +3,7 @@ import type { ServerConfig } from "@t3tools/contracts/server";
 import type { TeamsAccount, TeamsSignInPrompt } from "@t3tools/contracts/teams";
 import { mSource, msg, type M } from "gt-i18n";
 
+import type { EnvironmentPresentation } from "./connection/presentation.ts";
 import { type AtomCommandResult, squashAtomCommandFailure } from "./state/runtime.ts";
 
 export const TEAMS_TITLE = msg("Microsoft Teams");
@@ -51,7 +52,7 @@ export function teamsSenderNote(
   return sender.id === environmentId
     ? resolve(msg("Machines linked to this one with full access can send from it too."))
     : resolve(
-        msg`Sign in to Teams on ${{ machine: sender.label }}, and link this machine to it with full access.`,
+        msg`Needs a Teams sign-in on ${{ machine: sender.label }} and a full-access link to it from this machine.`,
       );
 }
 
@@ -61,10 +62,61 @@ export type TeamsSignInState =
   | { readonly status: "waiting"; readonly prompt: TeamsSignInPrompt }
   | { readonly status: "failed"; readonly error: unknown };
 
+/**
+ * What this app can do about a machine's sending. One that is `off` refuses to send for the
+ * machines linked to it, even while it is signed in.
+ */
+export type TeamsMachineReach = "unreachable" | "off" | "sending";
+
+export function teamsMachineReach(
+  environmentId: EnvironmentId,
+  presentation: Pick<EnvironmentPresentation, "connection" | "serverConfig"> | null,
+): TeamsMachineReach {
+  const config = presentation?.connection.phase === "connected" ? presentation.serverConfig : null;
+  if (config?.environment.capabilities.teams !== true) return "unreachable";
+  return config.settings.teams.sendFrom === environmentId ? "sending" : "off";
+}
+
+/** What a machine's account offers. `chosen` is whether these settings send from that machine. */
+export function teamsAccountAction(input: {
+  readonly account: TeamsAccount | null;
+  readonly chosen: boolean;
+  readonly reach: TeamsMachineReach;
+  readonly state: TeamsSignInState;
+}): "sign-in" | "cancel" | "turn-on" | "sign-out" | null {
+  const waiting = input.state.status === "waiting";
+  if (input.account === null) return !input.chosen ? null : waiting ? "cancel" : "sign-in";
+  // A sign-in that just finished turns the machine on by itself.
+  return input.chosen && input.reach === "off" && !waiting ? "turn-on" : "sign-out";
+}
+
+/** `machine` names a linked machine; null is the one these settings are for. */
+export function teamsAccountTitle(
+  input: { readonly machine: string | null; readonly chosen: boolean },
+  resolve: M = mSource,
+): string {
+  if (input.machine !== null) {
+    return resolve(msg`Microsoft account on ${{ machine: input.machine }}`);
+  }
+  return resolve(
+    input.chosen ? msg("Microsoft account") : msg("Microsoft account on this machine"),
+  );
+}
+
+export function teamsAccountNote(machine: string | null, resolve: M = mSource): string {
+  return machine === null
+    ? resolve(msg("Messages go out under the account you sign in with."))
+    : resolve(
+        msg`Messages go out under the account you sign in with. Agents on ${{ machine }} can send too.`,
+      );
+}
+
 /** Starts a sign-in and follows it to its end, however long the user takes to approve it. */
 export async function runTeamsSignIn(input: {
   readonly start: () => Promise<AtomCommandResult<TeamsSignInPrompt, unknown>>;
   readonly wait: () => Promise<AtomCommandResult<TeamsAccount, unknown>>;
+  /** Runs before the sign-in shows as finished. */
+  readonly onSignedIn?: (() => Promise<unknown>) | undefined;
   readonly setState: (update: (current: TeamsSignInState) => TeamsSignInState) => void;
 }): Promise<void> {
   input.setState(() => ({ status: "starting" }));
@@ -76,6 +128,7 @@ export async function runTeamsSignIn(input: {
   const prompt = started.value;
   input.setState(() => ({ status: "waiting", prompt }));
   const finished = await input.wait();
+  if (finished._tag === "Success") await input.onSignedIn?.();
   // A cancel or a newer attempt owns the state by now.
   input.setState((current) =>
     current.status !== "waiting" || current.prompt !== prompt
