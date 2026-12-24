@@ -22,11 +22,13 @@ export function useComposerTeamsChats(
 ): ReadonlyArray<TeamsChat> {
   const tagsTeams = tagsTeamsChats(useEnvironmentServerConfig(environmentId));
   const canTagTeams = useEnvironmentScope(environmentId, AuthOrchestrationOperateScope);
+  const target = tagsTeams && canTagTeams ? environmentId : null;
+  const latest = useEnvironmentQuery(target === null ? null : teamsEnvironment.latestChats(target));
   const settledQuery = useDebouncedValue(query.trim().slice(0, 200), CHAT_SEARCH_DEBOUNCE_MS);
   const found = useEnvironmentQuery(
-    environmentId !== null && tagsTeams && canTagTeams && settledQuery !== "" && query !== ""
-      ? teamsEnvironment.chats({ environmentId, input: { query: settledQuery } })
+    target !== null && settledQuery !== "" && query !== ""
+      ? teamsEnvironment.chats({ environmentId: target, input: { query: settledQuery } })
       : null,
   );
-  return found.data?.chats ?? NO_CHATS;
+  return found.data?.chats ?? latest.data?.chats ?? NO_CHATS;
 }

@@ -158,6 +158,9 @@ export function useComposerMenuItems({
     // An answer to an agent's question goes to that agent as it is, not to Teams.
     questionAttachmentTarget === null;
   const canTagTeams = useEnvironmentScope(environmentId, AuthOrchestrationOperateScope);
+  const latestTeamsChats = useEnvironmentQuery(
+    tagsTeams && canTagTeams ? teamsEnvironment.latestChats(environmentId) : null,
+  );
   const teamsQuery = useDebouncedValue(pathTriggerQuery.trim().slice(0, 200), 180);
   const teamsChats = useEnvironmentQuery(
     isPathTrigger && tagsTeams && canTagTeams && teamsQuery !== ""
@@ -265,7 +268,10 @@ export function useComposerMenuItems({
             )
           : []),
         ...matchComposerTeamsChatItems(
-          { chats: teamsChats.data?.chats ?? [], query: composerTrigger.query },
+          {
+            chats: teamsChats.data?.chats ?? latestTeamsChats.data?.chats ?? [],
+            query: composerTrigger.query,
+          },
           messages,
         ),
         ...matchComposerModelItems({

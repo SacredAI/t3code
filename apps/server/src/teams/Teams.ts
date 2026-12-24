@@ -19,8 +19,10 @@ import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Base64 from "effect/encoding/Base64";
 import * as Exit from "effect/Exit";
+import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
+import * as Ref from "effect/Ref";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 import * as HttpClient from "effect/http/HttpClient";
@@ -39,7 +41,7 @@ const PAGE_SIZE = 50;
 const CHAT_PAGES = 4;
 const MESSAGE_PAGES = 4;
 const CHATS_RETURNED = 20;
-// Tagging a chat searches as the user types, and Graph takes seconds to list them.
+// Graph takes up to ten seconds to list them.
 const CHATS_FRESH_FOR = Duration.minutes(1);
 const READ_CONCURRENCY = 5;
 const MESSAGE_TEXT_LENGTH = 4_000;
@@ -202,6 +204,11 @@ export class Teams extends Context.Service<
      * an email address the one-on-one chat with that person, however old.
      */
     readonly chats: (query: string) => Effect.Effect<ReadonlyArray<TeamsChat>, TeamsError>;
+    /**
+     * `chats` for a picker that searches as the user types: it answers from the last list, however
+     * old, and reads a new one behind it. Only the first call waits for Graph.
+     */
+    readonly knownChats: (query: string) => Effect.Effect<ReadonlyArray<TeamsChat>, TeamsError>;
     /** A chat with everyone in it. */
     readonly recipient: (chatId: string) => Effect.Effect<TeamsRecipient, TeamsError>;
     readonly channels: (query: string) => Effect.Effect<TeamsChannelsResult, TeamsError>;
@@ -224,6 +231,7 @@ export class Teams extends Context.Service<
 const make = Effect.gen(function* () {
   const httpClient = yield* HttpClient.HttpClient;
   const signIn = yield* TeamsSignIn.TeamsSignIn;
+  const scope = yield* Effect.scope;
 
   const get = Effect.fn("Teams.get")(function* (url: string) {
     const { accessToken } = yield* signIn.access;
@@ -273,11 +281,22 @@ const make = Effect.gen(function* () {
     );
     return { chats: items.flatMap((chat) => chatOf(chat, userId) ?? []), more };
   });
-  // Keyed by user, so signing in as someone else never shows the last one's chats.
-  const recent = yield* Cache.makeWith((userId: string) => listChats(userId, CHAT_PAGES), {
-    capacity: 1,
-    timeToLive: (exit) => (Exit.isSuccess(exit) ? CHATS_FRESH_FOR : Duration.zero),
-  });
+  // Both name their user, so signing in as someone else never shows the last one's chats.
+  const known = yield* Ref.make<
+    { readonly userId: string; readonly chats: ReadonlyArray<TeamsChat> } | undefined
+  >(undefined);
+  const recent = yield* Cache.makeWith(
+    (userId: string) =>
+      listChats(userId, CHAT_PAGES).pipe(
+        Effect.map(({ chats }) => chats),
+        Effect.tap((chats) => Ref.set(known, { userId, chats })),
+        Effect.tapError((error) => Effect.logWarning("Could not list Teams chats", error)),
+      ),
+    {
+      capacity: 1,
+      timeToLive: (exit) => (Exit.isSuccess(exit) ? CHATS_FRESH_FOR : Duration.zero),
+    },
+  );
 
   const chatWith = Effect.fn("Teams.chatWith")(function* (email: string, userId: string) {
     const filter = `chatType eq 'oneOnOne' and members/any(m:m/microsoft.graph.aadUserConversationMember/email eq '${email.replaceAll("'", "''")}')`;
@@ -289,6 +308,18 @@ const make = Effect.gen(function* () {
       (found) => found.length > 0,
     );
     return items.flatMap((chat) => chatOf(chat, userId) ?? []);
+  });
+
+  const findChats = Effect.fn("Teams.findChats")(function* (
+    chats: ReadonlyArray<TeamsChat>,
+    query: string,
+    userId: string,
+  ) {
+    const found = searchTeamsChats(chats, query).slice(0, CHATS_RETURNED);
+    const email = query.trim();
+    return EMAIL.test(email) && !found.some(({ type }) => type === "oneOnOne")
+      ? [...(yield* chatWith(email, userId)), ...found]
+      : found;
   });
 
   const recipient = Effect.fn("Teams.recipient")(function* (chatId: string) {
@@ -441,12 +472,15 @@ const make = Effect.gen(function* () {
   return Teams.of({
     chats: Effect.fn("Teams.chats")(function* (query) {
       const { userId } = yield* signIn.access;
-      const { chats } = yield* Cache.get(recent, userId);
-      const found = searchTeamsChats(chats, query).slice(0, CHATS_RETURNED);
-      const email = query.trim();
-      return EMAIL.test(email) && !found.some(({ type }) => type === "oneOnOne")
-        ? [...(yield* chatWith(email, userId)), ...found]
-        : found;
+      return yield* findChats(yield* Cache.get(recent, userId), query, userId);
+    }),
+    knownChats: Effect.fn("Teams.knownChats")(function* (query) {
+      const { userId } = yield* signIn.access;
+      // Outlives this call, so a picker closed early still leaves the list for the next one.
+      const reading = yield* Effect.forkIn(Cache.get(recent, userId), scope);
+      const last = yield* Ref.get(known);
+      const chats = last?.userId === userId ? last.chats : yield* Fiber.join(reading);
+      return yield* findChats(chats, query, userId);
     }),
     recipient,
     channels,

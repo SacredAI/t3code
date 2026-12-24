@@ -21,12 +21,18 @@ export function createTeamsEnvironmentAtoms<R, E>(
     { environmentId }: { readonly environmentId: EnvironmentId },
     registry: AtomRegistry.AtomRegistry,
   ) => Effect.sync(() => registry.refresh(status({ environmentId, input: {} })));
+  const chats = createEnvironmentRpcQueryAtomFamily(runtime, {
+    label: "environment-data:teams:chats",
+    tag: WS_METHODS.teamsChats,
+  });
   return {
     status,
-    chats: createEnvironmentRpcQueryAtomFamily(runtime, {
-      label: "environment-data:teams:chats",
-      tag: WS_METHODS.teamsChats,
-    }),
+    chats,
+    /**
+     * Mounted with a composer, not with its `@` picker: the first read of a user's chats takes
+     * seconds, and this has the machine that sends do it before they type a name.
+     */
+    latestChats: (environmentId: EnvironmentId) => chats({ environmentId, input: { query: "" } }),
     startSignIn: createEnvironmentRpcCommand(runtime, {
       label: "environment-data:teams:sign-in-start",
       tag: WS_METHODS.teamsSignInStart,

@@ -166,6 +166,17 @@ const TeamsSendTool = Tool.make("teams_send", {
 
 // What a linked machine's own tools above call here, on the machine that is signed in.
 
+// The composer's `@` picker there. `teams_chats` would hold it up while Graph lists the chats.
+const TeamsKnownChatsTool = Tool.make("teams_known_chats", {
+  ...shared,
+  description: "Find the user's Microsoft Teams chats in the last list read.",
+  parameters: Schema.Struct({ query: Schema.String }),
+  success: TeamsChatsResult,
+})
+  .annotate(Tool.Readonly, true)
+  .annotate(Tool.Destructive, false)
+  .annotate(McpSchema.EnabledWhen, McpInvocationContext.linkedCallersOnly);
+
 // The machine that asks for approval names the chat by this one's answer, never by the agent's.
 const TeamsChatTool = Tool.make("teams_chat", {
   ...shared,
@@ -204,6 +215,7 @@ export const TeamsToolkit = Toolkit.make(
   TeamsMessagesTool,
   TeamsPictureTool,
   TeamsSendTool,
+  TeamsKnownChatsTool,
   TeamsChatTool,
   TeamsPictureDataTool,
   TeamsDeliverTool,

@@ -20,12 +20,12 @@ export const make = Effect.gen(function* () {
     const { sendFrom } = (yield* settings.getSettings.pipe(Effect.mapError(unavailable))).teams;
     if (sendFrom === null) return { chats: [] };
     if (sendFrom === (yield* environment.getEnvironmentId)) {
-      return { chats: yield* teams.chats(query) };
+      return { chats: yield* teams.knownChats(query) };
     }
     return yield* peers
       .call({
         environmentId: sendFrom,
-        tool: "teams_chats",
+        tool: "teams_known_chats",
         arguments: { query },
         // The user asks, not an agent, so no agent's modes narrow the link.
         limits: { runtimeMode: "full-access", interactionMode: "default" },

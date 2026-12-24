@@ -490,6 +490,7 @@ const T3_MCP_TOOL_DEFINITIONS = {
   html_render: tool(["Render", "Rendering", "Rendered", "an HTML page"], "html-render"),
   send_to_user: tool(["Send", "Sending", "Sent", "a message"], "send-to-user"),
   teams_chats: tool(["Find", "Finding", "Found", "Teams chats"], "teams-chats"),
+  teams_known_chats: tool(["Search", "Searching", "Searched", "Teams chats"], "teams-chats"),
   teams_chat: tool(["Read", "Reading", "Read", "a Teams chat"], "teams-chats"),
   teams_channels: tool(["List", "Listing", "Listed", "Teams channels"], "teams-chats"),
   teams_messages: tool(["Read", "Reading", "Read", "Teams messages"], "teams-read"),

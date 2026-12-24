@@ -6,6 +6,7 @@ import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import { teamsChatUrl } from "@t3tools/shared/teamsChats";
 import { teamsMessageBody } from "@t3tools/shared/teamsMessage";
 import * as McpProviderSessions from "@t3tools/provider-core/server/McpProviderSessions";
+import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Base64 from "effect/encoding/Base64";
 import * as Base64Url from "effect/encoding/Base64Url";
@@ -93,11 +94,15 @@ const grant = (accessToken: string) => ({
 /** Microsoft's sign-in service and Graph, which keep what was posted to them. */
 const makeMicrosoft = () => {
   const sent: Array<{ readonly authorization: string | undefined; readonly body: unknown }> = [];
-  const state = { refresh: { status: 200, body: grant("second") as object } };
+  const state = {
+    refresh: { status: 200, body: grant("second") as object },
+    chats: [riley, standup, blocked, quiet] as ReadonlyArray<object>,
+    beforeChats: Effect.void as Effect.Effect<void>,
+  };
   const json = (body: unknown, status = 200) => new Response(encodeJson(body), { status });
   const decodeJson = Schema.decodeUnknownSync(Schema.fromJsonString(Schema.Unknown));
   const client = HttpClient.make((request) =>
-    Effect.sync(() => {
+    Effect.map(request.url.includes("/me/chats") ? state.beforeChats : Effect.void, () => {
       const text =
         request.body._tag === "Uint8Array" ? new TextDecoder().decode(request.body.body) : "";
       const answer = () => {
@@ -120,7 +125,7 @@ const makeMicrosoft = () => {
           return json({ id: "message-1" }, 201);
         }
         const path = decodeURIComponent(new URL(request.url).pathname);
-        if (path.endsWith("/me/chats")) return json({ value: [riley, standup, blocked, quiet] });
+        if (path.endsWith("/me/chats")) return json({ value: state.chats });
         if (path.endsWith("/members")) return json({ value: riley.members });
         if (path.endsWith("/messages")) {
           const found = messages[path.split("/").at(-2) ?? ""];
@@ -403,6 +408,26 @@ it.effect("asks here, then sends over the link to the machine that is signed in"
     expect(calls.at(-1)).toEqual(["teams_deliver", mini, outgoing]);
     expect(microsoft.sent).toEqual([]);
   }).pipe(Effect.provide(harnessLayer(microsoft, mini)));
+});
+
+it.effect("tags from the last list at once, and reads a new one behind it", () => {
+  const microsoft = makeMicrosoft();
+  return Effect.gen(function* () {
+    yield* signIn;
+    const teams = yield* Teams.Teams;
+    const names = teams
+      .knownChats("standup")
+      .pipe(Effect.map((chats) => chats.map(({ name }) => name)));
+    expect(yield* names).toEqual(["Standup"]);
+    yield* TestClock.adjust("10 minutes");
+    microsoft.state.chats = [{ ...standup, topic: "Standup, renamed" }];
+    const listed = yield* Deferred.make<void>();
+    microsoft.state.beforeChats = Deferred.await(listed);
+    expect(yield* names).toEqual(["Standup"]);
+    yield* Deferred.succeed(listed, undefined);
+    yield* teams.chats("");
+    expect(yield* names).toEqual(["Standup, renamed"]);
+  }).pipe(Effect.provide(harnessLayer(microsoft)));
 });
 
 it.effect("searches recent chats and says what it could not read", () => {

@@ -318,6 +318,13 @@ export const layer = McpToolAccess.toLayer(TeamsToolkit, {
       }),
     { linkedCallers: { refused: "send Teams messages without asking its own user" } },
   ),
+  teams_known_chats: McpToolAccess.reads(({ query }) =>
+    Effect.gen(function* () {
+      yield* linkedOnly;
+      const teams = yield* Teams.Teams;
+      return { chats: yield* teams.knownChats(query).pipe(Effect.mapError(failure)) };
+    }),
+  ),
   teams_chat: McpToolAccess.reads(({ chatId }) =>
     Effect.gen(function* () {
       yield* linkedOnly;

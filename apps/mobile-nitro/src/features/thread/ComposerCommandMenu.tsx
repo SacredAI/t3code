@@ -557,7 +557,14 @@ function useTeamsChats(environmentId: EnvironmentId, query: string | null) {
       ? teamsEnvironment.chats({ environmentId, input: { query: settled } })
       : NO_TEAMS_CHATS,
   );
-  return AsyncResult.getOrElse(result, () => null)?.chats ?? [];
+  const latest = useAtomValue(
+    canTagTeams && query !== null ? teamsEnvironment.latestChats(environmentId) : NO_TEAMS_CHATS,
+  );
+  return (
+    AsyncResult.getOrElse(result, () => null)?.chats ??
+    AsyncResult.getOrElse(latest, () => null)?.chats ??
+    []
+  );
 }
 
 /**
@@ -1151,6 +1158,19 @@ export const ComposerCommandMenu = memo(
         unmount?.();
       };
     }, [environmentId, instanceId, cwd, open]);
+    const canTagTeams = useEnvironmentScope(environmentId, AuthOrchestrationOperateScope);
+    const tagsTeams = tagsTeamsChats(picks.config);
+    useEffect(() => {
+      if (!tagsTeams || !canTagTeams) return;
+      let unmount: (() => void) | null = null;
+      const timer = setTimeout(() => {
+        unmount = appAtomRegistry.mount(teamsEnvironment.latestChats(environmentId));
+      }, WORKSPACE_REFRESH_DEFER_MS);
+      return () => {
+        clearTimeout(timer);
+        unmount?.();
+      };
+    }, [environmentId, tagsTeams, canTagTeams]);
     if (props.trigger === null) return null;
     return (
       <MenuPopover
@@ -1165,7 +1185,7 @@ export const ComposerCommandMenu = memo(
         hasThread={props.hasThread}
         local={local}
         mentionsEnvironments={offersLinkedEnvironments(picks.config)}
-        tagsTeams={tagsTeamsChats(picks.config)}
+        tagsTeams={tagsTeams}
         projectId={picks.config && project ? project.id : null}
         repository={project?.repositoryIdentity?.displayName ?? null}
         expandsSkillText={props.expandsSkillText}
@@ -1180,6 +1200,7 @@ export const ComposerCommandMenu = memo(
       return (
         previous.cwd === next.cwd &&
         previous.picks.selection?.instanceId === next.picks.selection?.instanceId &&
+        tagsTeamsChats(previous.picks.config) === tagsTeamsChats(next.picks.config) &&
         previous.threadRef.environmentId === next.threadRef.environmentId &&
         previous.threadRef.threadId === next.threadRef.threadId
       );
