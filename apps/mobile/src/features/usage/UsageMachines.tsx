@@ -4,7 +4,8 @@ import {
   type MachineLoad,
   type MachineLoadView,
 } from "@t3tools/client-runtime/state/machine-load";
-import { AuthOrchestrationOperateScope, type EnvironmentId } from "@t3tools/contracts";
+import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import { formatBytes } from "@t3tools/shared/formatBytes";
 import { useGT, useMessages } from "gt-react-native";
 import { useState } from "react";

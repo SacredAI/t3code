@@ -1,6 +1,6 @@
 import { useNavigation } from "@react-navigation/native";
 import { scopedThreadKey } from "../../lib/scopedEntities";
-import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
+import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import { replaceComposerContextReferences } from "@t3tools/shared/composerContextReferences";
 import { passageReviewCommentTarget } from "@t3tools/shared/reviewCommentFormat";
 import {

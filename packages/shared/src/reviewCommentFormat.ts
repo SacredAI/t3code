@@ -5,8 +5,8 @@ import {
   type ComposerContextId,
   type ReviewCommentContextRecord,
   type ReviewCommentPassage,
-  type TypstSource,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/composerContext";
+import type { TypstSource } from "@t3tools/contracts/typst";
 
 import { sanitizeComposerContextLabel } from "./composerContextReferences.ts";
 import {

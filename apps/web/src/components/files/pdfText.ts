@@ -1,4 +1,4 @@
-import type { ReviewCommentPassage } from "@t3tools/contracts";
+import type { ReviewCommentPassage } from "@t3tools/contracts/composerContext";
 import type { PDFDocumentProxy } from "pdfjs-dist";
 
 /** How much text tells one place from others, short enough to outlast an edit further along. */

@@ -1,4 +1,4 @@
-import { InstalledBrowser } from "@t3tools/contracts";
+import { InstalledBrowser } from "@t3tools/contracts/settings";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";

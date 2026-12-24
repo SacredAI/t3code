@@ -1,10 +1,10 @@
 import { RegistryContext } from "@effect/atom-react";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import {
   REVIEW_BRANCH_COMMITS_MAX_LIMIT,
   REVIEW_BRANCH_COMMITS_PAGE_SIZE,
-  type EnvironmentId,
   type ReviewBranchCommitsResult,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/review";
 import { useContext, useState } from "react";
 import type { MessageResolver } from "~/i18n/messages";
 import { useEnvironmentQuery } from "~/state/query";

@@ -1,5 +1,6 @@
 import { useAtomValue } from "@effect/atom-react";
-import type { EnvironmentId, PullRequestDetailView, PullRequestRef } from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { PullRequestDetailView, PullRequestRef } from "@t3tools/contracts/pullRequest";
 import {
   type AtomCommandResult,
   squashAtomCommandFailure,

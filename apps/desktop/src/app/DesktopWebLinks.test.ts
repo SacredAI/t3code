@@ -4,7 +4,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 
-import { DEFAULT_CLIENT_SETTINGS, type ClientSettings } from "@t3tools/contracts";
+import { DEFAULT_CLIENT_SETTINGS, type ClientSettings } from "@t3tools/contracts/settings";
 
 import * as ElectronShell from "../electron/ElectronShell.ts";
 import * as DesktopClientSettings from "../settings/DesktopClientSettings.ts";

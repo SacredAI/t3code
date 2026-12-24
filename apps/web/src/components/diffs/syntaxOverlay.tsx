@@ -1,13 +1,13 @@
 import { useAtomValue } from "@effect/atom-react";
 import type { FileDiffMetadata } from "@pierre/diffs";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { PullRequestRef } from "@t3tools/contracts/pullRequest";
 import type {
-  EnvironmentId,
-  PullRequestRef,
   ReviewDiffPreviewSource,
   ReviewSyntaxLine,
   ReviewSyntaxOverlay,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/review";
 import * as Cause from "effect/Cause";
 import * as Atom from "effect/reactivity/Atom";
 import { useGT, useMessages } from "gt-react";

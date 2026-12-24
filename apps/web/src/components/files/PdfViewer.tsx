@@ -13,7 +13,7 @@ import {
 import { PasswordResponses, TextLayer, type PDFDocumentProxy } from "pdfjs-dist";
 import { flushSync } from "react-dom";
 import { useMessages, msg, useGT, plural, part } from "gt-react";
-import type { ResolvedKeybindingsConfig } from "@t3tools/contracts";
+import type { ResolvedKeybindingsConfig } from "@t3tools/contracts/keybindings";
 import { DEFAULT_RESOLVED_KEYBINDINGS } from "@t3tools/shared/keybindings";
 
 import { ChevronDownIcon, ChevronUpIcon, MinusIcon, PlusIcon, XIcon } from "lucide-react";

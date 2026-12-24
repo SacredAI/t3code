@@ -4,7 +4,7 @@ import {
   type ReviewSyntaxOverlay,
   type ReviewSyntaxLine,
   type ReviewSyntaxRange,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/review";
 import * as Cache from "effect/Cache";
 import * as Context from "effect/Context";
 import * as Duration from "effect/Duration";

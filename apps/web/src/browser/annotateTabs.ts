@@ -1,4 +1,4 @@
-import type { PreviewSessionSnapshot } from "@t3tools/contracts";
+import type { PreviewSessionSnapshot } from "@t3tools/contracts/preview";
 import { create } from "zustand";
 
 /** By runtime tab id, the tabs where the person or an agent turned Annotate on or off. */

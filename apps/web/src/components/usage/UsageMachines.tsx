@@ -5,8 +5,9 @@ import {
   type MachineLoad,
   type MachineLoadView,
 } from "@t3tools/client-runtime/state/machine-load";
-import { AuthOrchestrationOperateScope, type EnvironmentId } from "@t3tools/contracts";
-import { Atom } from "effect/reactivity";
+import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import * as Atom from "effect/reactivity/Atom";
 import { useGT, useMessages } from "gt-react";
 import { TriangleAlertIcon, WrenchIcon } from "lucide-react";
 import { useState } from "react";

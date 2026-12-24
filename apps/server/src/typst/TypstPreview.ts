@@ -4,7 +4,7 @@ import {
   TypstPreviewError,
   type TypstPreviewState,
   type TypstSource,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/typst";
 import * as NodeSocket from "@effect/platform-node/NodeSocket";
 import * as Cache from "effect/Cache";
 import * as Cause from "effect/Cause";

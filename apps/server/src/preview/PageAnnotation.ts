@@ -3,7 +3,7 @@ import type {
   PreviewAnnotationRect,
   PreviewAnnotationScreenshot,
   PreviewAnnotationSubmission,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/ipc";
 import type { CDPSession } from "playwright-core";
 
 import { annotationOverlay } from "./annotationOverlay.ts";

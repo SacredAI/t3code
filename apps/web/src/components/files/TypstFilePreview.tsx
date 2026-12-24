@@ -1,5 +1,7 @@
 import { resolveAssetUrl } from "@t3tools/client-runtime/state/assets";
-import type { EnvironmentId, ProjectId, ScopedThreadRef, TypstSource } from "@t3tools/contracts";
+import type { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
+import type { TypstSource } from "@t3tools/contracts/typst";
 import {
   buildReviewCommentContextRecord,
   passageReviewCommentTarget,

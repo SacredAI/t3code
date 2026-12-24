@@ -1,6 +1,6 @@
 // oxlint-disable effecttsgo/node-builtin-import -- This platform boundary asks macOS for its browsers and opens links in them.
 import * as NodeChildProcess from "node:child_process";
-import { InstalledBrowser } from "@t3tools/contracts";
+import { InstalledBrowser } from "@t3tools/contracts/settings";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 

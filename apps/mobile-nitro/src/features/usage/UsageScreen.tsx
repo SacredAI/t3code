@@ -2,7 +2,8 @@ import { useAtomValue } from "@effect/atom-react";
 import { selectMachines, type MachineLoad } from "@t3tools/client-runtime/state/machine-load";
 import { toggleUsageProvider } from "@t3tools/client-runtime/state/usage";
 import { usageProgress } from "@t3tools/client-runtime/state/usage-progress";
-import { type EnvironmentId, type UsageProviderKind } from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { UsageProviderKind } from "@t3tools/contracts/usage";
 import {
   enumerateDays,
   enumerateHourStarts,
@@ -23,7 +24,7 @@ import {
   type DailyTotals,
   type MergedUsage,
 } from "@t3tools/shared/usageMerge";
-import { Atom } from "effect/reactivity";
+import * as Atom from "effect/reactivity/Atom";
 import { msg, part, plural, type Msg } from "gt-i18n";
 import {
   type ReactNode,

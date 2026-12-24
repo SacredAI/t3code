@@ -1,4 +1,4 @@
-import type { TypstProblem } from "@t3tools/contracts";
+import type { TypstProblem } from "@t3tools/contracts/typst";
 import type { ComponentProps } from "react";
 
 import { FileSurfaceNotice } from "./fileSurfaceChrome";

@@ -1,4 +1,4 @@
-import type { TypstPoint, TypstProblem } from "@t3tools/contracts";
+import type { TypstPoint, TypstProblem } from "@t3tools/contracts/typst";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";

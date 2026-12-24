@@ -1,6 +1,6 @@
 // oxlint-disable effecttsgo/node-builtin-import -- This platform boundary starts the user's browser.
 import * as NodeChildProcess from "node:child_process";
-import type { InstalledBrowser } from "@t3tools/contracts";
+import type { InstalledBrowser } from "@t3tools/contracts/settings";
 import { type RegistryKey, WindowsRegistry } from "@t3tools/shared/managedPolicyFile";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";

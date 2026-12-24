@@ -1,14 +1,16 @@
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { ExecutionEnvironmentPlatform } from "@t3tools/contracts/environment";
 import {
   HOST_PRESSURE_KINDS,
-  type EnvironmentId,
-  type ExecutionEnvironmentPlatform,
   type HostPressure,
   type HostPressureKind,
   type HostPressureLevel,
   type HostResourcesSnapshot,
-  type ServerConfig,
-} from "@t3tools/contracts";
-import { AsyncResult, Atom, type AtomRegistry } from "effect/reactivity";
+} from "@t3tools/contracts/resourceTelemetry";
+import type { ServerConfig } from "@t3tools/contracts/server";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
+import * as Atom from "effect/reactivity/Atom";
+import type * as AtomRegistry from "effect/reactivity/AtomRegistry";
 import { msg, part, plural, type M } from "gt-i18n";
 
 import {

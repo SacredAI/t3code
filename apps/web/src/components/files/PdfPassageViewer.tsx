@@ -1,4 +1,4 @@
-import type { ReviewCommentPassage } from "@t3tools/contracts";
+import type { ReviewCommentPassage } from "@t3tools/contracts/composerContext";
 import { useGT } from "gt-react";
 import { MessageCircleIcon, Trash2Icon } from "lucide-react";
 import type { PDFDocumentProxy } from "pdfjs-dist";

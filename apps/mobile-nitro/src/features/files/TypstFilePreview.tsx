@@ -1,6 +1,6 @@
 import { useAtomValue } from "@effect/atom-react";
 import { runAtomCommand } from "@t3tools/client-runtime/state/runtime";
-import type { ScopedThreadRef } from "@t3tools/contracts";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import { passageReviewCommentTarget } from "@t3tools/shared/reviewCommentFormat";
 import {
   readTypstPageEvent,
@@ -8,7 +8,7 @@ import {
   typstPageState,
   typstPreviewPageUrl,
 } from "@t3tools/shared/typstPreviewPage";
-import { AsyncResult } from "effect/reactivity";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { msg } from "gt-i18n";
 import { useEffect, useRef, useState } from "react";
 import { type StackNavigationProp, useNavigation } from "nitro-ui-navigation";

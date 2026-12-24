@@ -1,4 +1,5 @@
-import type { ReviewCommentPassage, TypstPoint } from "@t3tools/contracts";
+import type { ReviewCommentPassage } from "@t3tools/contracts/composerContext";
+import type { TypstPoint } from "@t3tools/contracts/typst";
 import { clampReviewCommentShortString } from "@t3tools/shared/reviewCommentFormat";
 
 import { PDF_CONTEXT_LENGTH, pdfPassageStart, withoutSpace } from "./pdfText";

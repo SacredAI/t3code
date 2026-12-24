@@ -2,9 +2,8 @@ import {
   type ComposerContextRecord,
   ReviewCommentContextRecord,
   ReviewCommentPassage,
-  TypstPoint,
-  TypstPreviewState,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/composerContext";
+import { TypstPoint, TypstPreviewState } from "@t3tools/contracts/typst";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
