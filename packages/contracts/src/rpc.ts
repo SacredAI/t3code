@@ -521,7 +521,14 @@ import {
   SecretStorePastedResult,
 } from "./secretRequest.ts";
 import { AgentFeedbackAnswerInput, AgentFeedbackRequestError } from "./agentFeedback.ts";
-import { TeamsAccount, TeamsError, TeamsSignInPrompt, TeamsStatus } from "./teams.ts";
+import {
+  TeamsAccount,
+  TeamsChatsInput,
+  TeamsChatsResult,
+  TeamsError,
+  TeamsSignInPrompt,
+  TeamsStatus,
+} from "./teams.ts";
 import {
   ProjectCloneActionInput,
   ProjectCloneActionResult,
@@ -746,6 +753,7 @@ export const WS_METHODS = {
   secretsStorePasted: "secrets.storePasted",
   agentFeedbackAnswerRequest: "agentFeedback.answerRequest",
   teamsStatus: "teams.status",
+  teamsChats: "teams.chats",
   teamsSignInStart: "teams.signIn.start",
   teamsSignInWait: "teams.signIn.wait",
   teamsSignInCancel: "teams.signIn.cancel",
@@ -2809,6 +2817,13 @@ const WsTeamsStatusRpc = Rpc.make(WS_METHODS.teamsStatus, {
   error: TeamsRpcError,
 });
 
+// Chats to tag in a message: those of the machine this environment sends from.
+const WsTeamsChatsRpc = Rpc.make(WS_METHODS.teamsChats, {
+  payload: TeamsChatsInput,
+  success: TeamsChatsResult,
+  error: TeamsRpcError,
+});
+
 // The server finishes the sign-in on its own, so a client can leave meanwhile.
 const WsTeamsSignInStartRpc = Rpc.make(WS_METHODS.teamsSignInStart, {
   payload: Schema.Struct({}),
@@ -2992,6 +3007,7 @@ export const WsRpcGroup = RpcGroup.make(
   WsSecretsStorePastedRpc,
   WsAgentFeedbackAnswerRequestRpc,
   WsTeamsStatusRpc,
+  WsTeamsChatsRpc,
   WsTeamsSignInStartRpc,
   WsTeamsSignInWaitRpc,
   WsTeamsSignInCancelRpc,

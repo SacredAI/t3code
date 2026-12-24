@@ -156,6 +156,8 @@ export const RPC_REQUIRED_SCOPES = {
   [WS_METHODS.secretsStorePasted]: AuthOrchestrationOperateScope,
   [WS_METHODS.agentFeedbackAnswerRequest]: AuthOrchestrationOperateScope,
   [WS_METHODS.teamsStatus]: AuthOrchestrationReadScope,
+  // Who the user talks to: only for clients that could have an agent look it up.
+  [WS_METHODS.teamsChats]: AuthOrchestrationOperateScope,
   // Delivery logs hold request bodies, so they need the same scope as the URL.
   [WS_METHODS.scheduledTasksListWebhookDeliveries]: AuthOrchestrationOperateScope,
   [WS_METHODS.scheduledTasksGetWebhookDelivery]: AuthOrchestrationOperateScope,

@@ -19,6 +19,10 @@ export function createTeamsEnvironmentAtoms<R, E>(
   ) => Effect.sync(() => registry.refresh(status({ environmentId, input: {} })));
   return {
     status,
+    chats: createEnvironmentRpcQueryAtomFamily(runtime, {
+      label: "environment-data:teams:chats",
+      tag: WS_METHODS.teamsChats,
+    }),
     startSignIn: createEnvironmentRpcCommand(runtime, {
       label: "environment-data:teams:sign-in-start",
       tag: WS_METHODS.teamsSignInStart,

@@ -1,3 +1,4 @@
+import type { ComposerTeamsChatItem } from "@t3tools/client-runtime/composerThreadItems";
 import {
   resolveProviderSkillSourceKind,
   type ProviderSkillSourceKind,
@@ -58,6 +59,7 @@ export type ComposerCommandItem =
       readonly label: string;
       readonly description: string;
     }
+  | ComposerTeamsChatItem
   | {
       readonly id: string;
       readonly type: "slash-command";
@@ -139,6 +141,8 @@ function itemIcon(item: ComposerCommandItem, m: M): AppSymbolName | null {
       return "text.bubble";
     case "environment":
       return ENVIRONMENT_MACHINE_SYMBOLS[item.machine];
+    case "teams-chat":
+      return "person.2";
   }
 }
 

@@ -1,9 +1,11 @@
 import { TeamsChat, TeamsError } from "@t3tools/contracts";
-import { foldSearchQuery } from "@t3tools/shared/paletteSearch";
+import { searchTeamsChats } from "@t3tools/shared/teamsChats";
 import { teamsMessageHtml } from "@t3tools/shared/teamsMessage";
+import * as Cache from "effect/Cache";
 import * as Context from "effect/Context";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import { HttpClient, HttpClientRequest, HttpClientResponse } from "effect/http";
@@ -15,6 +17,8 @@ const REQUEST_TIMEOUT = Duration.seconds(20);
 // Graph pages chats by 50, most recent first; older chats than these are not found by name.
 const CHAT_PAGES = 4;
 const CHATS_RETURNED = 20;
+// Tagging a chat searches as the user types, and Graph takes seconds to list them.
+const CHATS_FRESH_FOR = Duration.minutes(1);
 
 const GraphChat = Schema.Struct({
   id: Schema.String,
@@ -79,7 +83,7 @@ const unknownOutcome = (cause: unknown) =>
 export class Teams extends Context.Service<
   Teams,
   {
-    /** Recent chats, newest first, whose name or members hold every word of `query`. */
+    /** Recent chats, newest first; with a `query`, those `searchTeamsChats` finds among them. */
     readonly chats: (query: string) => Effect.Effect<ReadonlyArray<TeamsChat>, TeamsError>;
     readonly chat: (chatId: string) => Effect.Effect<TeamsChat, TeamsError>;
     /**
@@ -113,27 +117,33 @@ const make = Effect.gen(function* () {
     );
   });
 
+  const listRecent = Effect.fn("Teams.listRecent")(function* (userId: string) {
+    const { accessToken } = yield* signIn.access;
+    const chats: Array<TeamsChat> = [];
+    let url: string | undefined =
+      `${GRAPH}/me/chats?$expand=members&$top=50&$orderby=lastMessagePreview/createdDateTime%20desc`;
+    for (let page = 0; page < CHAT_PAGES && url !== undefined; page += 1) {
+      const answer: typeof GraphChatPage.Type = yield* read(accessToken, url, GraphChatPage);
+      for (const graphChat of answer.value) {
+        const chat = chatOf(graphChat, userId);
+        if (chat !== undefined) chats.push(chat);
+      }
+      const next: string | undefined = answer["@odata.nextLink"];
+      // The token goes only to Graph, whatever a page names as its next one.
+      url = next?.startsWith(`${GRAPH}/`) ? next : undefined;
+    }
+    return chats;
+  });
+  // Keyed by user, so signing in as someone else never shows the last one's chats.
+  const recent = yield* Cache.makeWith(listRecent, {
+    capacity: 1,
+    timeToLive: (exit) => (Exit.isSuccess(exit) ? CHATS_FRESH_FOR : Duration.zero),
+  });
+
   return Teams.of({
     chats: Effect.fn("Teams.chats")(function* (query) {
-      const { accessToken, userId } = yield* signIn.access;
-      const words = foldSearchQuery(query).split(/\s+/).filter(Boolean);
-      const found: Array<TeamsChat> = [];
-      let url: string | undefined =
-        `${GRAPH}/me/chats?$expand=members&$top=50&$orderby=lastMessagePreview/createdDateTime%20desc`;
-      for (let page = 0; page < CHAT_PAGES && url !== undefined; page += 1) {
-        const answer: typeof GraphChatPage.Type = yield* read(accessToken, url, GraphChatPage);
-        for (const graphChat of answer.value) {
-          const chat = chatOf(graphChat, userId);
-          if (chat === undefined) continue;
-          const text = foldSearchQuery([chat.name, ...chat.members].join(" "));
-          if (words.every((word) => text.includes(word))) found.push(chat);
-        }
-        if (found.length >= CHATS_RETURNED) break;
-        const next: string | undefined = answer["@odata.nextLink"];
-        // The token goes only to Graph, whatever a page names as its next one.
-        url = next?.startsWith(`${GRAPH}/`) ? next : undefined;
-      }
-      return found.slice(0, CHATS_RETURNED);
+      const { userId } = yield* signIn.access;
+      return searchTeamsChats(yield* Cache.get(recent, userId), query).slice(0, CHATS_RETURNED);
     }),
     chat: Effect.fn("Teams.chat")(function* (chatId) {
       const { accessToken, userId } = yield* signIn.access;

@@ -1,4 +1,9 @@
-import type { EnvironmentId, TeamsAccount, TeamsSignInPrompt } from "@t3tools/contracts";
+import type {
+  EnvironmentId,
+  ServerConfig,
+  TeamsAccount,
+  TeamsSignInPrompt,
+} from "@t3tools/contracts";
 import { mSource, msg, type M } from "gt-i18n";
 
 import { type AtomCommandResult, squashAtomCommandFailure } from "./state/runtime.ts";
@@ -7,6 +12,12 @@ export const TEAMS_TITLE = msg("Microsoft Teams");
 export const TEAMS_DESCRIPTION = msg(
   "Agents can find your chats and send messages you approve. Each message says an AI wrote it.",
 );
+
+/** Whether an environment's agents can send Teams messages, so its composer offers chats to tag. */
+export const tagsTeamsChats = (
+  config: Pick<ServerConfig, "environment" | "settings"> | null | undefined,
+): boolean =>
+  config?.environment.capabilities.teams === true && config.settings.teams.sendFrom !== null;
 
 export interface TeamsSender {
   /** Null turns Teams off. */

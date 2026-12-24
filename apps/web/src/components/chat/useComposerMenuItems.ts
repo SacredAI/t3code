@@ -6,19 +6,22 @@ import {
 import {
   matchComposerEnvironmentItems,
   matchComposerProjectItems,
+  matchComposerTeamsChatItems,
   matchComposerThreadItems,
 } from "@t3tools/client-runtime/composerThreadItems";
+import { tagsTeamsChats } from "@t3tools/client-runtime/teams-settings";
 import { useAtomValue } from "@effect/atom-react";
 import { useState } from "react";
-import type {
-  EnvironmentId,
-  ProjectId,
-  ProviderDriverKind,
-  ProviderInstanceId,
-  PullRequestListInput,
-  ServerProvider,
-  ThreadId,
-  ThreadPullRequestLink,
+import {
+  AuthOrchestrationOperateScope,
+  type EnvironmentId,
+  type ProjectId,
+  type ProviderDriverKind,
+  type ProviderInstanceId,
+  type PullRequestListInput,
+  type ServerProvider,
+  type ThreadId,
+  type ThreadPullRequestLink,
 } from "@t3tools/contracts";
 import {
   composerPullRequestsFromLinks,
@@ -46,6 +49,9 @@ import {
 } from "~/state/pullRequests";
 import { useEnvironmentQuery } from "~/state/query";
 import { useComposerPathSearch, useDebouncedValue, useThreadSearch } from "~/state/queries";
+import { serverEnvironment } from "~/state/server";
+import { useEnvironmentScope } from "~/state/session";
+import { teamsEnvironment } from "~/state/teams";
 import {
   matchesPullRequestQuery,
   rankPullRequestMatches,
@@ -154,6 +160,17 @@ export function useComposerMenuItems({
   const environmentIdentities = useEnvironmentIdentities();
   const environmentMachines = useEnvironmentMachines();
   const offersMachines = useAtomValue(offersLinkedEnvironmentsAtom(environmentId));
+  const tagsTeams =
+    useAtomValue(serverEnvironment.configValueAtom(environmentId), tagsTeamsChats) &&
+    // An answer to an agent's question goes to that agent as it is, not to Teams.
+    questionAttachmentTarget === null;
+  const canTagTeams = useEnvironmentScope(environmentId, AuthOrchestrationOperateScope);
+  const teamsQuery = useDebouncedValue(pathTriggerQuery.trim().slice(0, 200), 180);
+  const teamsChats = useEnvironmentQuery(
+    isPathTrigger && tagsTeams && canTagTeams && teamsQuery !== ""
+      ? teamsEnvironment.chats({ environmentId, input: { query: teamsQuery } })
+      : null,
+  );
   const workspaceEntries = useComposerPathSearch(
     {
       environmentId,
@@ -254,6 +271,10 @@ export function useComposerMenuItems({
               messages,
             )
           : []),
+        ...matchComposerTeamsChatItems(
+          { chats: teamsChats.data?.chats ?? [], query: composerTrigger.query },
+          messages,
+        ),
         ...matchComposerModelItems({
           instanceEntries: modelMentions.instanceEntries,
           modelOptionsByInstance: modelMentions.modelOptionsByInstance,

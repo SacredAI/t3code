@@ -153,6 +153,7 @@
     "./orchestrationV2DedupedBodies": "./src/orchestrationV2DedupedBodies.ts",
     "./orchestrationV2Timeline": "./src/orchestrationV2Timeline.ts",
     "./t3McpToolPresentation": "./src/t3McpToolPresentation.ts",
+    "./teamsChats": "./src/teamsChats.ts",
     "./teamsMessage": "./src/teamsMessage.ts",
     "./t3McpToolPresentationCopy": "./src/t3McpToolPresentationCopy.ts",
     "./Array": "./src/Array.ts",

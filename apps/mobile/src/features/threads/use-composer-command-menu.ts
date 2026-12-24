@@ -12,6 +12,7 @@ import {
   type ComposerProjectCandidate,
   matchComposerEnvironmentItems,
   matchComposerProjectItems,
+  matchComposerTeamsChatItems,
   matchComposerThreadItems,
 } from "@t3tools/client-runtime/composerThreadItems";
 import type { ForkLatest } from "@t3tools/client-runtime/state/composer-dispatch";
@@ -83,6 +84,7 @@ import {
   useComposerPullRequestSearch,
   useThreadSearch,
 } from "../../state/queries";
+import { useComposerTeamsChats } from "../../state/teams";
 import { threadOpens } from "../../state/threadOpens";
 import type { ModelOption } from "../../lib/modelOptions";
 import type { MessageResolver } from "../../i18n/messages";
@@ -288,6 +290,8 @@ export function resolveComposerCommandSelection(input: {
   let replacement = "";
   if (item.type === "path") {
     replacement = `${serializeComposerFileLink(item.path)} `;
+  } else if (item.type === "teams-chat") {
+    replacement = `${item.link} `;
   } else if (item.type === "skill") {
     replacement = `$${item.skill.name} `;
   } else if (item.type === "slash-command") {
@@ -421,6 +425,10 @@ export function useComposerCommandMenu({
     trigger?.kind === "path" && environmentId ? [environmentId, ...linkedEnvironments.keys()] : [],
     trigger?.kind === "path" ? trigger.query : "",
     { titlesOnly: true },
+  );
+  const teamsChats = useComposerTeamsChats(
+    environmentId,
+    trigger?.kind === "path" ? trigger.query : "",
   );
   const pullRequestSearch = useComposerPullRequestSearch({
     environmentId,
@@ -613,6 +621,7 @@ export function useComposerCommandMenu({
       return [
         ...threadItems,
         ...environmentItems,
+        ...matchComposerTeamsChatItems({ chats: teamsChats, query: trigger.query }, messages),
         ...modelItems,
         ...(environmentId
           ? matchComposerProjectItems({ projects, environmentId, query: trigger.query }).map(

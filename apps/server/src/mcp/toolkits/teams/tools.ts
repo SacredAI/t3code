@@ -1,4 +1,4 @@
-import { OrchestratorMcpFailure, TeamsChat } from "@t3tools/contracts";
+import { OrchestratorMcpFailure, TeamsChat, TeamsChatsResult } from "@t3tools/contracts";
 import * as Digest from "effect/crypto/Digest";
 import * as Schema from "effect/Schema";
 import { McpSchema, Tool, Toolkit } from "effect/ai";
@@ -22,13 +22,13 @@ const shared = {
 const TeamsChatsTool = Tool.make("teams_chats", {
   ...shared,
   description:
-    "Find the user's Microsoft Teams chats by person or chat name, newest first. Names only: message text cannot be read.",
+    "Find the user's Microsoft Teams chats by person or chat name: one-on-one chats first, then newest. Names only: message text cannot be read.",
   parameters: Schema.Struct({
     query: Schema.optional(Schema.String).annotate({
       description: "Part of a person's or chat's name. Omit for the latest chats.",
     }),
   }),
-  success: Schema.Struct({ chats: Schema.Array(TeamsChat) }),
+  success: TeamsChatsResult,
 })
   .annotate(Tool.Title, "Find Teams chats")
   .annotate(Tool.Readonly, true)
@@ -53,7 +53,8 @@ const TeamsSendTool = Tool.make("teams_send", {
     "Send a Microsoft Teams message as the user, only when they ask for one. They see the exact text and approve it in a card first, so don't ask in chat. If several chats match, ask which. Never resend after an unknown outcome.",
   parameters: Schema.Struct({
     chatId: Schema.String.check(Schema.isMinLength(1)).annotate({
-      description: "`id` from `teams_chats`.",
+      description:
+        "`id` from `teams_chats`, or from a chat the user tagged: `https://teams.microsoft.com/l/chat/<chatId>/0`.",
     }),
     message: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(10_000)).annotate({
       description:

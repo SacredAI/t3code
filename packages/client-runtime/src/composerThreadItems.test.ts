@@ -4,6 +4,7 @@ import { describe, expect, it } from "vite-plus/test";
 import {
   matchComposerEnvironmentItems,
   matchComposerProjectItems,
+  matchComposerTeamsChatItems,
   matchComposerThreadItems,
   type ComposerProjectCandidate,
   type ComposerThreadCandidate,
@@ -11,6 +12,31 @@ import {
 import { makeThreadOpenLedger } from "./state/threadSearch.ts";
 
 const environmentId = EnvironmentId.make("env-composer");
+
+it("tags a person's own Teams chat before the newer groups they are in", () => {
+  const chats = [
+    {
+      id: "19:standup@thread.v2",
+      type: "group",
+      name: "Standup [daily]",
+      members: ["Ada Lovelace"],
+    },
+    {
+      id: "19:ada_me@unq.gbl.spaces",
+      type: "oneOnOne",
+      name: "Ada Lovelace",
+      members: ["Ada Lovelace"],
+    },
+    { id: "19:bob_me@unq.gbl.spaces", type: "oneOnOne", name: "Bob", members: ["Bob"] },
+  ] as const;
+  const links = (query: string) =>
+    matchComposerTeamsChatItems({ chats, query }).map(({ link }) => link);
+  expect(links("ada")).toEqual([
+    "[Ada Lovelace](https://teams.microsoft.com/l/chat/19:ada_me@unq.gbl.spaces/0)",
+    "[Standup daily](https://teams.microsoft.com/l/chat/19:standup@thread.v2/0)",
+  ]);
+  expect(links("")).toEqual([]);
+});
 
 it("references projects by their host folder, leaving out other machines, archives and scratch", () => {
   const project: ComposerProjectCandidate = {

@@ -33,6 +33,7 @@ export function TeamsSettings({
   readonly environmentId: EnvironmentId;
   readonly sendFrom: EnvironmentId | null;
 }) {
+  const gt = useGT();
   const m = useMessages();
   const updateSettings = useAtomCommand(serverEnvironment.updateSettings);
   const senders = teamsSenders(
@@ -43,7 +44,7 @@ export function TeamsSettings({
   return (
     <SettingsSection id="microsoft-teams" title={m(TEAMS_TITLE)} description={m(TEAMS_DESCRIPTION)}>
       <SettingsRow
-        title={<T>Send from</T>}
+        title={gt`Send from`}
         description={teamsSenderNote(sender, environmentId, m)}
         serverScoped
         managedPaths={["teams.sendFrom"]}
@@ -59,7 +60,7 @@ export function TeamsSettings({
               });
             }}
           >
-            <SelectTrigger aria-label={m(TEAMS_TITLE)} className="min-w-40" size="sm">
+            <SelectTrigger aria-label={gt`Send from`} className="min-w-40" size="sm">
               <SelectValue>{sender.label}</SelectValue>
             </SelectTrigger>
             <SelectPopup>
@@ -160,7 +161,9 @@ function TeamsAccountRow({
       }
     >
       {account === null && state.status === "waiting" ? (
-        <DeviceCodePrompt prompt={state.prompt} openLabel={<T>Copy code & open Microsoft</T>} />
+        <div className="mt-3">
+          <DeviceCodePrompt prompt={state.prompt} openLabel={<T>Copy code & open Microsoft</T>} />
+        </div>
       ) : null}
     </SettingsRow>
   );

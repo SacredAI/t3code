@@ -39,6 +39,14 @@ export const TeamsChat = Schema.Struct({
 });
 export type TeamsChat = typeof TeamsChat.Type;
 
+export const TeamsChatsInput = Schema.Struct({
+  query: Schema.String.check(Schema.isMaxLength(200)),
+});
+export type TeamsChatsInput = typeof TeamsChatsInput.Type;
+
+export const TeamsChatsResult = Schema.Struct({ chats: Schema.Array(TeamsChat) });
+export type TeamsChatsResult = typeof TeamsChatsResult.Type;
+
 export const TeamsErrorReason = Schema.Literals([
   "signed-out",
   "not-started",
