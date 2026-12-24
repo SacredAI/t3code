@@ -9,6 +9,7 @@ import type {
 import type {
   ProviderApprovalFullAccessOverride,
   ProviderApprovalOption,
+  ProviderApprovalPage,
   ProviderApprovalPushHooks,
   ProviderApprovalDecision,
   ProviderRequestKind,
@@ -67,6 +68,8 @@ export interface ThreadPendingApproval {
   readonly appName?: string;
   /** Set when T3 Code itself asks to run a repository's push hooks; `detail` is the same in one sentence. */
   readonly pushHooks?: ProviderApprovalPushHooks;
+  /** Set when T3 Code itself asks and drew what for; `detail` is the same as text. */
+  readonly page?: ProviderApprovalPage;
   readonly options?: ReadonlyArray<ProviderApprovalOption>;
   readonly responseCapability: "live" | "not_resumable";
   readonly supportsFeedback?: boolean;
@@ -590,6 +593,7 @@ export function derivePendingThreadRequests(
         : {}),
       ...(item?.type === "approval_request" && item.appName ? { appName: item.appName } : {}),
       ...(item?.type === "approval_request" && item.pushHooks ? { pushHooks: item.pushHooks } : {}),
+      ...(item?.type === "approval_request" && item.page ? { page: item.page } : {}),
       ...(item?.type === "approval_request" && item.options !== undefined
         ? { options: item.options }
         : {}),

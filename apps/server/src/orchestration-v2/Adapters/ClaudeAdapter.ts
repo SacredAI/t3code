@@ -167,6 +167,7 @@ import type {
   ProviderApprovalDecision,
   ProviderApprovalFullAccessOverride,
   ProviderApprovalOption,
+  ProviderApprovalPage,
   ProviderApprovalPushHooks,
   ProviderRequestKind,
   ProviderUserInputAnswers,
@@ -11129,6 +11130,7 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
           readonly prompt?: string;
           readonly appName?: string;
           readonly pushHooks?: ProviderApprovalPushHooks | undefined;
+          readonly page?: ProviderApprovalPage | undefined;
           readonly options?: ReadonlyArray<ProviderApprovalOption>;
           readonly presentation?: ReturnType<typeof claudeApprovalPresentation>;
 
@@ -11228,6 +11230,7 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
                   ...(input.prompt === undefined ? {} : { prompt: input.prompt }),
                   ...(input.appName === undefined ? {} : { appName: input.appName }),
                   ...(input.pushHooks === undefined ? {} : { pushHooks: input.pushHooks }),
+                  ...(input.page === undefined ? {} : { page: input.page }),
                   ...(input.options === undefined ? {} : { options: input.options }),
                   ...input.presentation,
                 }
@@ -15773,7 +15776,7 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
             // T3 Code asking is the app itself, so there is no other app to name.
             ...(ownRequest === undefined
               ? { appName: request.displayName ?? request.title ?? request.serverName }
-              : { pushHooks: ownRequest.pushHooks }),
+              : { pushHooks: ownRequest.pushHooks, page: ownRequest.page }),
             options: sessionGrantOffered
               ? CLAUDE_MCP_ELICITATION_OPTIONS
               : CLAUDE_MCP_ELICITATION_OPTIONS.filter(

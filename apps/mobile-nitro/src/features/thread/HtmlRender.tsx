@@ -235,7 +235,10 @@ export function TimelineHtmlRender(props: {
   readonly environmentId: EnvironmentId;
   readonly threadId: ThreadId;
   readonly render: HtmlRenderReference;
+  /** The space beside the page: none in a card, which has its own. */
+  readonly gutter?: number;
 }) {
+  const { gutter = 16 } = props;
   const theme = useTheme();
   const m = useMessages();
   const navigation = useNavigation<StackNavigationProp<DetailRoutes>>();
@@ -245,7 +248,7 @@ export function TimelineHtmlRender(props: {
   const resource = htmlRenderResource(attachmentId, title);
   const page = useHtmlRenderPage(props.environmentId, resource);
   return (
-    <View layout={{ paddingLeft: 16, paddingRight: 16, marginBottom: ROW_BOTTOM_MARGIN }}>
+    <View layout={{ paddingLeft: gutter, paddingRight: gutter, marginBottom: ROW_BOTTOM_MARGIN }}>
       <View
         layout={{
           height: ACTION_ROW_HEIGHT,

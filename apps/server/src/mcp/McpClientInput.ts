@@ -1,4 +1,7 @@
-import type { ProviderApprovalPushHooks } from "@t3tools/contracts/providerPolicy";
+import type {
+  ProviderApprovalPage,
+  ProviderApprovalPushHooks,
+} from "@t3tools/contracts/providerPolicy";
 import type * as McpProviderSessions from "@t3tools/provider-core/server/McpProviderSessions";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -96,12 +99,17 @@ export const answered = Effect.fn("McpClientInput.answered")(function* (key: str
  * `state` names what is being approved: an answer counts only for the state it was given for,
  * so asking again with another state asks the person again.
  */
-export const askApproval = Effect.fn("McpClientInput.askApproval")(function* (input: {
+export const askApproval = Effect.fn("McpClientInput.askApproval")(function* <
+  E = never,
+  R = never,
+>(input: {
   readonly key: string;
   readonly state: string;
   readonly message: string;
   readonly pushHooks?: ProviderApprovalPushHooks;
-}): Effect.fn.Return<Approval> {
+  /** Draws what is being approved. Runs only once a person is about to be asked in a thread. */
+  readonly page?: Effect.Effect<ProviderApprovalPage, E, R>;
+}): Effect.fn.Return<Approval, E, R> {
   const context = Option.getOrUndefined(yield* Effect.serviceOption(McpSchema.McpRequestContext));
   const elicitation = context?.clientCapabilities.elicitation;
   // The request is a form. A client that names no mode takes forms; one naming only URLs does not.
@@ -121,11 +129,14 @@ export const askApproval = Effect.fn("McpClientInput.askApproval")(function* (in
   const record =
     requests === undefined
       ? Effect.undefined
-      : requests.sessions.recordApprovalRequest(requests.thread.threadId, {
-          message: input.message,
-          pushHooks: input.pushHooks,
-          state: input.state,
-        });
+      : Effect.flatMap(input.page ?? Effect.undefined, (page) =>
+          requests.sessions.recordApprovalRequest(requests.thread.threadId, {
+            message: input.message,
+            pushHooks: input.pushHooks,
+            page,
+            state: input.state,
+          }),
+        );
 
   // A session: the server asks over it and waits here for the answer.
   const session = Option.getOrUndefined(yield* Effect.serviceOption(McpSchema.McpServerClient));

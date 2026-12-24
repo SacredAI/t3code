@@ -10331,7 +10331,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
         from <= -1
           ? sql`${hasRenderMarker} AND ${itemInRuns}`
           : sql`CASE WHEN ${itemInRuns} THEN ${hasRenderMarker} ELSE 0 END`;
-      const [messages, renders, answerFiles] = yield* Effect.all([
+      const [messages, renders, approvalPages, answerFiles] = yield* Effect.all([
         sql<{ id: string }>`
       SELECT DISTINCT json_extract(attachment.value, '$.id') AS id
       FROM orchestration_v2_projection_messages AS message,
@@ -10347,6 +10347,14 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
         AND ${isRenderInRuns}
     `,
         sql<{ id: string }>`
+      SELECT json_extract(item.payload_json, '$.page.attachmentId') AS id
+      FROM orchestration_v2_projection_turn_items AS item
+      WHERE item.thread_id = ${threadId}
+        AND item.type = 'approval_request'
+        AND json_extract(item.payload_json, '$.page.attachmentId') IS NOT NULL
+        AND ${runOrdinalBetween("item.run_id", from, through)}
+    `,
+        sql<{ id: string }>`
       SELECT DISTINCT json_extract(attachment.value, '$.id') AS id
       FROM orchestration_v2_projection_turn_items AS item,
         json_each(item.payload_json, '$.questionAnswer.attachmentsByQuestionId') AS question,
@@ -10358,6 +10366,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
       ]);
       return [
         ...messages.map((row) => row.id),
+        ...approvalPages.map((row) => row.id),
         ...answerFiles.map((row) => row.id),
         ...threadHtmlRenderAttachmentIds(
           threadId,

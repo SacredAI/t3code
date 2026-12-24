@@ -1,6 +1,6 @@
 import { Button } from "../../components/ui/Button";
 import { AuthSettingsWriteScope } from "@t3tools/contracts/auth";
-import type { EnvironmentId, RuntimeRequestId } from "@t3tools/contracts/baseSchemas";
+import type { EnvironmentId, RuntimeRequestId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import type {
   ProviderApprovalDecision,
   ProviderApprovalOption,
@@ -22,9 +22,11 @@ import { AppText as Text } from "../../components/ui/AppText";
 import { useFormattingLocale } from "../../i18n/formattingLocale";
 import type { PendingApproval } from "@t3tools/client-runtime/work-log/thread-feed";
 import { useEnvironmentScope } from "../../state/session";
+import { ThreadHtmlRender, useHtmlRenderTheme } from "./HtmlRenderWebView";
 
 export interface PendingApprovalCardProps {
   readonly environmentId: EnvironmentId;
+  readonly threadId: ThreadId;
   readonly canOperateThread: boolean;
   readonly approval: PendingApproval;
   readonly respondingApprovalId: RuntimeRequestId | null;
@@ -52,9 +54,11 @@ export function PendingApprovalCard(props: PendingApprovalCardProps) {
   const disabled = !canRespond || props.respondingApprovalId === props.approval.requestId;
   const [explanationOpen, setExplanationOpen] = useState(false);
   // T3 Code's own question reads as the app asking: a plain sentence, then what it names.
-  const { pushHooks } = props.approval;
+  const { pushHooks, page } = props.approval;
+  const pageTheme = useHtmlRenderTheme();
+  const [pageWidth, setPageWidth] = useState(0);
   const detail =
-    !pushHooks && props.approval.detail ? approvalTextParts(props.approval.detail) : null;
+    !pushHooks && !page && props.approval.detail ? approvalTextParts(props.approval.detail) : null;
   return (
     <View className="gap-2.5 rounded-[20px] border border-border bg-card-alt p-4">
       <Text className="font-t3-bold text-2xs tracking-[1.1px] text-foreground-secondary">
@@ -63,7 +67,7 @@ export function PendingApprovalCard(props: PendingApprovalCardProps) {
       <Text className="font-t3-bold text-lg text-foreground">
         {pushHooks
           ? m(PUSH_HOOKS_APPROVAL_QUESTION)
-          : (props.approval.appName ?? props.approval.requestKind)}
+          : (page?.title ?? props.approval.appName ?? props.approval.requestKind)}
       </Text>
       {pushHooks ? (
         <View className="gap-1.5">
@@ -77,6 +81,18 @@ export function PendingApprovalCard(props: PendingApprovalCardProps) {
               </Text>
             </View>
           ))}
+        </View>
+      ) : page ? (
+        <View onLayout={(event) => setPageWidth(event.nativeEvent.layout.width)}>
+          {pageWidth > 0 ? (
+            <ThreadHtmlRender
+              environmentId={props.environmentId}
+              threadId={props.threadId}
+              render={page}
+              frameWidth={pageWidth}
+              iconColor={pageTheme.variables["--muted-foreground"] ?? "gray"}
+            />
+          ) : null}
         </View>
       ) : detail ? (
         <>

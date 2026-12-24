@@ -90,6 +90,19 @@ export const ProviderApprovalPushHooks = Schema.Struct({
 });
 export type ProviderApprovalPushHooks = typeof ProviderApprovalPushHooks.Type;
 
+/**
+ * A page T3 Code drew of what an approval is for, such as a Teams message with its pictures.
+ * Clients show it in place of the item's `prompt`, which stays the whole request as text.
+ */
+export const ProviderApprovalPage = Schema.Struct({
+  attachmentId: Schema.String,
+  /** The question the page is about. */
+  title: Schema.String,
+  height: Schema.Number,
+  heights: Schema.optionalKey(Schema.Array(Schema.Tuple([Schema.Number, Schema.Number]))),
+});
+export type ProviderApprovalPage = typeof ProviderApprovalPage.Type;
+
 export const ProviderUserInputAnswers = Schema.Record(Schema.String, Schema.Unknown);
 export type ProviderUserInputAnswers = typeof ProviderUserInputAnswers.Type;
 

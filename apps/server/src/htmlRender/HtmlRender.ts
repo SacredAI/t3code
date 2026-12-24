@@ -229,6 +229,13 @@ export class HtmlRender extends Context.Service<
       html: string,
       localImages: boolean,
     ) => Effect.Effect<string, HtmlRenderPrepareError>;
+    /** Stores a page T3 Code itself wrote, to show outside the timeline. */
+    readonly draw: (input: {
+      readonly html: string;
+      readonly threadId: ThreadId;
+      readonly title: string;
+      readonly height: number;
+    }) => Effect.Effect<HtmlRenderReference, HtmlRenderPrepareError | HtmlRenderStoreError>;
     readonly publish: (
       input: HtmlRenderSource & {
         readonly threadId: ThreadId;
@@ -715,16 +722,19 @@ const make = Effect.gen(function* () {
     return inlined.html;
   });
 
-  const publish = Effect.fn("HtmlRender.publish")(function* (
-    input: HtmlRenderSource & {
+  /** Runs `stored` with the saved page; a failure or interruption there removes the page again. */
+  const store = Effect.fn("HtmlRender.store")(function* (
+    input: {
+      readonly html: string;
       readonly threadId: ThreadId;
       readonly title: string;
       readonly height: number;
       readonly localImages: boolean;
     },
+    stored: (reference: HtmlRenderReference) => Effect.Effect<void> = () => Effect.void,
+    discarded: (reference: HtmlRenderReference) => Effect.Effect<unknown> = () => Effect.void,
   ) {
-    const source = yield* readSource(input);
-    const html = yield* prepare(source, input.localImages);
+    const html = yield* prepare(input.html, input.localImages);
     // The `-html` id suffix makes the asset route serve it as a sandboxed text/html document.
     const attachmentId = createAttachmentId(input.threadId, "html");
     const filePath =
@@ -763,29 +773,39 @@ const make = Effect.gen(function* () {
           ...baseReference,
           ...(measured === undefined ? {} : { heights: measured.heights }),
         };
-        return mcpSessions
-          .recordHtmlRender(
-            input.threadId,
-            {
-              html: source,
-              path: "path" in input ? input.path : undefined,
-              title: input.title,
-              height: input.height,
-            },
-            reference,
-          )
-          .pipe(Effect.as(reference));
+        return stored(reference).pipe(Effect.as(reference));
       }),
       // An interrupted publish must leave neither an attachment nor a recoverable reference.
       Effect.onError(() =>
         Effect.all(
           [
             removeAttachmentFiles(fileSystem, filePath).pipe(Effect.ignore),
-            mcpSessions.takeHtmlRender(input.threadId, input, baseReference).pipe(Effect.ignore),
+            discarded(baseReference).pipe(Effect.ignore),
           ],
           { discard: true },
         ),
       ),
+    );
+  });
+
+  const draw: HtmlRender["Service"]["draw"] = (input) => store({ ...input, localImages: false });
+
+  const publish = Effect.fn("HtmlRender.publish")(function* (
+    input: HtmlRenderSource & {
+      readonly threadId: ThreadId;
+      readonly title: string;
+      readonly height: number;
+      readonly localImages: boolean;
+    },
+  ) {
+    const { threadId, title, height, localImages } = input;
+    const html = yield* readSource(input);
+    const path = "path" in input ? input.path : undefined;
+    return yield* store(
+      { html, threadId, title, height, localImages },
+      (reference) =>
+        mcpSessions.recordHtmlRender(threadId, { html, path, title, height }, reference),
+      (reference) => mcpSessions.takeHtmlRender(threadId, input, reference),
     );
   });
 
@@ -844,7 +864,7 @@ const make = Effect.gen(function* () {
     } satisfies HtmlPreview;
   });
 
-  return HtmlRender.of({ prepare, publish, preview });
+  return HtmlRender.of({ prepare, draw, publish, preview });
 });
 
 export const layer = Layer.effect(HtmlRender, make);

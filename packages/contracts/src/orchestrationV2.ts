@@ -83,6 +83,7 @@ import {
   ProviderApprovalFullAccessOverride,
   ProviderApprovalPushHooks,
   ProviderApprovalOption,
+  ProviderApprovalPage,
   ProviderInteractionMode,
   ProviderRequestKind,
   ProviderUserInputAnswers,
@@ -2367,6 +2368,7 @@ function turnItemSchema<T extends Schema.DateTimeUtc | Schema.DateTimeUtcFromStr
       fullAccessOverride: Schema.optional(ProviderApprovalFullAccessOverride),
       appName: Schema.optional(Schema.String),
       pushHooks: Schema.optional(ProviderApprovalPushHooks),
+      page: Schema.optional(ProviderApprovalPage),
       options: Schema.optional(Schema.Array(ProviderApprovalOption)),
     }),
     Schema.Struct({

@@ -19,6 +19,7 @@ import { useAtomCommand } from "../../state/use-atom-command";
 import { ApprovalText } from "./ApprovalText";
 import { InlineButton } from "../ui/button";
 import { ComposerPendingApprovalActions } from "./ComposerPendingApprovalActions";
+import { HtmlRenderFrame } from "./HtmlRenderFrame";
 import { PushHooksApprovalDetails } from "./PushHooksApprovalDetails";
 
 function ChildApproval({
@@ -54,6 +55,17 @@ function ChildApproval({
         <>
           <p className="mb-1">{messages(PUSH_HOOKS_APPROVAL_QUESTION)}</p>
           <PushHooksApprovalDetails pushHooks={approval.pushHooks} />
+        </>
+      ) : approval.page ? (
+        <>
+          <p className="mb-1">{approval.page.title}</p>
+          <div className="max-h-[60vh] overflow-y-auto">
+            <HtmlRenderFrame
+              environmentId={entry.thread.environmentId}
+              htmlRender={approval.page}
+              threadRef={entry.thread}
+            />
+          </div>
         </>
       ) : (
         <ApprovalText text={approval.detail || approval.requestKind} />

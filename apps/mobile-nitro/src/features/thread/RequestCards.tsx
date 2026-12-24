@@ -41,6 +41,7 @@ import { useBottomInset } from "../../ui/bottomInsets.ts";
 import { useSafeArea } from "../../ui/safeArea.ts";
 import { useTheme } from "../../ui/theme.ts";
 import { useScreenSize } from "./embedWidth.ts";
+import { TimelineHtmlRender } from "./HtmlRender.tsx";
 import { MessageMarkdown } from "./MessageMarkdown.tsx";
 
 const NOOP_SELECT = () => {};
@@ -195,15 +196,17 @@ export function PendingApprovalCard(props: {
   ];
   const warning = options.find((option) => option.warning)?.warning;
   const canRespond = approval.responseCapability === "live";
-  const { pushHooks } = approval;
-  const detail = !pushHooks && approval.detail ? approvalTextParts(approval.detail) : null;
+  const { pushHooks, page } = approval;
+  const detail = !pushHooks && !page && approval.detail ? approvalTextParts(approval.detail) : null;
   const detailText = (parts: ReadonlyArray<{ readonly text: string }>) =>
     parts.map((part) => part.text).join("");
   return (
     <Card>
       <Eyebrow>{m(msg("Approval needed"))}</Eyebrow>
       <Text fontSize={18} fontWeight="bold" color={theme.foreground}>
-        {pushHooks ? m(PUSH_HOOKS_APPROVAL_QUESTION) : (approval.appName ?? approval.requestKind)}
+        {pushHooks
+          ? m(PUSH_HOOKS_APPROVAL_QUESTION)
+          : (page?.title ?? approval.appName ?? approval.requestKind)}
       </Text>
       {pushHooks ? (
         <View layout={{ gap: 6 }}>
@@ -218,6 +221,13 @@ export function PendingApprovalCard(props: {
             </View>
           ))}
         </View>
+      ) : page ? (
+        <TimelineHtmlRender
+          environmentId={props.threadRef.environmentId}
+          threadId={props.threadRef.threadId}
+          render={page}
+          gutter={0}
+        />
       ) : detail ? (
         <>
           <ApprovalTextScroll text={detailText(detail.parts)} />

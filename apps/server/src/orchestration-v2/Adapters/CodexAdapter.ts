@@ -83,6 +83,7 @@ import type {
   ProviderUserInputAnswers,
   ProviderApprovalDecision,
   ProviderApprovalOption,
+  ProviderApprovalPage,
   ProviderApprovalPushHooks,
   ProviderRequestKind,
   RuntimeMode,
@@ -6040,6 +6041,7 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
           readonly reason?: string | null | undefined;
           readonly appName?: string;
           readonly pushHooks?: ProviderApprovalPushHooks | undefined;
+          readonly page?: ProviderApprovalPage | undefined;
           readonly options?: ReadonlyArray<ProviderApprovalOption>;
         }) {
           const createdAt = yield* DateTime.now;
@@ -6126,6 +6128,7 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
             ...(reason === undefined ? {} : { reason }),
             ...(input.appName === undefined ? {} : { appName: input.appName }),
             ...(input.pushHooks === undefined ? {} : { pushHooks: input.pushHooks }),
+            ...(input.page === undefined ? {} : { page: input.page }),
             ...(input.options === undefined ? {} : { options: input.options }),
           };
           return { node, request, turnItem };
@@ -7709,7 +7712,7 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
               // T3 Code asking is the app itself, so there is no other app to name.
               ...(ownRequest === undefined
                 ? { appName: described.appName }
-                : { pushHooks: ownRequest.pushHooks }),
+                : { pushHooks: ownRequest.pushHooks, page: ownRequest.page }),
               options: described.options.flatMap((option) =>
                 option.decision !== "acceptAlways" || !CODEX_T3_MCP_SERVERS.has(server)
                   ? [option]
