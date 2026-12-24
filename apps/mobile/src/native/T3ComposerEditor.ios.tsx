@@ -217,7 +217,9 @@ export function ComposerEditor({
                 ? model.label
                 : token.type === "context"
                   ? contextChipLabel(token.label, record !== undefined, messages)
-                  : token.type === "citation" || token.type === "secret"
+                  : token.type === "citation" ||
+                      token.type === "secret" ||
+                      token.type === "teams-chat"
                     ? token.value
                     : fileDisplayName(token.value),
           detail: token.type === "context" ? composerChipSizeSuffix(record, messages, locale) : "",

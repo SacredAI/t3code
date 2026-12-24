@@ -35,6 +35,11 @@ export type ComposerPromptSegment =
       source: string;
     }
   | {
+      type: "teams-chat";
+      name: string;
+      source: string;
+    }
+  | {
       type: "model";
       instanceId: string;
       model: string;

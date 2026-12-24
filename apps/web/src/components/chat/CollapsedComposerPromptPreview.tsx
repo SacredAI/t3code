@@ -15,6 +15,7 @@ import {
   MousePointerClickIcon,
   QuoteIcon,
   TerminalIcon,
+  UsersIcon,
 } from "lucide-react";
 import type { ReactElement, ReactNode } from "react";
 
@@ -87,6 +88,10 @@ function renderSegments(
         return segment.source;
       case "secret":
         return <SavedSecretChip key={key} name={segment.name} />;
+      case "teams-chat":
+        return (
+          <ContextChipShell key={key} kind="thread" icon={<UsersIcon />} label={segment.name} />
+        );
       case "citation":
         return (
           <ContextChip key={key} kind="citation">

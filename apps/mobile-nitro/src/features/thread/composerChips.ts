@@ -67,6 +67,7 @@ const PRESENTATIONS = {
   },
   skill: { accent: "#b261be", symbol: "cube", icon: "skill" },
   thread: { accent: "#009c96", symbol: "bubble.left.and.bubble.right", icon: "messages-square" },
+  "teams-chat": { accent: "#009c96", symbol: "person.2", icon: "users" },
   environment: { accent: "#3f9a4f", symbol: "server.rack", icon: "server" },
   secret: { accent: "#009f6e", symbol: "lock", icon: "lock" },
   response: { accent: "#7f8793", symbol: "", icon: null },
@@ -232,7 +233,9 @@ export function composerChips(input: ComposerChipInputs): {
     ...inline.map((token) =>
       token.type === "skill"
         ? chip(token, input.skillLabels.get(token.value) ?? token.value, PRESENTATIONS.skill)
-        : chip(token, fileDisplayName(token.value), PRESENTATIONS.mention, "", token.value),
+        : token.type === "teams-chat"
+          ? chip(token, token.value, PRESENTATIONS["teams-chat"])
+          : chip(token, fileDisplayName(token.value), PRESENTATIONS.mention, "", token.value),
     ),
     ...references.map((reference) => {
       const record = input.records.find((entry) => entry.contextId === reference.contextId);

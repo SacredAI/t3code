@@ -404,6 +404,22 @@ describe("collectComposerInlineTokens", () => {
       expect(composerFileLinksToPlainText(`${link} `)).toBe(`${link} `);
     }
   });
+
+  it("reads a Teams chat link as one chat named by its label", () => {
+    const link = "[Launch @home $ui (web)](https://teams.microsoft.com/l/chat/19:a_b@thread.v2/0)";
+    expect(collectComposerInlineTokens(`Tell ${link} we shipped`)).toEqual([
+      {
+        type: "teams-chat",
+        value: "Launch @home $ui (web)",
+        source: link,
+        start: 5,
+        end: 5 + link.length,
+      },
+    ]);
+    expect(composerFileLinksToPlainText(`Tell ${link} we shipped`)).toBe(
+      "Tell Launch @home $ui (web) we shipped",
+    );
+  });
 });
 
 describe("composerFileLinksToPlainText", () => {

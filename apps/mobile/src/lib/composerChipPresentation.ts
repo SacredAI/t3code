@@ -48,6 +48,7 @@ const CONTEXT_CHIP_PRESENTATIONS = {
     accent: "#009c96",
     icon: "messages-square",
   },
+  "teams-chat": { accent: "#009c96", icon: "users" },
   // A key saved out of chat; the reference names its file, never the value.
   secret: { accent: "#009f6e", icon: "lock" },
   // A machine: the record carries only its identity, so every machine wears one glyph.

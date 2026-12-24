@@ -22,3 +22,6 @@ export function searchTeamsChats(
 
 /** Opens the chat in Teams, and names it to an agent. */
 export const teamsChatUrl = (chatId: string) => `https://teams.microsoft.com/l/chat/${chatId}/0`;
+
+export const isTeamsChatUrl = (url: string) =>
+  /^https:\/\/teams\.microsoft\.com\/l\/chat\/[^/?#]+\/0$/.test(url);

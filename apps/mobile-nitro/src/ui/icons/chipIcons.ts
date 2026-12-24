@@ -24,6 +24,7 @@ import chip_provider_pi from "../../../../mobile/assets/context-chip-icons/provi
 import chip_server from "../../../../mobile/assets/context-chip-icons/server.png";
 import chip_skill from "../../../../mobile/assets/context-chip-icons/skill.png";
 import chip_terminal from "../../../../mobile/assets/context-chip-icons/terminal.png";
+import chip_users from "../../../../mobile/assets/context-chip-icons/users.png";
 
 /** apps/mobile's chip glyphs and provider logos, with the asset name native chips load. */
 export const chipIcons: Record<string, { readonly image: ImageLoader; readonly asset: string }> = {
@@ -118,6 +119,10 @@ export const chipIcons: Record<string, { readonly image: ImageLoader; readonly a
   terminal: {
     image: chip_terminal,
     asset: "nitro_image_aae01d745f6500a978cef4910de1ffde3c1d22f47eea9d5f6d4beac12a567b27",
+  },
+  users: {
+    image: chip_users,
+    asset: "nitro_image_23c3693446b7f7b114ee63704a91ba1e7c344648fcac894d39a498bcbb316662",
   },
 };
 
