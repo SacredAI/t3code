@@ -86,6 +86,7 @@ export function PendingApprovalCard(props: PendingApprovalCardProps) {
         <View onLayout={(event) => setPageWidth(event.nativeEvent.layout.width)}>
           {pageWidth > 0 ? (
             <ThreadHtmlRender
+              citeItemId={undefined}
               environmentId={props.environmentId}
               threadId={props.threadId}
               render={page}

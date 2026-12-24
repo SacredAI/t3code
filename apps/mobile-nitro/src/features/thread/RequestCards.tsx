@@ -223,6 +223,8 @@ export function PendingApprovalCard(props: {
         </View>
       ) : page ? (
         <TimelineHtmlRender
+          citeItemId={undefined}
+          canQuote={false}
           environmentId={props.threadRef.environmentId}
           threadId={props.threadRef.threadId}
           render={page}
