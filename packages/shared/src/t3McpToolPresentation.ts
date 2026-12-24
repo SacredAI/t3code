@@ -494,6 +494,8 @@ const T3_MCP_TOOL_DEFINITIONS = {
   teams_chat: tool(["Read", "Reading", "Read", "a Teams chat"], "teams-chats"),
   teams_channels: tool(["List", "Listing", "Listed", "Teams channels"], "teams-chats"),
   teams_messages: tool(["Read", "Reading", "Read", "Teams messages"], "teams-read"),
+  teams_graph: tool(["Read", "Reading", "Read", "Teams messages"], "teams-read"),
+  teams_graph_page: tool(["Read", "Reading", "Read", "Teams messages"], "teams-read"),
   teams_picture: tool(["Save", "Saving", "Saved", "a Teams picture"], "teams-read"),
   teams_picture_data: tool(["Read", "Reading", "Read", "a Teams picture"], "teams-read"),
   teams_send: tool(["Send", "Sending", "Sent", "a Teams message"], "teams-send"),

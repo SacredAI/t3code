@@ -2,6 +2,7 @@ import {
   TeamsChat,
   TeamsError,
   type TeamsChannelsResult,
+  type TeamsGraphPage,
   type TeamsMessage,
   type TeamsMessagesResult,
   type TeamsOutgoingMessage,
@@ -44,6 +45,9 @@ const CHATS_RETURNED = 20;
 // Graph takes up to ten seconds to list them.
 const CHATS_FRESH_FOR = Duration.minutes(1);
 const READ_CONCURRENCY = 5;
+// A long history meets Graph's limit on the way, which says how long to wait.
+const THROTTLE_WAITS = 3;
+const THROTTLE_SECONDS = 30;
 const MESSAGE_TEXT_LENGTH = 4_000;
 /** The user's chat with themselves. Graph names no members for it. */
 const NOTES_CHAT_ID = "48:notes";
@@ -91,6 +95,10 @@ const GraphMessage = Schema.Struct({
 });
 const GraphNamed = Schema.Struct({ id: Schema.String, displayName: Nullable(Schema.String) });
 const GraphSent = Schema.Struct({ id: Schema.String, webUrl: Nullable(Schema.String) });
+
+const decodeNextLink = Schema.decodeUnknownOption(
+  Schema.Struct({ "@odata.nextLink": Schema.String }),
+);
 
 const isChatType = Schema.is(TeamsChat.fields.type);
 
@@ -174,6 +182,36 @@ const unknownOutcome = (cause: unknown) =>
     cause,
   });
 
+// The sign-in can carry the user's mail and files too, which these paths must not lead to: a
+// member's `user`, a team's `group` and a channel's `filesFolder` do.
+const GRAPH_MESSAGES = "messages(?:/.+)?|(?:members|tabs|pinnedMessages)(?:/[^/]+)?";
+const GRAPH_TEAMS_PATHS = [
+  "/me/presence",
+  `/(?:me/)?chats(?:/[^/]+(?:/(?:${GRAPH_MESSAGES}))?)?`,
+  "/me/joinedTeams",
+  "/teams/[^/]+(?:/(?:members|tags)(?:/[^/]+)?)?",
+  `/teams/[^/]+/primaryChannel(?:/(?:${GRAPH_MESSAGES}))?`,
+  `/teams/[^/]+/(?:channels|allChannels)(?:/[^/]+(?:/(?:${GRAPH_MESSAGES}))?)?`,
+].map((path) => new RegExp(`^/v1\\.0${path}$`, "i"));
+const GRAPH_EXPANDS = /^(?:(?:members|lastMessagePreview|replies|message|teamsApp)(?:,|$))+$/i;
+
+/** The Graph address a caller's path names, if all it can reach is Teams. */
+export const teamsGraphUrl = (path: string): string | undefined => {
+  const url = URL.parse(
+    path.startsWith(`${GRAPH}/`) ? path : `${GRAPH}/${path.replace(/^\/(?:v1\.0\/)?/, "")}`,
+  );
+  if (url === null || !url.href.startsWith(`${GRAPH}/`)) return undefined;
+  const expands = [...url.searchParams].flatMap(([name, value]) =>
+    // Graph takes its parameters without the `$` too.
+    /^\$?expand$/i.test(name.trim()) ? [value] : [],
+  );
+  return GRAPH_TEAMS_PATHS.some((allowed) => allowed.test(url.pathname)) &&
+    !/%2f|%5c|%25/i.test(url.pathname) &&
+    expands.every((value) => GRAPH_EXPANDS.test(value))
+    ? url.href
+    : undefined;
+};
+
 const EMAIL = /^[^\s@]+@[^\s@]+$/;
 
 /** Where messages are read: a chat, or a channel of a team. */
@@ -220,6 +258,8 @@ export class Teams extends Context.Service<
       messageId: string,
       imageId: string,
     ) => Effect.Effect<TeamsPicture, TeamsError>;
+    /** One page of a Graph path about Teams, as Graph answers it. */
+    readonly graph: (path: string) => Effect.Effect<TeamsGraphPage, TeamsError>;
     /**
      * Sends or edits a message once, labelled as written by the user's AI assistant. Whoever calls
      * it has the user's go-ahead for `message`.
@@ -234,14 +274,19 @@ const make = Effect.gen(function* () {
   const scope = yield* Effect.scope;
 
   const get = Effect.fn("Teams.get")(function* (url: string) {
-    const { accessToken } = yield* signIn.access;
-    const response = yield* httpClient
-      .execute(HttpClientRequest.get(url).pipe(HttpClientRequest.bearerToken(accessToken)))
-      .pipe(Effect.timeout(REQUEST_TIMEOUT), Effect.mapError(unreachable));
-    if (response.status !== 200) {
-      return yield* refused(response.status, response.headers["retry-after"]);
+    for (let waits = 0; ; waits += 1) {
+      const { accessToken } = yield* signIn.access;
+      const response = yield* httpClient
+        .execute(HttpClientRequest.get(url).pipe(HttpClientRequest.bearerToken(accessToken)))
+        .pipe(Effect.timeout(REQUEST_TIMEOUT), Effect.mapError(unreachable));
+      if (response.status === 200) return response;
+      const retryAfter = response.headers["retry-after"];
+      const seconds = Number(retryAfter);
+      if (response.status !== 429 || waits === THROTTLE_WAITS || !(seconds <= THROTTLE_SECONDS)) {
+        return yield* refused(response.status, retryAfter);
+      }
+      yield* Effect.sleep(Duration.seconds(seconds));
     }
-    return response;
   });
 
   const read = Effect.fn("Teams.read")(function* <S extends Schema.Top>(path: string, schema: S) {
@@ -498,7 +543,9 @@ const make = Effect.gen(function* () {
             messages: messages.toReversed(),
           },
         ],
-        ...(more ? { incomplete: "There are older messages than these." } : {}),
+        ...(more
+          ? { incomplete: "There are older messages than these. `teams_graph` reads them all." }
+          : {}),
       };
     }),
     picture: Effect.fn("Teams.picture")(function* (place, messageId, imageId) {
@@ -510,6 +557,20 @@ const make = Effect.gen(function* () {
         mimeType: response.headers["content-type"] ?? "",
         base64: Base64.encode(new Uint8Array(bytes)),
       };
+    }),
+    graph: Effect.fn("Teams.graph")(function* (path) {
+      const url = teamsGraphUrl(path);
+      if (url === undefined) {
+        return yield* new TeamsError({
+          reason: "not-teams",
+          detail: `T3 Code reads only Teams from Microsoft Graph, and ${path} is not one of its paths. Use /me/chats, /chats/{id}/messages, /me/joinedTeams, /teams/{id}/channels/{id}/messages and what is under them, without nested $expand.`,
+        });
+      }
+      const body = yield* HttpClientResponse.schemaBodyJson(Schema.Json)(yield* get(url)).pipe(
+        Effect.mapError(unreachable),
+      );
+      const next = Option.getOrUndefined(decodeNextLink(body))?.["@odata.nextLink"];
+      return { body, ...(next === undefined ? {} : { next }) };
     }),
     send: Effect.fn("Teams.send")(function* (message) {
       const { accessToken, account } = yield* signIn.access;

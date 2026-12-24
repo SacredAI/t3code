@@ -125,6 +125,13 @@ export const TeamsChannelsResult = Schema.Struct({
 });
 export type TeamsChannelsResult = typeof TeamsChannelsResult.Type;
 
+/** One answer of Microsoft Graph, and the path of the page after it. */
+export const TeamsGraphPage = Schema.Struct({
+  body: Schema.Json,
+  next: Schema.optional(Schema.String),
+});
+export type TeamsGraphPage = typeof TeamsGraphPage.Type;
+
 export const TeamsErrorReason = Schema.Literals([
   "signed-out",
   "not-started",
@@ -134,6 +141,7 @@ export const TeamsErrorReason = Schema.Literals([
   "refused",
   "unreachable",
   "unknown-outcome",
+  "not-teams",
 ]);
 export type TeamsErrorReason = typeof TeamsErrorReason.Type;
 

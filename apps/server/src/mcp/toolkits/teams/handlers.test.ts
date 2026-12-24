@@ -91,6 +91,8 @@ const grant = (accessToken: string) => ({
   id_token: `header.${claims}.signature`,
 });
 
+const historyPath = (page: number) => `/chats/19:history/messages?page=${page}`;
+
 /** Microsoft's sign-in service and Graph, which keep what was posted to them. */
 const makeMicrosoft = () => {
   const sent: Array<{ readonly authorization: string | undefined; readonly body: unknown }> = [];
@@ -98,6 +100,7 @@ const makeMicrosoft = () => {
     refresh: { status: 200, body: grant("second") as object },
     chats: [riley, standup, blocked, quiet] as ReadonlyArray<object>,
     beforeChats: Effect.void as Effect.Effect<void>,
+    history: {} as Record<string, Array<{ readonly id: string } | { readonly status: number }>>,
   };
   const json = (body: unknown, status = 200) => new Response(encodeJson(body), { status });
   const decodeJson = Schema.decodeUnknownSync(Schema.fromJsonString(Schema.Unknown));
@@ -125,6 +128,16 @@ const makeMicrosoft = () => {
           return json({ id: "message-1" }, 201);
         }
         const path = decodeURIComponent(new URL(request.url).pathname);
+        if (path.endsWith("/19:history/messages")) {
+          const page = new URL(request.url).searchParams.get("page") ?? "1";
+          const answer = state.history[page]?.shift() ?? { status: 500 };
+          return "id" in answer
+            ? json({
+                value: [{ id: answer.id }],
+                "@odata.nextLink": `https://graph.microsoft.com/v1.0${historyPath(Number(page) + 1)}`,
+              })
+            : new Response("{}", { status: answer.status, headers: { "retry-after": "0" } });
+        }
         if (path.endsWith("/me/chats")) return json({ value: state.chats });
         if (path.endsWith("/members")) return json({ value: riley.members });
         if (path.endsWith("/messages")) {
@@ -469,6 +482,48 @@ it.effect("searches recent chats and says what it could not read", () => {
       incomplete: "Could not read: Blocked. 1 older matches left out; raise limit.",
     });
   }).pipe(Effect.provide(harnessLayer(microsoft)));
+});
+
+it.effect(
+  "follows a history through Graph's limit, and keeps what it read before a failure",
+  () => {
+    const microsoft = makeMicrosoft();
+    return Effect.gen(function* () {
+      yield* signIn;
+      microsoft.state.history = {
+        1: [{ id: "newest" }],
+        2: [{ status: 429 }, { id: "oldest" }],
+      };
+      const { result } = yield* call("teams_graph", { path: historyPath(1) });
+      expect(result).toEqual({
+        items: 2,
+        result: [{ id: "newest" }, { id: "oldest" }],
+        next: `https://graph.microsoft.com/v1.0${historyPath(3)}`,
+        incomplete: "Stopped before the end: Microsoft Teams answered HTTP 500.",
+      });
+    }).pipe(Effect.provide(harnessLayer(microsoft)));
+  },
+);
+
+it.each([
+  ["/me/chats?$expand=members,lastMessagePreview&$top=50", true],
+  ["/chats/19:a@thread.v2/messages/1/hostedContents", true],
+  [
+    "https://graph.microsoft.com/v1.0/teams/t/channels/19:a@thread.tacv2/messages?$expand=replies",
+    true,
+  ],
+  ["/me/messages", false],
+  ["/me/drive/root/children", false],
+  ["/chats/../me/messages", false],
+  ["/chats/%2e%2e/me/messages", false],
+  ["/chats/..%2f..%2fme%2fmessages", false],
+  ["https://graph.microsoft.com.example.com/v1.0/me/chats", false],
+  ["/chats/19:a/members/1/user/messages", false],
+  ["/teams/t/channels/c/filesFolder", false],
+  ["/teams/t/group/drive", false],
+  ["/chats/19:a/members?expand=user($expand=messages)", false],
+])("reads only Teams from Graph: %s is %s", (path, allowed) => {
+  expect(Teams.teamsGraphUrl(path) !== undefined).toBe(allowed);
 });
 
 it.effect("renews an expired sign-in, and signs out once Microsoft ends it", () => {

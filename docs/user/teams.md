@@ -30,6 +30,10 @@ Agents can read and search your chats, list your teams and channels, and look at
 messages. Reading doesn't ask first. A search covers the latest messages of your 50 most recent
 chats, and the agent says what it left out.
 
+For more than that, ask for it: "read our whole chat with Riley and list every decision", or "which
+message this year got the most reactions?". The agent reads the full history from Microsoft into a
+file on the machine it runs on. It can only read Teams this way, not your mail or files.
+
 Reading a channel's messages also needs an administrator to approve `ChannelMessage.Read.All` for
 Microsoft Graph Command Line Tools.
 

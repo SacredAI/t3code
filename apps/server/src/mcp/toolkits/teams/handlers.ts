@@ -8,7 +8,9 @@ import {
   teamsMessagePictures,
   teamsRecipients,
 } from "@t3tools/shared/teamsMessage";
+import * as Clock from "effect/Clock";
 import * as DateTime from "effect/DateTime";
+import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Option from "effect/Option";
@@ -42,6 +44,13 @@ const PICTURE_EXTENSIONS: Record<string, string> = {
   "image/gif": "gif",
   "image/webp": "webp",
 };
+
+// Some agents give up on a call after a minute.
+const GRAPH_TIME = Duration.toMillis(Duration.seconds(45));
+const GRAPH_INLINE_CHARS = 8_000;
+
+const encodeJson = Schema.encodeSync(Schema.fromJsonString(Schema.Json));
+const isGraphList = Schema.is(Schema.Struct({ value: Schema.Array(Schema.Json) }));
 
 const encodeOutgoing = Schema.encodeSync(Schema.fromJsonString(TeamsOutgoingMessage));
 
@@ -134,6 +143,26 @@ const readPicture = Effect.fn("TeamsToolkit.readPicture")(function* (
   if (place === undefined) return yield* invalid("Pass chatId, or teamId with channelId.");
   const teams = yield* Teams.Teams;
   return yield* teams.picture(place, input.messageId, input.imageId).pipe(Effect.mapError(failure));
+});
+
+/** Keeps what Teams answered in a file the calling agent can open. */
+const saveFile = Effect.fn("TeamsToolkit.saveFile")(function* (
+  name: string,
+  extension: string,
+  bytes: Uint8Array,
+) {
+  const config = yield* ServerConfig.ServerConfig;
+  const fileSystem = yield* FileSystem.FileSystem;
+  const path = yield* Path.Path;
+  const digest = yield* (yield* Digest.Digest).digest(Digest.sha256, bytes).pipe(Effect.orDie);
+  const file = path.join(
+    config.browserArtifactsDir,
+    `${name}-${Hex.encode(digest).slice(0, 16)}.${extension}`,
+  );
+  yield* fileSystem
+    .makeDirectory(config.browserArtifactsDir, { recursive: true })
+    .pipe(Effect.andThen(fileSystem.writeFile(file, bytes)), Effect.mapError(failure));
+  return file;
 });
 
 /** The files a message shows, read once: the user approves, and Teams gets, these very bytes. */
@@ -247,6 +276,51 @@ export const layer = McpToolAccess.toLayer(TeamsToolkit, {
         .pipe(Effect.mapError(failure));
     }),
   ),
+  teams_graph: McpToolAccess.reads((input) =>
+    Effect.gen(function* () {
+      const target = yield* route;
+      const teams = yield* Teams.Teams;
+      const readPage = (path: string) =>
+        target === undefined
+          ? teams.graph(path).pipe(Effect.mapError(failure))
+          : forwarded("teams_graph_page", target, { path });
+      const until = (yield* Clock.currentTimeMillis) + GRAPH_TIME;
+      const { body, next: second } = yield* readPage(input.path);
+      const encoder = new TextEncoder();
+      if (!isGraphList(body)) {
+        const text = encodeJson(body);
+        return text.length <= GRAPH_INLINE_CHARS
+          ? { result: body }
+          : { file: yield* saveFile("teams-graph", "json", encoder.encode(text)) };
+      }
+      const items = [...body.value];
+      let next = second;
+      let incomplete: string | undefined;
+      while (next !== undefined) {
+        if ((yield* Clock.currentTimeMillis) >= until) {
+          incomplete = "There is more: call this again, with the address in `next` as `path`.";
+          break;
+        }
+        const page = yield* Effect.result(readPage(next));
+        if (Result.isFailure(page)) {
+          // What was read is kept, and `next` still names the page that failed.
+          incomplete = `Stopped before the end: ${page.failure.message}`;
+          break;
+        }
+        if (isGraphList(page.success.body)) items.push(...page.success.body.value);
+        next = page.success.next;
+      }
+      const lines = items.map((item) => encodeJson(item)).join("\n");
+      return {
+        items: items.length,
+        ...(lines.length <= GRAPH_INLINE_CHARS
+          ? { result: items }
+          : { file: yield* saveFile("teams-graph", "jsonl", encoder.encode(`${lines}\n`)) }),
+        ...(next === undefined ? {} : { next }),
+        ...(incomplete === undefined ? {} : { incomplete }),
+      };
+    }),
+  ),
   teams_picture: McpToolAccess.reads((input) =>
     Effect.gen(function* () {
       const target = yield* route;
@@ -258,20 +332,7 @@ export const layer = McpToolAccess.toLayer(TeamsToolkit, {
       if (extension === undefined || Result.isFailure(bytes)) {
         return yield* invalid(`Teams answered with ${mimeType || "something"}, not a picture.`);
       }
-      const config = yield* ServerConfig.ServerConfig;
-      const fileSystem = yield* FileSystem.FileSystem;
-      const path = yield* Path.Path;
-      const digest = yield* (yield* Digest.Digest)
-        .digest(Digest.sha256, bytes.success)
-        .pipe(Effect.orDie);
-      const file = path.join(
-        config.browserArtifactsDir,
-        `teams-picture-${Hex.encode(digest).slice(0, 16)}.${extension}`,
-      );
-      yield* fileSystem
-        .makeDirectory(config.browserArtifactsDir, { recursive: true })
-        .pipe(Effect.andThen(fileSystem.writeFile(file, bytes.success)), Effect.mapError(failure));
-      return { path: file };
+      return { path: yield* saveFile("teams-picture", extension, bytes.success) };
     }),
   ),
   teams_send: McpToolAccess.writes(
@@ -330,6 +391,13 @@ export const layer = McpToolAccess.toLayer(TeamsToolkit, {
       yield* linkedOnly;
       const teams = yield* Teams.Teams;
       return yield* teams.recipient(chatId).pipe(Effect.mapError(failure));
+    }),
+  ),
+  teams_graph_page: McpToolAccess.reads(({ path }) =>
+    Effect.gen(function* () {
+      yield* linkedOnly;
+      const teams = yield* Teams.Teams;
+      return yield* teams.graph(path).pipe(Effect.mapError(failure));
     }),
   ),
   teams_picture_data: McpToolAccess.reads((input) =>
