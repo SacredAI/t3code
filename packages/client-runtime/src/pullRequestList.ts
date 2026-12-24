@@ -9,10 +9,11 @@ import {
 } from "@t3tools/contracts/pullRequest";
 import { foldPullRequestCompletionSearch } from "@t3tools/shared/pullRequestComposerTrigger";
 import * as Schema from "effect/Schema";
+import type { M } from "gt-i18n";
 
 import { pullRequestFilterProjects } from "./pullRequestProjectFilter.ts";
 import { combinePullRequestFilters, parsePullRequestQuery } from "./pullRequestQuery.ts";
-import { SavedViewIdentity } from "./savedViews.ts";
+import { PULL_REQUEST_STARTER_VIEWS, SavedViewIdentity } from "./savedViews.ts";
 import { sourceControlClients } from "./sourceControlClients.ts";
 
 /** Newest update first, parsing each row's time once; an unreadable time sorts as 0. */
@@ -366,6 +367,20 @@ export function filterPullRequestList<
     .sort((a, b) => direction * (a.timestamp - b.timestamp))
     .map(({ entry }) => entry);
 }
+
+/** The pull request starters as apps/mobile and apps/mobile-nitro store saved views. */
+export const pullRequestStarterViews = (resolve: M): ReadonlyArray<PullRequestSavedView> =>
+  PULL_REQUEST_STARTER_VIEWS.map(({ id, name, involvement, draftsOnly }) => ({
+    id,
+    name: resolve(name),
+    environmentId: null,
+    query: "",
+    controls: {
+      ...DEFAULT_PR_LIST_CONTROLS,
+      involvement,
+      filters: draftsOnly ? { draft: "only" } : {},
+    },
+  }));
 
 export type PullRequestSavedViewScope = Pick<
   PullRequestSavedView,

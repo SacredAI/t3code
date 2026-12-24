@@ -40,7 +40,8 @@ export interface SavedView<Preferences> {
 export interface SavedViewsKind<Preferences extends Stored, Stored, Encoded> {
   readonly storageKey: string;
   readonly schema: Schema.Codec<ReadonlyArray<SavedView<Stored>>, Encoded>;
-  readonly empty: ReadonlyArray<SavedView<Stored>>;
+  /** Listed until the user saves, changes or deletes a view; names are `msg()` text. */
+  readonly starters: ReadonlyArray<SavedView<Stored>>;
   /** Picks whole translated sentences for this list; never inject it into copy. */
   readonly list: "pullRequest" | "issue";
   /** `msg()` text, resolved where it renders. */
@@ -63,7 +64,8 @@ export function SavedViewsMenu<Preferences extends Stored, Stored, Encoded>({
 }) {
   const gt = useGT();
   const messages = useMessages();
-  const [views, setViews] = useLocalStorage(kind.storageKey, kind.empty, kind.schema);
+  const starters = kind.starters.map((view) => ({ ...view, name: messages(view.name) }));
+  const [views, setViews] = useLocalStorage(kind.storageKey, starters, kind.schema);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [editor, setEditor] = useState<{ id?: string; name: string } | null>(null);
   const inputId = useId();

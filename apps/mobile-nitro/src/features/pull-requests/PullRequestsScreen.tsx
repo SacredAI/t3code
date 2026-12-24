@@ -6,6 +6,7 @@ import {
   pullRequestListFacets,
   pullRequestListRowsAreEqual,
   pullRequestProjectChoices,
+  pullRequestStarterViews,
   pullRequestViewMatches,
   withoutScratchProjectScope,
 } from "@t3tools/client-runtime/pull-request-list";
@@ -313,6 +314,7 @@ export function PullRequestsScreen() {
           list="pullRequest"
           matches={pullRequestViewMatches}
           scope={{ environmentId, controls, query }}
+          starters={pullRequestStarterViews(m)}
           suggestedName={
             controls.involvement === "reviewing" ? m(msg("PRs Requesting My Review")) : ""
           }

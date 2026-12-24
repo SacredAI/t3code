@@ -23,15 +23,19 @@ const KEYS = {
   issue: "issueSavedViews",
 } as const satisfies Record<SavedViewList, keyof Preferences>;
 
-const viewsOf = (preferences: Preferences, list: SavedViewList): ReadonlyArray<Identity> =>
-  preferences[KEYS[list]];
+const viewsOf = <View extends Identity>(
+  preferences: Preferences,
+  list: SavedViewList,
+  starters: ReadonlyArray<View>,
+): ReadonlyArray<View> => (preferences[KEYS[list]] as ReadonlyArray<View> | undefined) ?? starters;
 
 function persistViews<View extends Identity>(
   list: SavedViewList,
+  starters: ReadonlyArray<View>,
   transform: (views: ReadonlyArray<View>) => ReadonlyArray<View>,
 ) {
   // Each list's views are only ever written back to the key they were read from.
-  const current = viewsOf(readPreferences(), list) as ReadonlyArray<View>;
+  const current = viewsOf(readPreferences(), list, starters);
   return savePreferences({ [KEYS[list]]: transform(current) } as Partial<Preferences>);
 }
 
@@ -41,11 +45,13 @@ export function SavedViewsChip<Scope extends object>(props: {
   readonly scope: Scope;
   readonly matches: (view: Scope, scope: Scope) => boolean;
   readonly suggestedName: string;
+  /** Listed until the user saves, changes or deletes a view. */
+  readonly starters: ReadonlyArray<Scope & Identity>;
   readonly onApply: (view: Scope & Identity) => void;
 }) {
   type View = Scope & Identity;
   const m = useMessages();
-  const views = viewsOf(useAtomValue(preferencesAtom), props.list) as ReadonlyArray<View>;
+  const views = viewsOf(useAtomValue(preferencesAtom), props.list, props.starters);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const { view: selectedView, modified } = savedViewSelection(views, selectedId, (view) =>
     props.matches(view, props.scope),
@@ -62,14 +68,19 @@ export function SavedViewsChip<Scope extends object>(props: {
       confirmText: m(msg("Save")),
     });
     if (value === undefined) return;
-    const error = savedViewNameError(value, viewsOf(readPreferences(), props.list), view?.id, mNow);
+    const error = savedViewNameError(
+      value,
+      viewsOf(readPreferences(), props.list, props.starters),
+      view?.id,
+      mNow,
+    );
     if (error) {
       alert(mNow(msg("Could not save view")), error);
       return;
     }
     const id = view?.id ?? randomUUID();
     const name = value.trim();
-    await persistViews<View>(props.list, (current) =>
+    await persistViews<View>(props.list, props.starters, (current) =>
       view
         ? current.map((item) => (item.id === view.id ? { ...item, name } : item))
         : [...current, { ...props.scope, id, name }],
@@ -114,14 +125,14 @@ export function SavedViewsChip<Scope extends object>(props: {
         } else if (id === "save") void editName();
         else if (id === "rename" && selectedView) void editName(selectedView);
         else if (id === "update" && selectedView)
-          void persistViews<View>(props.list, (current) =>
+          void persistViews<View>(props.list, props.starters, (current) =>
             current.map((item) =>
               item.id === selectedView.id ? { ...item, ...props.scope } : item,
             ),
           );
         else if (id === "delete" && selectedView) {
           setSelectedId(null);
-          void persistViews<View>(props.list, (current) =>
+          void persistViews<View>(props.list, props.starters, (current) =>
             current.filter((item) => item.id !== selectedView.id),
           );
         }

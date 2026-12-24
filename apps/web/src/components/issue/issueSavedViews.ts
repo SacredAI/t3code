@@ -1,6 +1,6 @@
 import * as Schema from "effect/Schema";
 import { msg } from "gt-react";
-import { SavedViewIdentity } from "@t3tools/client-runtime/saved-views";
+import { ISSUE_STARTER_VIEWS, SavedViewIdentity } from "@t3tools/client-runtime/saved-views";
 
 import type { SavedView, SavedViewsKind } from "../SavedViewsMenu";
 import {
@@ -29,7 +29,11 @@ export const ISSUE_SAVED_VIEWS = {
   schema: Schema.Array(
     Schema.Struct({ ...SavedViewIdentity.fields, preferences: IssueListPreferencesSchema }),
   ),
-  empty: [],
+  starters: ISSUE_STARTER_VIEWS.map(({ id, name, involvement }) => ({
+    id,
+    name,
+    preferences: { who: involvement, status: "open" },
+  })),
   list: "issue",
   placeholder: msg("Issues Assigned to Me"),
   suggestedName: (preferences) =>

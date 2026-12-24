@@ -72,9 +72,30 @@ function storedViews(): ReadonlyArray<SavedView<PullRequestListPreferences>> {
 }
 
 describe("SavedViewsMenu", () => {
+  it("lists starter views until one is changed, then keeps the rest", async () => {
+    using fixture = setup();
+    const { menu } = fixture;
+    await using screen = await render(menu());
+    await openMenu(screen);
+    await choose("My Draft PRs");
+    expect(fixture.onApply).toHaveBeenCalledExactlyOnceWith({
+      involvement: "authored",
+      state: "open",
+      draft: "only",
+    });
+    await screen.rerender(menu({ involvement: "authored", state: "open", draft: "only" }));
+    await openMenu(screen);
+    await choose("Delete view");
+    expect(storedViews().map((view) => view.name)).toEqual([
+      "My Open PRs",
+      "PRs Requesting My Review",
+    ]);
+  });
+
   it("saves a named filter setup and restores it after remounting", async () => {
     using fixture = setup();
     const { menu } = fixture;
+    localStorage.setItem(PULL_REQUEST_SAVED_VIEWS_KEY, "[]");
     await using first = await render(menu());
     await openMenu(first);
     await choose("Save current view…");

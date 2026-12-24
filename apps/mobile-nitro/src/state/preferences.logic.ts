@@ -261,8 +261,9 @@ const Preferences = Schema.Struct({
   pullRequestListFilters: PullRequestListPreferences,
   pullRequestMergeMethod: Schema.NullOr(PullRequestMergeMethod),
   pullRequestNewestFirst: Schema.Boolean,
-  pullRequestSavedViews: Schema.Array(PullRequestSavedView),
-  issueSavedViews: Schema.Array(IssueSavedView),
+  /** Absent until the user saves, changes or deletes a view; the starter views show till then. */
+  pullRequestSavedViews: Schema.optional(Schema.Array(PullRequestSavedView)),
+  issueSavedViews: Schema.optional(Schema.Array(IssueSavedView)),
   sidebarThreadGroupTint: Schema.Boolean,
   workingShelfEnabled: Schema.Boolean,
   boringSidebarEnabled: Schema.Boolean,
@@ -335,8 +336,6 @@ export const DEFAULT_PREFERENCES: Preferences = {
   pullRequestListFilters: { environmentId: null, controls: {} },
   pullRequestMergeMethod: null,
   pullRequestNewestFirst: true,
-  pullRequestSavedViews: [],
-  issueSavedViews: [],
   sidebarThreadGroupTint: false,
   workingShelfEnabled: true,
   boringSidebarEnabled: false,
@@ -506,14 +505,12 @@ export function decodePreferences(raw: string | undefined): Preferences {
       DEFAULT_PREFERENCES.pullRequestNewestFirst,
     ),
     // One unreadable view drops only itself, as apps/mobile's decoder does.
-    pullRequestSavedViews:
-      Array.isArray(record.pullRequestSavedViews) && record.pullRequestSavedViews.length > 0
-        ? record.pullRequestSavedViews.filter(cachedSchemaIs(PullRequestSavedView))
-        : DEFAULT_PREFERENCES.pullRequestSavedViews,
-    issueSavedViews:
-      Array.isArray(record.issueSavedViews) && record.issueSavedViews.length > 0
-        ? record.issueSavedViews.filter(cachedSchemaIs(IssueSavedView))
-        : DEFAULT_PREFERENCES.issueSavedViews,
+    pullRequestSavedViews: Array.isArray(record.pullRequestSavedViews)
+      ? record.pullRequestSavedViews.filter(cachedSchemaIs(PullRequestSavedView))
+      : undefined,
+    issueSavedViews: Array.isArray(record.issueSavedViews)
+      ? record.issueSavedViews.filter(cachedSchemaIs(IssueSavedView))
+      : undefined,
     sidebarThreadGroupTint: boolOr(
       record.sidebarThreadGroupTint,
       DEFAULT_PREFERENCES.sidebarThreadGroupTint,

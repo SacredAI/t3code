@@ -9,7 +9,7 @@ import {
 import { AppActivityIndicator } from "../../components/ui/AppActivityIndicator";
 import { LegendList, type LegendListRef } from "@legendapp/list/react-native";
 import { useNavigation } from "@react-navigation/native";
-import { useGT } from "gt-react-native";
+import { useGT, useMessages } from "gt-react-native";
 import { use, useMemo, useRef, useState, type ReactNode } from "react";
 import { useAtomValue } from "@effect/atom-react";
 import { Keyboard, Platform, Pressable, View } from "react-native";
@@ -33,7 +33,7 @@ import {
   type PullRequestFilterMenu,
 } from "./PullRequestListFilters";
 import { SavedViewsMenu } from "../layout/workspace/SavedViewsMenu";
-import { pullRequestViewMatches } from "./pullRequestSavedViews";
+import { pullRequestStarterViews, pullRequestViewMatches } from "./pullRequestSavedViews";
 import { usePullRequestList } from "./usePullRequestList";
 import { usePullRequestListControls } from "./usePullRequestListControls";
 import { usePullRequestListActions } from "./usePullRequestListActions";
@@ -105,6 +105,7 @@ export function PullRequestsScreen(
 ) {
   const navigation = useNavigation();
   const gt = useGT();
+  const messages = useMessages();
   const primaryColumn = use(NativePrimaryColumnContext);
   const workspace = useWorkspaceTabControls()!;
   const tab = useWorkspaceTabsSelector((state) => state.tabs.pullRequests)!;
@@ -359,6 +360,7 @@ export function PullRequestsScreen(
                 <SavedViewsMenu
                   read={(preferences) => preferences.pullRequestSavedViews}
                   write={(pullRequestSavedViews) => ({ pullRequestSavedViews })}
+                  starters={pullRequestStarterViews(messages)}
                   list="pullRequest"
                   suggestedName={
                     controls.involvement === "reviewing" ? gt`PRs Requesting My Review` : ""

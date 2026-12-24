@@ -1,6 +1,6 @@
 import * as Schema from "effect/Schema";
 import { msg } from "gt-react";
-import { SavedViewIdentity } from "@t3tools/client-runtime/saved-views";
+import { PULL_REQUEST_STARTER_VIEWS, SavedViewIdentity } from "@t3tools/client-runtime/saved-views";
 
 import type { SavedView, SavedViewsKind } from "../SavedViewsMenu";
 import {
@@ -29,7 +29,11 @@ export const PULL_REQUEST_SAVED_VIEWS = {
   schema: Schema.Array(
     Schema.Struct({ ...SavedViewIdentity.fields, preferences: PullRequestListPreferencesSchema }),
   ),
-  empty: [],
+  starters: PULL_REQUEST_STARTER_VIEWS.map(({ id, name, involvement, draftsOnly }) => ({
+    id,
+    name,
+    preferences: { involvement, state: "open", ...(draftsOnly ? { draft: "only" } : {}) },
+  })),
   list: "pullRequest",
   placeholder: msg("PRs Requesting My Review"),
   suggestedName: (preferences) =>

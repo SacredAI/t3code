@@ -12,6 +12,7 @@ import {
   type IssueProjectFilter,
 } from "@t3tools/client-runtime/issue-list";
 import { issueKeyIncludesScope } from "@t3tools/client-runtime/issue-presentation";
+import { issueStarterViews } from "@t3tools/client-runtime/saved-views";
 import type { MergedIssueList } from "@t3tools/client-runtime/state/issues";
 import { issueTrackerDetailText } from "@t3tools/client-runtime/state/issue-trackers";
 import { runAtomCommand } from "@t3tools/client-runtime/state/runtime";
@@ -500,6 +501,7 @@ export function IssuesScreen() {
     <ChipRow>
       <SavedViewsChip<IssueSavedViewScope>
         list="issue"
+        starters={issueStarterViews(m)}
         matches={issueViewMatches}
         scope={{
           query,

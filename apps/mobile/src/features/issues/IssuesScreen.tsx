@@ -61,6 +61,7 @@ import { IssueListRow } from "./IssueListRow";
 import type { PullRequestFilterMenu } from "../pull-requests/PullRequestListFilters";
 import { issueListFiltersAtom, issueProjectFilterAtom, issueSearchQuery } from "./issueListFilters";
 import { issueViewMatches, type IssueSavedViewScope } from "./issueSavedViews";
+import { issueStarterViews } from "@t3tools/client-runtime/saved-views";
 import { SavedViewsMenu } from "../layout/workspace/SavedViewsMenu";
 import { useAppearancePreferences } from "../settings/appearance/AppearancePreferencesProvider";
 
@@ -459,6 +460,7 @@ export function IssuesScreen(
               <SavedViewsMenu<IssueSavedViewScope>
                 read={(preferences) => preferences.issueSavedViews}
                 write={(issueSavedViews) => ({ issueSavedViews })}
+                starters={issueStarterViews(messages)}
                 list="issue"
                 suggestedName={involvement === "assigned" ? gt`Issues Assigned to Me` : ""}
                 matches={issueViewMatches}

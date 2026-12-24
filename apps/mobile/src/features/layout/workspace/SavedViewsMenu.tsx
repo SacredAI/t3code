@@ -21,6 +21,7 @@ const EMPTY_SAVED_VIEWS: ReadonlyArray<never> = [];
 export function SavedViewsMenu<Scope extends object>({
   read,
   write,
+  starters,
   list,
   suggestedName,
   scope,
@@ -29,6 +30,8 @@ export function SavedViewsMenu<Scope extends object>({
 }: {
   read: (preferences: Preferences) => ReadonlyArray<Scope & SavedViewIdentity> | undefined;
   write: (views: ReadonlyArray<Scope & SavedViewIdentity>) => Partial<Preferences>;
+  /** Listed until the user saves, changes or deletes a view. */
+  starters: ReadonlyArray<Scope & SavedViewIdentity>;
   /** Picks whole translated sentences for this list; never inject it into copy. */
   list: "pullRequest" | "issue";
   suggestedName: string;
@@ -43,7 +46,7 @@ export function SavedViewsMenu<Scope extends object>({
   const savePreferences = useAtomCommand(saveMobilePreferences, { reportFailure: false });
   const ready = AsyncResult.isSuccess(preferences) && !preferences.waiting;
   const views: ReadonlyArray<View> = AsyncResult.isSuccess(preferences)
-    ? (read(preferences.value) ?? EMPTY_SAVED_VIEWS)
+    ? (read(preferences.value) ?? starters)
     : EMPTY_SAVED_VIEWS;
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -78,7 +81,7 @@ export function SavedViewsMenu<Scope extends object>({
     const saved =
       (
         await savePreferences({
-          transform: (current) => write(transform(read(current) ?? EMPTY_SAVED_VIEWS)),
+          transform: (current) => write(transform(read(current) ?? starters)),
         })
       )._tag === "Success";
     if (!saved) {
