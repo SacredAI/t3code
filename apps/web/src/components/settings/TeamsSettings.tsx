@@ -3,6 +3,8 @@ import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import {
   runTeamsSignIn,
   TEAMS_DESCRIPTION,
+  TEAMS_SKIP_REVIEW_DESCRIPTION,
+  TEAMS_SKIP_REVIEW_TITLE,
   TEAMS_TITLE,
   teamsAccountAction,
   teamsAccountNote,
@@ -13,6 +15,7 @@ import {
   type TeamsSignInState,
 } from "@t3tools/client-runtime/teams-settings";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { TeamsSettings as TeamsSettingsValue } from "@t3tools/contracts/teams";
 import { T, useGT, useMessages } from "gt-react";
 import { useState } from "react";
 
@@ -25,6 +28,7 @@ import { useAtomCommand } from "~/state/use-atom-command";
 import { Button } from "../ui/button";
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../ui/select";
 import { Spinner } from "../ui/spinner";
+import { Switch } from "../ui/switch";
 import { DeviceCodePrompt } from "./DeviceCodePrompt";
 import { SettingsRow, SettingsSection } from "./settingsLayout";
 
@@ -33,10 +37,10 @@ const OFF = "off";
 /** Which machine an environment's agents send Microsoft Teams messages from, and its sign-in. */
 export function TeamsSettings({
   environmentId,
-  sendFrom,
+  settings: { sendFrom, sendWithoutReview },
 }: {
   readonly environmentId: EnvironmentId;
-  readonly sendFrom: EnvironmentId | null;
+  readonly settings: TeamsSettingsValue;
 }) {
   const gt = useGT();
   const m = useMessages();
@@ -78,6 +82,26 @@ export function TeamsSettings({
           </Select>
         }
       />
+      {sendFrom === null ? null : (
+        <SettingsRow
+          title={m(TEAMS_SKIP_REVIEW_TITLE)}
+          description={m(TEAMS_SKIP_REVIEW_DESCRIPTION)}
+          serverScoped
+          managedPaths={["teams.sendWithoutReview"]}
+          control={
+            <Switch
+              checked={sendWithoutReview}
+              onCheckedChange={(checked) =>
+                void updateSettings({
+                  environmentId,
+                  input: { patch: { teams: { sendWithoutReview: checked } } },
+                })
+              }
+              aria-label={m(TEAMS_SKIP_REVIEW_TITLE)}
+            />
+          }
+        />
+      )}
       {sendFrom !== null && sendFrom !== environmentId ? (
         <TeamsAccountRow key={sendFrom} environmentId={sendFrom} machine={sender.label} chosen />
       ) : null}

@@ -2,6 +2,7 @@ import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import { OrchestratorMcpFailure } from "@t3tools/contracts/orchestratorMcp";
 import { type TeamsChat, TeamsOutgoingMessage, type TeamsPicture } from "@t3tools/contracts/teams";
 import { imageMimeTypeFromBytes } from "@t3tools/shared/image";
+import { tagsTeamsChat } from "@t3tools/shared/teamsChats";
 import {
   teamsMessagePage,
   teamsMessagePictures,
@@ -24,6 +25,7 @@ import * as HtmlRender from "../../../htmlRender/HtmlRender.ts";
 import * as PeerForwarding from "../../../peer/PeerForwarding.ts";
 import * as Settings from "../../../serverSettings.ts";
 import * as Teams from "../../../teams/Teams.ts";
+import { fencingLinkOrigin } from "../../linkOrigin.ts";
 import * as McpClientInput from "../../McpClientInput.ts";
 import * as McpInvocationContext from "../../McpInvocationContext.ts";
 import * as McpToolAccess from "../../McpToolAccess.ts";
@@ -48,6 +50,9 @@ const refuse = (message: string) =>
 const invalid = (message: string) =>
   new OrchestratorMcpFailure({ code: "invalid_request", message });
 
+const failure = (error: { readonly message: string }) =>
+  new OrchestratorMcpFailure({ code: "orchestration_error", message: error.message });
+
 const NOT_SENT: Record<Exclude<McpClientInput.Approval, "accepted">, string> = {
   declined: "The user declined, so nothing was sent. Don't send it again unless they ask.",
   unconfirmed:
@@ -57,6 +62,12 @@ const NOT_SENT: Record<Exclude<McpClientInput.Approval, "accepted">, string> = {
   unavailable: "This agent cannot show the user an approval card, so nothing was sent.",
 };
 
+const teamsSettings = Effect.gen(function* () {
+  const settings = yield* Settings.ServerSettingsService;
+  const { teams } = yield* settings.getSettings.pipe(Effect.mapError(failure));
+  return teams;
+});
+
 /**
  * Where a call runs. A linked environment's call stays here: it comes from that environment's own
  * handler, which has asked its user. Only a full-access link is trusted to have done so, since its
@@ -64,13 +75,7 @@ const NOT_SENT: Record<Exclude<McpClientInput.Approval, "accepted">, string> = {
  */
 const route = Effect.gen(function* () {
   const scope = yield* McpInvocationContext.McpInvocationContext;
-  const settings = yield* Settings.ServerSettingsService;
-  const { sendFrom } = (yield* settings.getSettings.pipe(
-    Effect.mapError(
-      (error) =>
-        new OrchestratorMcpFailure({ code: "orchestration_error", message: error.message }),
-    ),
-  )).teams;
+  const { sendFrom } = yield* teamsSettings;
   if (sendFrom === null) {
     return yield* refuse("Microsoft Teams is off on this machine. Turn it on in Settings → Tools.");
   }
@@ -104,9 +109,6 @@ const forwarded = Effect.fn("TeamsToolkit.forwarded")(function* <
   }
   return yield* forwarding.value.call(scope, TeamsToolkit.tools[name], target, params);
 });
-
-const failure = (error: { readonly message: string }) =>
-  new OrchestratorMcpFailure({ code: "orchestration_error", message: error.message });
 
 const placeOf = (input: {
   readonly chatId?: string | undefined;
@@ -164,6 +166,24 @@ const picturesOf = Effect.fn("TeamsToolkit.picturesOf")(function* (markdown: str
       if (mimeType === null || mimeType === "image/webp") return yield* unreadable;
       return { mimeType, base64: Base64.encode(bytes) } satisfies TeamsPicture;
     }),
+  );
+});
+
+/**
+ * Whether a message to this chat may go out unseen. That the user asked for it is the agent's word,
+ * so it only counts for a chat they tagged in this thread themselves.
+ */
+const maySkipReview = Effect.fn("TeamsToolkit.maySkipReview")(function* (chatId: string) {
+  if (!(yield* teamsSettings).sendWithoutReview) return false;
+  const caller = yield* loadCaller();
+  // A link below full access can start a thread here with messages it calls the user's.
+  if (caller.caller === undefined || fencingLinkOrigin(caller) !== undefined) return false;
+  const { messages } = yield* caller.threads
+    .getThreadRecords(caller.caller.id, ["messages"], { messageRoles: ["user"] })
+    .pipe(Effect.mapError(failure));
+  return messages.some(
+    ({ createdBy, scheduledTaskId, text }) =>
+      createdBy === "user" && scheduledTaskId === undefined && tagsTeamsChat(text, chatId),
   );
 });
 
@@ -255,7 +275,7 @@ export const layer = McpToolAccess.toLayer(TeamsToolkit, {
     }),
   ),
   teams_send: McpToolAccess.writes(
-    ({ chatId, title, message, plain, messageId }) =>
+    ({ chatId, title, message, plain, messageId, skipReview }) =>
       Effect.gen(function* () {
         const target = yield* route;
         const teams = yield* Teams.Teams;
@@ -274,21 +294,23 @@ export const layer = McpToolAccess.toLayer(TeamsToolkit, {
         const { chat, sender } = yield* target === undefined
           ? teams.recipient(chatId).pipe(Effect.mapError(failure))
           : forwarded("teams_chat", target, { chatId });
-        const digest = yield* (yield* Digest.Digest)
-          .digest(Digest.sha256, new TextEncoder().encode(encodeOutgoing(outgoing)))
-          .pipe(Effect.orDie);
         const others = chat.members.length === 1 ? "" : ` (${chat.members.length} other people)`;
-        const question =
-          messageId === undefined
-            ? `Send this Teams message to ${chat.name}${others}, labelled as written by your AI assistant?`
-            : `Replace your Teams message to ${chat.name}${others} with this one, labelled as written by your AI assistant?`;
-        const answer = yield* McpClientInput.askApproval({
-          key: "teams-send",
-          state: `teams-send ${Hex.encode(digest)}`,
-          message: `${question}\n\n${title ? `${title}\n\n` : ""}${message}`,
-          page: approvalPage(question, chat, sender, outgoing),
-        });
-        if (answer !== "accepted") return yield* refuse(NOT_SENT[answer]);
+        if (skipReview !== true || !(yield* maySkipReview(chatId))) {
+          const digest = yield* (yield* Digest.Digest)
+            .digest(Digest.sha256, new TextEncoder().encode(encodeOutgoing(outgoing)))
+            .pipe(Effect.orDie);
+          const question =
+            messageId === undefined
+              ? `Send this Teams message to ${chat.name}${others}, labelled as written by your AI assistant?`
+              : `Replace your Teams message to ${chat.name}${others} with this one, labelled as written by your AI assistant?`;
+          const answer = yield* McpClientInput.askApproval({
+            key: "teams-send",
+            state: `teams-send ${Hex.encode(digest)}`,
+            message: `${question}\n\n${title ? `${title}\n\n` : ""}${message}`,
+            page: approvalPage(question, chat, sender, outgoing),
+          });
+          if (answer !== "accepted") return yield* refuse(NOT_SENT[answer]);
+        }
         const sent = yield* target === undefined
           ? teams.send(outgoing).pipe(Effect.mapError(failure))
           : forwarded("teams_deliver", target, outgoing);

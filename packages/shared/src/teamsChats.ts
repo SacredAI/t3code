@@ -31,5 +31,9 @@ export function searchTeamsChats(
 /** Opens the chat in Teams, and names it to an agent. */
 export const teamsChatUrl = (chatId: string) => `https://teams.microsoft.com/l/chat/${chatId}/0`;
 
+/** Whether a message tags the chat, as the composer's `@` picker does. */
+export const tagsTeamsChat = (text: string, chatId: string) =>
+  text.includes(`](${teamsChatUrl(chatId)})`);
+
 export const isTeamsChatUrl = (url: string) =>
   /^https:\/\/teams\.microsoft\.com\/l\/chat\/[^/?#]+\/0$/.test(url);

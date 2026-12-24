@@ -817,6 +817,8 @@
   "9a2772060dcbd67b": [["count", "plural", { "few": ["Próbowano przejrzeć ", ["count"], " pull requesty"], "many": ["Próbowano przejrzeć ", ["count"], " pull requestów"], "one": ["Próbowano przejrzeć ", ["count"], " pull request"], "other": ["Próbowano przejrzeć ", ["count"], " pull requestów"] }]],
   "3d54c78469f00cb6": "Microsoft Teams",
   "7cd72dfae0d94beb": "Agenci mogą czytać Twoje czaty i kanały oraz wysyłać wiadomości, które zatwierdzisz. Każda wiadomość informuje, że napisała ją AI.",
+  "b8a0b4556e90904a": "Wysyłaj bez sprawdzania",
+  "0a24c398f42c5724": "Oznacz czat i powiedz agentowi, żeby po prostu wysłał, a wiadomość wyjdzie od razu. O każdą inną wiadomość agenci pytają.",
   "5887433c45d03e78": "Skopiowano wątek",
   "f8dd92a3549f906f": "Nie udało się skopiować wątku",
   "86dc00963b0c0848": "Skopiowano link do pull requesta",

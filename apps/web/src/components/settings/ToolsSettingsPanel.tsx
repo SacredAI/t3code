@@ -332,7 +332,7 @@ function ToolsSections({ environmentId }: { readonly environmentId: EnvironmentI
         />
       ) : null}
       {settings !== null && offersTeams ? (
-        <TeamsSettings environmentId={environmentId} sendFrom={settings.teams.sendFrom} />
+        <TeamsSettings environmentId={environmentId} settings={settings.teams} />
       ) : null}
       {rememberedApprovals.length > 0 ? (
         <FoldedSettingsSection

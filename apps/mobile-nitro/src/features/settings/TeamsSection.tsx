@@ -7,6 +7,8 @@ import { runAtomCommand } from "@t3tools/client-runtime/state/runtime";
 import {
   runTeamsSignIn,
   TEAMS_DESCRIPTION,
+  TEAMS_SKIP_REVIEW_DESCRIPTION,
+  TEAMS_SKIP_REVIEW_TITLE,
   TEAMS_TITLE,
   teamsAccountAction,
   teamsAccountNote,
@@ -37,7 +39,7 @@ import { serverEnvironment, useEnvironmentScope } from "../../state/server.ts";
 import { teamsEnvironment } from "../../state/teams.ts";
 import { GroupedRow, GroupedSection } from "../../ui/Grouped.tsx";
 import { chooseOption } from "../../ui/uikit.ts";
-import { ActionRow, SETTINGS_SECTION_GAP } from "./controls.tsx";
+import { ActionRow, SETTINGS_SECTION_GAP, ToggleRow } from "./controls.tsx";
 import type { SettingsTarget } from "./EnvironmentPicker.tsx";
 
 const NO_LINK_NAMES = Atom.make(
@@ -71,7 +73,7 @@ export function TeamsSection(props: {
   const m = useMessages();
   const { environmentId } = props.target;
   const { settings, managedPolicy } = props.target.serverConfig;
-  const { sendFrom } = settings.teams;
+  const { sendFrom, sendWithoutReview } = settings.teams;
   const canWrite = useEnvironmentScope(environmentId, AuthSettingsWriteScope);
   const senders = teamsSenders(
     { environmentId, sendFrom, linkedEnvironments: useLinkedEnvironments(props.target) },
@@ -117,6 +119,24 @@ export function TeamsSection(props: {
           disabled={!canWrite || props.projectScoped || locked}
           onPress={chooseSender}
         />
+        {sendFrom === null ? null : (
+          <ToggleRow
+            title={m(TEAMS_SKIP_REVIEW_TITLE)}
+            description={m(TEAMS_SKIP_REVIEW_DESCRIPTION)}
+            value={sendWithoutReview}
+            disabled={
+              !canWrite ||
+              props.projectScoped ||
+              isManagedSettingPath(managedPolicy, "teams.sendWithoutReview")
+            }
+            onChange={(value) =>
+              void runAtomCommand(appAtomRegistry, serverEnvironment.updateSettings, {
+                environmentId,
+                input: { patch: { teams: { sendWithoutReview: value } } },
+              })
+            }
+          />
+        )}
       </GroupedSection>
       {sendFrom !== null && sendFrom !== environmentId ? (
         <TeamsAccountSection

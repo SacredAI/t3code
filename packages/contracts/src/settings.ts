@@ -2394,7 +2394,12 @@ export const ServerSettingsPatch = Schema.Struct({
   deleteOldToolCalls: Schema.optionalKey(Schema.Boolean),
   responseStreamingMode: Schema.optionalKey(ResponseStreamingMode),
   agentFeedback: Schema.optionalKey(Schema.Struct({ mode: AgentFeedbackMode })),
-  teams: Schema.optionalKey(Schema.Struct({ sendFrom: Schema.NullOr(EnvironmentId) })),
+  teams: Schema.optionalKey(
+    Schema.Struct({
+      sendFrom: Schema.optionalKey(Schema.NullOr(EnvironmentId)),
+      sendWithoutReview: Schema.optionalKey(Schema.Boolean),
+    }),
+  ),
   telemetryTier: Schema.optionalKey(TelemetryTier),
   telemetryTierUpdatedAt: Schema.optionalKey(IsoDateTime),
   enableProviderUpdateChecks: Schema.optionalKey(Schema.Boolean),

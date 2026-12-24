@@ -511,6 +511,8 @@
   "9a2772060dcbd67b": [["count", "plural", { "one": ["Tentative de revue de ", ["count"], " pull request"], "other": ["Tentative de revue de ", ["count"], " pull requests"] }]],
   "3d54c78469f00cb6": "Microsoft Teams",
   "7cd72dfae0d94beb": "Les agents peuvent lire vos conversations et vos canaux, et envoyer les messages que vous approuvez. Chaque message indique qu'une IA l'a écrit.",
+  "b8a0b4556e90904a": "Envoyer sans relecture",
+  "0a24c398f42c5724": "Mentionnez une conversation et dites à l’agent d’envoyer directement : le message part aussitôt. Les agents vous demandent pour tout autre message.",
   "5887433c45d03e78": "Fil copié",
   "f8dd92a3549f906f": "Échec de la copie du fil",
   "86dc00963b0c0848": "Lien de la PR copié",

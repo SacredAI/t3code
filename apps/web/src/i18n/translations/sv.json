@@ -512,6 +512,8 @@
   "9a2772060dcbd67b": [["count", "plural", { "one": ["Försökte granska ", ["count"], " pull request"], "other": ["Försökte granska ", ["count"], " pull requests"] }]],
   "3d54c78469f00cb6": "Microsoft Teams",
   "7cd72dfae0d94beb": "Agenter kan läsa dina chattar och kanaler och skicka meddelanden som du godkänner. Varje meddelande anger att en AI skrev det.",
+  "b8a0b4556e90904a": "Skicka utan granskning",
+  "0a24c398f42c5724": "Tagga en chatt och säg åt agenten att bara skicka, så går meddelandet iväg direkt. Agenter frågar dig om alla andra meddelanden.",
   "5887433c45d03e78": "Tråden kopierades",
   "f8dd92a3549f906f": "Det gick inte att kopiera tråden",
   "86dc00963b0c0848": "PR-länken kopierades",

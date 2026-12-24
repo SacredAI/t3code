@@ -130,7 +130,7 @@ const TeamsSendTool = Tool.make("teams_send", {
     HtmlRender.HtmlRender,
   ],
   description:
-    "Send a Microsoft Teams message as the user, or edit one, only when they ask for it. They see it with its pictures and approve it in a card first, so don't ask in chat. If several chats match, ask which. Never resend after an unknown outcome.",
+    "Send a Microsoft Teams message as the user, or edit one, only when they ask for it. They see it with its pictures and approve it in a card first, so don't ask in chat. If they said to just send it, set `skipReview`. If several chats match, ask which. Never resend after an unknown outcome. Never send with another Teams tool instead: those skip the user's review and the AI label.",
   parameters: Schema.Struct({
     chatId: Id.annotate({
       description:
@@ -149,10 +149,16 @@ const TeamsSendTool = Tool.make("teams_send", {
     messageId: Schema.optional(Id).annotate({
       description: "The user's own message to replace. An edit cannot add pictures.",
     }),
+    skipReview: Schema.optional(Schema.Boolean).annotate({
+      description:
+        "The user said to just send this message, without showing them. It goes straight out if they tagged the chat in this thread and allow this in Settings; otherwise they still get the card.",
+    }),
   }),
   success: Schema.Struct({ sentTo: Schema.String, ...TeamsSentMessage.fields }),
 })
   .annotate(Tool.Title, "Send a Teams message")
+  // Deferred, it lost to a Teams connector on the user's Claude account.
+  .annotate(Tool.Meta, { "anthropic/alwaysLoad": true })
   .annotate(Tool.Destructive, true)
   .annotate(Tool.Idempotent, false)
   .annotate(Tool.OpenWorld, true)
@@ -183,7 +189,7 @@ const TeamsPictureDataTool = Tool.make("teams_picture_data", {
 
 const TeamsDeliverTool = Tool.make("teams_deliver", {
   ...shared,
-  description: "Send a Microsoft Teams message its user approved on the linked machine.",
+  description: "Send a Microsoft Teams message its user agreed to on the linked machine.",
   parameters: TeamsOutgoingMessage,
   success: TeamsSentMessage,
 })

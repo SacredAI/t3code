@@ -1,7 +1,9 @@
 import { expect, it } from "@effect/vitest";
 import type { AuthMcpClientAccess } from "@t3tools/contracts/auth";
 import { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { OrchestrationV2ConversationMessage } from "@t3tools/contracts/orchestrationV2";
 import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import { teamsChatUrl } from "@t3tools/shared/teamsChats";
 import { teamsMessageBody } from "@t3tools/shared/teamsMessage";
 import * as McpProviderSessions from "@t3tools/provider-core/server/McpProviderSessions";
 import * as Effect from "effect/Effect";
@@ -20,6 +22,7 @@ import * as TestClock from "effect/testing/TestClock";
 import * as McpToolkitSupport from "../../../../testkit/McpToolkitSupport.ts";
 import * as ServerSecretStore from "../../../auth/ServerSecretStore.ts";
 import * as HtmlRender from "../../../htmlRender/HtmlRender.ts";
+import * as ThreadManagement from "../../../orchestration-v2/ThreadManagementService.ts";
 import * as ThreadViewers from "../../../orchestration-v2/ThreadViewers.ts";
 import * as Teams from "../../../teams/Teams.ts";
 import * as TeamsSignIn from "../../../teams/TeamsSignIn.ts";
@@ -134,6 +137,7 @@ const makeMicrosoft = () => {
 const harnessLayer = (
   microsoft: ReturnType<typeof makeMicrosoft>,
   sendFrom: EnvironmentId = environmentId,
+  sendWithoutReview = false,
 ) =>
   McpToolAccess.HandlersLayer.layer(TeamsHandlers.layer).pipe(
     Layer.provideMerge(McpToolAccessTestkit.liveThreadsLayer),
@@ -161,7 +165,7 @@ const harnessLayer = (
     Layer.provideMerge(
       McpToolkitSupport.makeMcpTestBaseLayer({
         name: "mcp-teams",
-        settings: { teams: { sendFrom } },
+        settings: { teams: { sendFrom, sendWithoutReview } },
       }),
     ),
   );
@@ -321,6 +325,51 @@ it.effect.each<{
     });
     expect(microsoft.sent).toHaveLength(sends);
   }).pipe(Effect.provide(harnessLayer(microsoft)));
+});
+
+const tag = `Just send [Riley](${teamsChatUrl(riley.id)}) the news`;
+
+it.effect.each<{
+  readonly name: string;
+  readonly allowed?: boolean;
+  readonly skipReview?: boolean;
+  readonly said?: Partial<OrchestrationV2ConversationMessage>;
+  readonly sends: number;
+}>([
+  { name: "a chat the user tagged", sends: 1 },
+  { name: "the setting off", allowed: false, sends: 0 },
+  { name: "an agent the user did not tell to skip it", skipReview: false, sends: 0 },
+  { name: "a tag from another agent", said: { createdBy: "agent" }, sends: 0 },
+  {
+    name: "a tag for another chat",
+    said: { text: `[Riley](${teamsChatUrl(`${riley.id}-2`)})` },
+    sends: 0,
+  },
+])("without review, $name sends $sends", ({ allowed = true, skipReview = true, said, sends }) => {
+  const microsoft = makeMicrosoft();
+  return Effect.gen(function* () {
+    yield* signIn;
+    const real = yield* ThreadManagement.ThreadManagementService;
+    const message = { role: "user", createdBy: "user", text: tag, ...said };
+    const { asked } = yield* call("teams_send", {
+      chatId: riley.id,
+      message: "Hello",
+      skipReview,
+    }).pipe(
+      Effect.provideService(
+        ThreadManagement.ThreadManagementService,
+        ThreadManagement.ThreadManagementService.of({
+          ...real,
+          getThreadRecords: (() =>
+            Effect.succeed({
+              messages: [message],
+            })) as unknown as (typeof real)["getThreadRecords"],
+        }),
+      ),
+    );
+    expect(microsoft.sent).toHaveLength(sends);
+    expect(questionOf(asked) === undefined).toBe(sends === 1);
+  }).pipe(Effect.provide(harnessLayer(microsoft, environmentId, allowed)));
 });
 
 it.effect("asks here, then sends over the link to the machine that is signed in", () => {

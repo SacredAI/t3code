@@ -11,6 +11,11 @@ export const TEAMS_DESCRIPTION = msg(
   "Agents can read your chats and channels, and send messages you approve. Each message says an AI wrote it.",
 );
 
+export const TEAMS_SKIP_REVIEW_TITLE = msg("Send without review");
+export const TEAMS_SKIP_REVIEW_DESCRIPTION = msg(
+  "Tag a chat and tell the agent to just send it, and the message goes straight out. Agents ask you about any other message.",
+);
+
 /** Whether an environment's agents can send Teams messages, so its composer offers chats to tag. */
 export const tagsTeamsChats = (
   config: Pick<ServerConfig, "environment" | "settings"> | null | undefined,

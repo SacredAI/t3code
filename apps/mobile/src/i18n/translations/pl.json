@@ -3788,6 +3788,8 @@
   "7b7048dd26546035": [["count", "plural", { "few": ["Przejrzano ", ["count"], " pull requesty"], "many": ["Przejrzano ", ["count"], " pull requestów"], "one": ["Przejrzano ", ["count"], " pull request"], "other": ["Przejrzano ", ["count"], " pull requestów"] }]],
   "9a2772060dcbd67b": [["count", "plural", { "few": ["Próbowano przejrzeć ", ["count"], " pull requesty"], "many": ["Próbowano przejrzeć ", ["count"], " pull requestów"], "one": ["Próbowano przejrzeć ", ["count"], " pull request"], "other": ["Próbowano przejrzeć ", ["count"], " pull requestów"] }]],
   "7cd72dfae0d94beb": "Agenci mogą czytać Twoje czaty i kanały oraz wysyłać wiadomości, które zatwierdzisz. Każda wiadomość informuje, że napisała ją AI.",
+  "b8a0b4556e90904a": "Wysyłaj bez sprawdzania",
+  "0a24c398f42c5724": "Oznacz czat i powiedz agentowi, żeby po prostu wysłał, a wiadomość wyjdzie od razu. O każdą inną wiadomość agenci pytają.",
   "26ae99e654c28a70": "Ten komputer",
   "0cbf17448762f387": "Inny komputer",
   "974f9e41161b1385": "Agenci na tym komputerze nie mogą używać Teams.",

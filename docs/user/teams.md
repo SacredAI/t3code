@@ -15,6 +15,15 @@ once you approve. Every message says an AI wrote it and that replies come to you
 
 Agents can't start new chats or post in channels.
 
+### Skip the review
+
+Turn on **Send without review** in **Settings → Tools → Microsoft Teams** for the machine your agents
+run on. Then tag a chat with `@` and tell the agent to just send it: "tell @Riley the build is
+fixed, just send it". That message goes straight out.
+
+T3 Code checks that you tagged the chat in that thread. You still approve the message if you didn't,
+or if you didn't ask to skip it.
+
 ## Read
 
 Agents can read and search your chats, list your teams and channels, and look at pictures in

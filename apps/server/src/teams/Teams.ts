@@ -215,7 +215,7 @@ export class Teams extends Context.Service<
     ) => Effect.Effect<TeamsPicture, TeamsError>;
     /**
      * Sends or edits a message once, labelled as written by the user's AI assistant. Whoever calls
-     * it has the user's approval of `message`.
+     * it has the user's go-ahead for `message`.
      */
     readonly send: (message: TeamsOutgoingMessage) => Effect.Effect<TeamsSentMessage, TeamsError>;
   }

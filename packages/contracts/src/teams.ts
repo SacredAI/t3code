@@ -9,6 +9,8 @@ export const TeamsSettings = Schema.Struct({
    * links to. Null turns their Teams tools off.
    */
   sendFrom: Schema.NullOr(EnvironmentId).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
+  /** Lets a message go out unseen to a chat the user tagged, when they tell the agent to send it. */
+  sendWithoutReview: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
 });
 export type TeamsSettings = typeof TeamsSettings.Type;
 
@@ -65,7 +67,7 @@ export const TeamsPicture = Schema.Struct({
 });
 export type TeamsPicture = typeof TeamsPicture.Type;
 
-/** A message the user approved. `pictures` are the ones its Markdown names, in order. */
+/** A message the user approved, or let go out unseen. `pictures` are the ones its Markdown names, in order. */
 export const TeamsOutgoingMessage = Schema.Struct({
   chatId: TrimmedNonEmptyString,
   title: Schema.optional(Schema.String),

@@ -3490,6 +3490,8 @@
   "7b7048dd26546035": [["count", "plural", { "one": ["Reviewed ", ["count"], " pull request"], "other": ["Reviewed ", ["count"], " pull requests"] }]],
   "9a2772060dcbd67b": [["count", "plural", { "one": ["Tried to review ", ["count"], " pull request"], "other": ["Tried to review ", ["count"], " pull requests"] }]],
   "7cd72dfae0d94beb": "Agents can read your chats and channels, and send messages you approve. Each message says an AI wrote it.",
+  "b8a0b4556e90904a": "Send without review",
+  "0a24c398f42c5724": "Tag a chat and tell the agent to just send it, and the message goes straight out. Agents ask you about any other message.",
   "26ae99e654c28a70": "This machine",
   "0cbf17448762f387": "Another machine",
   "974f9e41161b1385": "Agents here can't use Teams.",

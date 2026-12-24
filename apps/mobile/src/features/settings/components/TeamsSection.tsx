@@ -3,6 +3,8 @@ import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
 import {
   runTeamsSignIn,
   TEAMS_DESCRIPTION,
+  TEAMS_SKIP_REVIEW_DESCRIPTION,
+  TEAMS_SKIP_REVIEW_TITLE,
   TEAMS_TITLE,
   teamsAccountAction,
   teamsAccountNote,
@@ -34,6 +36,7 @@ import { teamsEnvironment } from "../../../state/teams";
 import { useAtomCommand } from "../../../state/use-atom-command";
 import type { SettingsTarget } from "../settings-environment-filter";
 import { SettingsSection } from "./SettingsSection";
+import { SettingsSwitchRow } from "./SettingsSwitchRow";
 
 const OFF = "off";
 
@@ -48,7 +51,7 @@ export function TeamsSection(props: {
   const m = useMessages();
   const { environmentId } = props.target;
   const { settings, managedPolicy } = props.target.serverConfig;
-  const { sendFrom } = settings.teams;
+  const { sendFrom, sendWithoutReview } = settings.teams;
   const canWrite = useEnvironmentScope(environmentId, AuthSettingsWriteScope);
   const update = useAtomCommand(serverEnvironment.updateSettings);
   const senders = teamsSenders(
@@ -57,7 +60,8 @@ export function TeamsSection(props: {
   );
   const sender = senders.find(({ id }) => id === sendFrom)!;
   const locked = isManagedSettingPath(managedPolicy, "teams.sendFrom");
-  const disabled = !canWrite || props.projectScoped || locked;
+  const readOnly = !canWrite || props.projectScoped;
+  const disabled = readOnly || locked;
   const row = (
     <ListRowLayout
       icon="bubble.left.and.bubble.right"
@@ -114,6 +118,21 @@ export function TeamsSection(props: {
               {row}
             </Pressable>
           </Menu>
+        )}
+        {sendFrom === null ? null : (
+          <SettingsSwitchRow
+            icon="arrow.up.circle"
+            label={m(TEAMS_SKIP_REVIEW_TITLE)}
+            subtitle={m(TEAMS_SKIP_REVIEW_DESCRIPTION)}
+            disabled={readOnly || isManagedSettingPath(managedPolicy, "teams.sendWithoutReview")}
+            value={sendWithoutReview}
+            onValueChange={(value) =>
+              void update({
+                environmentId,
+                input: { patch: { teams: { sendWithoutReview: value } } },
+              })
+            }
+          />
         )}
       </SettingsSection>
       {sendFrom !== null && sendFrom !== environmentId ? (
