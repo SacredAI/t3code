@@ -2,6 +2,7 @@ import { collectComposerContextReferences } from "./composerContextReferences.ts
 import { composerFileLinkPath } from "./composerTrigger.ts";
 import { SCRIPT_PUNCTUATION } from "./markdownLinks.ts";
 import { fileBasename } from "./path.ts";
+import { isTeamsChatUrl } from "./teamsChats.ts";
 
 // A transcript can shift an open chip. Only follow it if exactly one side still anchors it.
 export function resolveComposerChipRange(
@@ -33,6 +34,14 @@ export type ComposerInlineToken =
     }
   | {
       readonly type: "skill";
+      readonly value: string;
+      readonly source: string;
+      readonly start: number;
+      readonly end: number;
+    }
+  | {
+      /** A link to a Microsoft Teams chat; `value` is the chat's name. */
+      readonly type: "teams-chat";
       readonly value: string;
       readonly source: string;
       readonly start: number;
@@ -158,6 +167,18 @@ function collectMentionTokens(text: string): ComposerInlineToken[] {
       (_match, escaped?: string, code?: string) => escaped ?? (code === "1" ? "[" : "]"),
     );
     const { encodedPath } = match;
+    const start = match.index + prefix.length;
+    const { end } = match;
+    if (label && isTeamsChatUrl(encodedPath)) {
+      matches.push({
+        type: "teams-chat",
+        value: label,
+        source: text.slice(start, end),
+        start,
+        end,
+      });
+      continue;
+    }
     if (encodedPath.startsWith("//")) {
       continue;
     }
@@ -172,8 +193,6 @@ function collectMentionTokens(text: string): ComposerInlineToken[] {
     if (!path || hasExternalScheme || label !== basename) {
       continue;
     }
-    const start = match.index + prefix.length;
-    const { end } = match;
     matches.push({
       type: "mention",
       value: path,
@@ -232,7 +251,7 @@ export function composerMathRanges(
   }> = collectComposerContextReferences(text),
 ) {
   const links = [
-    ...mentions.filter((mention) => mention.type === "mention" && mention.source.startsWith("[")),
+    ...mentions.filter((mention) => mention.source.startsWith("[")),
     ...contextReferences,
   ];
   let masked = "";
@@ -420,14 +439,16 @@ export function restoreTrailingTokenSpace(
   return !endsInToken(text) && endsInToken(`${text} `) ? `${text} ` : text;
 }
 
-/** Shows each `@`-file link by its file name, as its composer chip does, for one-line previews. */
+/** Shows each tagged file or Teams chat by its name, as its composer chip does, for one-line previews. */
 export function composerFileLinksToPlainText(text: string): string {
   let result = "";
   let cursor = 0;
   // The composer reads a link as a mention only before whitespace, so one may end the text.
   for (const token of collectMentionTokens(`${text} `)) {
     if (!token.source.startsWith("[")) continue;
-    result += text.slice(cursor, token.start) + fileBasename(token.value);
+    result +=
+      text.slice(cursor, token.start) +
+      (token.type === "teams-chat" ? token.value : fileBasename(token.value));
     cursor = token.end;
   }
   return result + text.slice(cursor);

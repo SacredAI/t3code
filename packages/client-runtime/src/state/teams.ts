@@ -1,0 +1,47 @@
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import { WS_METHODS } from "@t3tools/contracts/rpc";
+import * as Effect from "effect/Effect";
+import * as Atom from "effect/reactivity/Atom";
+import type * as AtomRegistry from "effect/reactivity/AtomRegistry";
+
+import type { EnvironmentRegistry } from "../connection/registry.ts";
+import { createEnvironmentRpcCommand, createEnvironmentRpcQueryAtomFamily } from "./runtime.ts";
+
+export function createTeamsEnvironmentAtoms<R, E>(
+  runtime: Atom.AtomRuntime<EnvironmentRegistry | R, E>,
+) {
+  /** Who that environment itself is signed in as, whichever machine it sends from. */
+  const status = createEnvironmentRpcQueryAtomFamily(runtime, {
+    label: "environment-data:teams:status",
+    tag: WS_METHODS.teamsStatus,
+  });
+  const refreshStatus = (
+    { environmentId }: { readonly environmentId: EnvironmentId },
+    registry: AtomRegistry.AtomRegistry,
+  ) => Effect.sync(() => registry.refresh(status({ environmentId, input: {} })));
+  return {
+    status,
+    chats: createEnvironmentRpcQueryAtomFamily(runtime, {
+      label: "environment-data:teams:chats",
+      tag: WS_METHODS.teamsChats,
+    }),
+    startSignIn: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:teams:sign-in-start",
+      tag: WS_METHODS.teamsSignInStart,
+    }),
+    waitForSignIn: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:teams:sign-in-wait",
+      tag: WS_METHODS.teamsSignInWait,
+      onSuccess: refreshStatus,
+    }),
+    cancelSignIn: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:teams:sign-in-cancel",
+      tag: WS_METHODS.teamsSignInCancel,
+    }),
+    signOut: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:teams:sign-out",
+      tag: WS_METHODS.teamsSignOut,
+      onSuccess: refreshStatus,
+    }),
+  };
+}

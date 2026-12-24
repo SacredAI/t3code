@@ -30,7 +30,12 @@ import * as HttpBody from "effect/http/HttpBody";
 import * as HttpRouter from "effect/http/HttpRouter";
 import * as HttpServerRequest from "effect/http/HttpServerRequest";
 import * as HttpServerResponse from "effect/http/HttpServerResponse";
-import { AuthSessionId, ThreadId, type RunId } from "@t3tools/contracts/baseSchemas";
+import {
+  AuthSessionId,
+  type EnvironmentId,
+  ThreadId,
+  type RunId,
+} from "@t3tools/contracts/baseSchemas";
 import { DeviceToolError } from "@t3tools/contracts/device";
 import { managedCapabilityDenial } from "@t3tools/contracts/managedPolicy";
 import { OrchestrationV2LinkedSender } from "@t3tools/contracts/orchestrationV2";
@@ -92,6 +97,9 @@ import { EnvironmentToolkit } from "./toolkits/environment/tools.ts";
 import * as EnvironmentHandlers from "./toolkits/environment/handlers.ts";
 import { ThemeToolkit } from "./toolkits/theme/tools.ts";
 import * as ThemeHandlers from "./toolkits/theme/handlers.ts";
+import * as PeerLinks from "../peer/PeerLinks.ts";
+import * as TeamsHandlers from "./toolkits/teams/handlers.ts";
+import { TeamsToolkit } from "./toolkits/teams/tools.ts";
 import { HomeWidgetToolkit } from "./toolkits/homeWidgets/tools.ts";
 import * as HomeWidgetHandlers from "./toolkits/homeWidgets/handlers.ts";
 import { ProjectToolkit } from "./toolkits/project/tools.ts";
@@ -344,16 +352,31 @@ const makeMcpAuthMiddleware = Effect.gen(function* () {
       agentFeedback: settings.agentFeedback.mode,
       workflows: settings.workflowsEnabled,
       threadGroups: settings.threadGroupsEnabled,
+      teamsSendFrom: settings.teams.sendFrom,
     })),
     Effect.orElseSucceed(() => ({
       agentFeedback: "off" as const,
       workflows: false,
       threadGroups: false,
+      teamsSendFrom: null,
     })),
   );
   const pullRequests = yield* Effect.serviceOption(PullRequestService.PullRequestService);
   const projections = yield* Effect.serviceOption(ProjectionStore.ProjectionStoreV2);
   const sessions = yield* Effect.serviceOption(SessionStore.SessionStore);
+  const peerLinks = yield* Effect.serviceOption(PeerLinks.PeerLinks);
+  /** A machine without a full-access link to the one that sends has no Teams at all. */
+  const sendsTeams = Effect.fnUntraced(function* (here: EnvironmentId, from: EnvironmentId | null) {
+    if (from === null) return false;
+    if (from === here) return true;
+    if (Option.isNone(peerLinks) || linksDisabled !== undefined) return false;
+    const link = yield* peerLinks.value.get(from).pipe(Effect.orElseSucceed(() => Option.none()));
+    const now = yield* DateTime.now;
+    return Option.exists(
+      link,
+      ({ access, expiresAt }) => access === "full-access" && DateTime.isGreaterThan(expiresAt, now),
+    );
+  });
   // Auth runs once per request, so a response that streams on ends when the outside client's
   // session is revoked or expires. `events/stream` ends itself first with
   // `notifications/events/terminated`, which cutting the body here would lose.
@@ -473,7 +496,7 @@ const makeMcpAuthMiddleware = Effect.gen(function* () {
     );
     if (asked === undefined) return invalidModeLimit;
     const limited = McpInvocationContext.withRuntimeModeCeiling(asked, runtimeModeCeiling);
-    const { agentFeedback, workflows, threadGroups } = yield* settingsFlags;
+    const { agentFeedback, workflows, threadGroups, teamsSendFrom } = yield* settingsFlags;
     if (limited.client?.linked === true && linksDisabled !== undefined) {
       return linkedEnvironmentsOff;
     }
@@ -491,6 +514,7 @@ const makeMcpAuthMiddleware = Effect.gen(function* () {
       agentFeedback,
       workflows,
       threadGroups,
+      teams: yield* sendsTeams(limited.environmentId, teamsSendFrom),
       origin,
       ...(forge === undefined ? {} : { forge }),
       ...(toolExposure === undefined ? {} : { toolExposure }),
@@ -1716,6 +1740,8 @@ export const layerPullRequestsToolkit = servedToolkitRegistration(
 
 const layerIssuesToolkit = servedToolkitRegistration(IssuesToolkit, IssuesHandlers.layer);
 
+const layerTeamsToolkit = servedToolkitRegistration(TeamsToolkit, TeamsHandlers.layer);
+
 const layerDeviceStandardToolkitRegistration = servedToolkitRegistration(
   DeviceStandardToolkit,
   DeviceHandlers.layerStandard,
@@ -1776,6 +1802,7 @@ export const layerTools = Layer.mergeAll(
   layerWorktreeToolkitRegistration,
   layerPullRequestsToolkit,
   layerIssuesToolkit,
+  layerTeamsToolkit,
   layerDeviceToolkit,
   layerHtmlToolkit,
   layerMessageToolkit,

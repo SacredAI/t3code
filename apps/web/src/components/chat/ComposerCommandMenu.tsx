@@ -10,6 +10,7 @@ import type { EnvironmentMachineKind, ScopedThreadRef } from "@t3tools/contracts
 import type { ProjectEntry } from "@t3tools/contracts/project";
 import type { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import type { ServerProviderSkill, ServerProviderSlashCommand } from "@t3tools/contracts/server";
+import type { ComposerTeamsChatItem } from "@t3tools/client-runtime/composerThreadItems";
 import {
   BlocksIcon,
   FolderIcon,
@@ -17,6 +18,7 @@ import {
   PackageIcon,
   SettingsIcon,
   UserRoundIcon,
+  UsersIcon,
   type LucideIcon,
 } from "lucide-react";
 import { msg, useGT, useMessages, type Msg } from "gt-react";
@@ -97,6 +99,7 @@ export type ComposerCommandItem =
       label: string;
       description: string;
     }
+  | ComposerTeamsChatItem
   | {
       id: string;
       type: "model";
@@ -372,6 +375,9 @@ const ComposerCommandMenuItem = memo(function ComposerCommandMenuItem(props: {
           aria-hidden="true"
           className="size-4 shrink-0 text-secondary-label"
         />
+      ) : null}
+      {props.item.type === "teams-chat" ? (
+        <UsersIcon aria-hidden="true" className="size-4 shrink-0 text-secondary-label" />
       ) : null}
       {props.item.type === "model" ? (
         <ProviderInstanceIcon

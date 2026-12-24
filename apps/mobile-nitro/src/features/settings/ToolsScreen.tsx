@@ -27,21 +27,24 @@ import { NavigationBar } from "../../ui/NavigationBar.tsx";
 import { isMcpSignInSheetOpen, openMcpSignInSheet } from "../thread/McpSignInSheet.tsx";
 import { ActionRow, Note, SettingsPage } from "./controls.tsx";
 import { EnvironmentMatrix, MatrixListRow } from "./EnvironmentMatrix.tsx";
-import { useSettingsEnvironmentMenu } from "./EnvironmentPicker.tsx";
+import { useSettingsEnvironmentMenu, useSettingsScopeFilter } from "./EnvironmentPicker.tsx";
 import { startMcpServerEditor } from "./mcpServerEditor.ts";
 import { useTools, useToolsEnvironment } from "./tools.ts";
+import { TeamsSection } from "./TeamsSection.tsx";
 
 export const TOOLS_TITLE = msg("Tools");
 
 /**
  * apps/mobile's Settings → Tools: every MCP server once, with its state on each environment. A
- * server's page holds what can be done with it.
+ * server's page holds what can be done with it. Microsoft Teams follows, for each
+ * environment that offers it.
  */
 export function ToolsScreen() {
   const m = useMessages();
   const navigation = useNavigation<StackNavigationProp<SettingsRoutes>>();
   const environmentMenu = useSettingsEnvironmentMenu();
   const { environments, online, rows, projectSelected } = useTools();
+  const { selectedTargets } = useSettingsScopeFilter();
   const addable = online.filter(
     (environment) => toolAddLock(environment, projectSelected) === null,
   );
@@ -106,6 +109,20 @@ export function ToolsScreen() {
             />
           </EnvironmentMatrix>
         )}
+        {selectedTargets
+          .filter((target) => target.serverConfig.environment.capabilities.teams === true)
+          .map((target) => (
+            <TeamsSection
+              key={`teams:${target.environmentId}`}
+              target={target}
+              title={(title) =>
+                selectedTargets.length > 1
+                  ? m(msg`${{ title }} · ${{ label: target.label }}`)
+                  : title
+              }
+              projectScoped={projectSelected}
+            />
+          ))}
       </SettingsPage>
     </View>
   );

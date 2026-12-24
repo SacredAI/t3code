@@ -2,11 +2,14 @@ import { useAtomValue } from "@effect/atom-react";
 import { appThreadOpens } from "@t3tools/client-runtime/state/thread-search";
 import {
   type ComposerEnvironmentCandidate,
+  type ComposerTeamsChatItem,
   matchComposerEnvironmentItems,
   matchComposerProjectItems,
+  matchComposerTeamsChatItems,
   matchComposerThreadItems,
 } from "@t3tools/client-runtime/composerThreadItems";
 import { offersLinkedEnvironments } from "@t3tools/client-runtime/link-request";
+import { tagsTeamsChats } from "@t3tools/client-runtime/teams-settings";
 import { pullRequestComposerContext } from "@t3tools/client-runtime/pull-request-agent-tasks";
 import { threadPullRequestKeyOf } from "@t3tools/client-runtime/thread-pull-requests";
 import {
@@ -26,7 +29,7 @@ import {
   resolveProviderSkillsForCwd,
   resolveProviderSlashCommandsForCwd,
 } from "@t3tools/client-runtime/providerSkills";
-import { AuthFilesystemReadScope } from "@t3tools/contracts/auth";
+import { AuthFilesystemReadScope, AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
 import type { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
 import type {
   ComposerContextRecord,
@@ -42,6 +45,7 @@ import {
   type ServerProviderSlashCommand,
 } from "@t3tools/contracts/server";
 import type { ThreadPullRequestLink } from "@t3tools/contracts/threadPullRequest";
+import type { TeamsChatsResult } from "@t3tools/contracts/teams";
 import {
   composerPullRequestsFromLinks,
   filterComposerPullRequestMatches,
@@ -96,6 +100,7 @@ import { projectEnvironment } from "../../state/projects.ts";
 import { providerWorkspaceSnapshotRefresh } from "../../state/providerWorkspace.ts";
 import { appAtomRegistry } from "../../state/registry.ts";
 import { useEnvironmentScope } from "../../state/server.ts";
+import { teamsEnvironment } from "../../state/teams.ts";
 import {
   environmentProjects,
   environmentThreadDetails,
@@ -172,6 +177,7 @@ type CommandItem =
       readonly label: string;
       readonly description: string;
     }
+  | ComposerTeamsChatItem
   | {
       readonly id: string;
       readonly type: "pull-request";
@@ -193,6 +199,7 @@ const NO_PROJECT = Atom.make(null);
 const NO_WORKTREE = Atom.make<string | null>(null);
 const NO_ENTRIES = Atom.make(AsyncResult.initial<ProjectSearchEntriesResult, never>(false));
 const NO_PULL_REQUESTS = Atom.make(AsyncResult.initial<PullRequestListResult, never>(false));
+const NO_TEAMS_CHATS = Atom.make(AsyncResult.initial<TeamsChatsResult, never>(false));
 const NO_SHELLS = Atom.make([]);
 const NO_PROJECTS = Atom.make([]);
 const NO_PRESENTATIONS = Atom.make(new Map());
@@ -482,6 +489,8 @@ function replacementFor(item: CommandItem): string {
       return "";
     case "path":
       return `${serializeComposerFileLink(item.path)} `;
+    case "teams-chat":
+      return `${item.link} `;
     case "skill":
       return `$${item.skill.name} `;
     case "provider-slash-command":
@@ -532,6 +541,23 @@ function usePathSearch(environmentId: EnvironmentId, cwd: string | null, query: 
     answered.cwd === cwd
     ? answered.entries
     : [];
+}
+
+/** apps/mobile's useComposerTeamsChats: the Teams chats matching an `@` query, or none. */
+function useTeamsChats(environmentId: EnvironmentId, query: string | null) {
+  const canTagTeams = useEnvironmentScope(environmentId, AuthOrchestrationOperateScope);
+  const wanted = query?.trim().slice(0, 200) ?? "";
+  const [settled, setSettled] = useState(wanted);
+  useEffect(() => {
+    const timer = setTimeout(() => setSettled(wanted), PATH_SEARCH_DEBOUNCE_MS);
+    return () => clearTimeout(timer);
+  }, [wanted]);
+  const result = useAtomValue(
+    canTagTeams && wanted !== "" && settled !== ""
+      ? teamsEnvironment.chats({ environmentId, input: { query: settled } })
+      : NO_TEAMS_CHATS,
+  );
+  return AsyncResult.getOrElse(result, () => null)?.chats ?? [];
 }
 
 /**
@@ -652,6 +678,9 @@ function ItemIcon(props: { readonly item: CommandItem; readonly theme: Theme }) 
   if (item.type === "environment") {
     return <Icon name={MACHINE_SYMBOLS[item.machine]} size={14} color={theme.iconSubtle} />;
   }
+  if (item.type === "teams-chat") {
+    return <Icon name="person.2" size={14} color={theme.iconSubtle} />;
+  }
   const name =
     item.type === "path"
       ? item.kind === "directory"
@@ -764,6 +793,7 @@ function MenuPopover(props: {
   readonly hasThread: boolean;
   readonly local: LocalCommands;
   readonly mentionsEnvironments: boolean;
+  readonly tagsTeams: boolean;
   readonly projectId: ProjectId | null;
   readonly repository: string | null;
   readonly expandsSkillText: boolean;
@@ -779,6 +809,10 @@ function MenuPopover(props: {
     environmentId,
     trigger.kind === "path" ? props.cwd : null,
     trigger.kind === "path" ? trigger.query : null,
+  );
+  const teamsChats = useTeamsChats(
+    environmentId,
+    trigger.kind === "path" && props.tagsTeams ? trigger.query : null,
   );
   const threadShell = useAtomValue(
     trigger.kind === "pull-request"
@@ -884,6 +918,7 @@ function MenuPopover(props: {
                 },
                 m,
               ),
+              ...matchComposerTeamsChatItems({ chats: teamsChats, query: trigger.query }, m),
               ...modelItems(props.options, props.providers, trigger.query),
               ...matchComposerProjectItems({
                 projects,
@@ -1130,6 +1165,7 @@ export const ComposerCommandMenu = memo(
         hasThread={props.hasThread}
         local={local}
         mentionsEnvironments={offersLinkedEnvironments(picks.config)}
+        tagsTeams={tagsTeamsChats(picks.config)}
         projectId={picks.config && project ? project.id : null}
         repository={project?.repositoryIdentity?.displayName ?? null}
         expandsSkillText={props.expandsSkillText}

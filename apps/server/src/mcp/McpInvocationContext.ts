@@ -177,6 +177,11 @@ export interface McpInvocationScope {
   /** True while Labs → Thread groups is on here; `/mcp` reads it per request. Unset is off. */
   readonly threadGroups?: boolean;
   /**
+   * True while this environment sends Microsoft Teams messages itself, or holds a full-access link
+   * to the one that does; `/mcp` reads it per request. Unset is off.
+   */
+  readonly teams?: boolean;
+  /**
    * The origin this `/mcp` request reached, e.g. a T3 Connect tunnel. Hosted clients cannot
    * see the URL they were configured with, so links they must fetch carry it. Unset in-process.
    */
@@ -277,6 +282,16 @@ export const hiddenWhileThreadGroupsOff = (): boolean => {
   const fiber = Fiber.getCurrent();
   const scope = fiber && Context.getOrUndefined(fiber.context, McpInvocationContext);
   return scope?.threadGroups === true;
+};
+
+/**
+ * `McpSchema.EnabledWhen` for Microsoft Teams tools: the user's own threads, here and over a link,
+ * and no other outside client. Discovery only: the handler refuses the call too.
+ */
+export const hiddenWhileTeamsOff = (): boolean => {
+  const fiber = Fiber.getCurrent();
+  const scope = fiber && Context.getOrUndefined(fiber.context, McpInvocationContext);
+  return scope?.teams === true && (scope.thread !== undefined || scope.client?.linked === true);
 };
 
 /** `McpSchema.EnabledWhen` for agent feedback tools, for every client including `t3 feedback`. */

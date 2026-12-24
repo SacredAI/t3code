@@ -53,6 +53,7 @@ import { toastManager } from "../ui/toast";
 import { useMcpServerDialog } from "./McpServerDialog";
 import { SettingsPageContainer, SettingsRow, SettingsSection } from "./settingsLayout";
 import { useSettingsScope } from "./SettingsScopeContext";
+import { TeamsSettings } from "./TeamsSettings";
 import {
   agentMcpServerList,
   ALL_AGENTS,
@@ -94,7 +95,7 @@ const SUBGRID_ROW =
 /**
  * Settings → Tools: the environment's own MCP servers, which every agent there gets, the sign-ins
  * T3 holds for them, and the servers agents load from their own configs, ready to add. With a
- * project selected, the servers that project adds come first.
+ * project selected, the servers that project adds come first. Microsoft Teams follows them.
  */
 export function ToolsSettingsPanel() {
   const gt = useGT();
@@ -119,6 +120,10 @@ function ToolsSections({ environmentId }: { readonly environmentId: EnvironmentI
   const { scope, groups } = useSettingsScope();
   const navigate = useNavigate();
   const settings = useAtomValue(serverEnvironment.settingsValueAtom(environmentId));
+  const offersTeams = useAtomValue(
+    serverEnvironment.configValueAtom(environmentId),
+    (config) => config?.environment.capabilities.teams === true,
+  );
   // Changing servers and reading other agents' configs both need the providers permission.
   const canManage = useAtomValue(
     serverEnvironment.mcpGatewaySignInStart.permissionAtom(environmentId),
@@ -325,6 +330,9 @@ function ToolsSections({ environmentId }: { readonly environmentId: EnvironmentI
           editDisabledReason={editDisabledReason}
           onImport={servers.importServer}
         />
+      ) : null}
+      {settings !== null && offersTeams ? (
+        <TeamsSettings environmentId={environmentId} sendFrom={settings.teams.sendFrom} />
       ) : null}
       {rememberedApprovals.length > 0 ? (
         <FoldedSettingsSection

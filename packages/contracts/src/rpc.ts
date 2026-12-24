@@ -522,6 +522,14 @@ import {
 } from "./secretRequest.ts";
 import { AgentFeedbackAnswerInput, AgentFeedbackRequestError } from "./agentFeedback.ts";
 import {
+  TeamsAccount,
+  TeamsChatsInput,
+  TeamsChatsResult,
+  TeamsError,
+  TeamsSignInPrompt,
+  TeamsStatus,
+} from "./teams.ts";
+import {
   ProjectCloneActionInput,
   ProjectCloneActionResult,
   ProjectCloneListEvent,
@@ -744,6 +752,12 @@ export const WS_METHODS = {
   secretsAnswerRequest: "secrets.answerRequest",
   secretsStorePasted: "secrets.storePasted",
   agentFeedbackAnswerRequest: "agentFeedback.answerRequest",
+  teamsStatus: "teams.status",
+  teamsChats: "teams.chats",
+  teamsSignInStart: "teams.signIn.start",
+  teamsSignInWait: "teams.signIn.wait",
+  teamsSignInCancel: "teams.signIn.cancel",
+  teamsSignOut: "teams.signOut",
   guestShareCreate: "guestShare.create",
   scheduledTasksListWebhookDeliveries: "scheduledTasks.listWebhookDeliveries",
   scheduledTasksGetWebhookDelivery: "scheduledTasks.getWebhookDelivery",
@@ -2795,6 +2809,47 @@ const WsSecretsStorePastedRpc = Rpc.make(WS_METHODS.secretsStorePasted, {
   error: Schema.Union([SecretRequestError, EnvironmentAuthorizationError]),
 });
 
+const TeamsRpcError = Schema.Union([TeamsError, EnvironmentAuthorizationError]);
+
+const WsTeamsStatusRpc = Rpc.make(WS_METHODS.teamsStatus, {
+  payload: Schema.Struct({}),
+  success: TeamsStatus,
+  error: TeamsRpcError,
+});
+
+// Chats to tag in a message: those of the machine this environment sends from.
+const WsTeamsChatsRpc = Rpc.make(WS_METHODS.teamsChats, {
+  payload: TeamsChatsInput,
+  success: TeamsChatsResult,
+  error: TeamsRpcError,
+});
+
+// The server finishes the sign-in on its own, so a client can leave meanwhile.
+const WsTeamsSignInStartRpc = Rpc.make(WS_METHODS.teamsSignInStart, {
+  payload: Schema.Struct({}),
+  success: TeamsSignInPrompt,
+  error: TeamsRpcError,
+});
+
+// Resolves when the sign-in `signIn.start` began ends, however long the user takes.
+const WsTeamsSignInWaitRpc = Rpc.make(WS_METHODS.teamsSignInWait, {
+  payload: Schema.Struct({}),
+  success: TeamsAccount,
+  error: TeamsRpcError,
+});
+
+const WsTeamsSignInCancelRpc = Rpc.make(WS_METHODS.teamsSignInCancel, {
+  payload: Schema.Struct({}),
+  success: Schema.Void,
+  error: TeamsRpcError,
+});
+
+const WsTeamsSignOutRpc = Rpc.make(WS_METHODS.teamsSignOut, {
+  payload: Schema.Struct({}),
+  success: Schema.Void,
+  error: TeamsRpcError,
+});
+
 const WsAgentFeedbackAnswerRequestRpc = Rpc.make(WS_METHODS.agentFeedbackAnswerRequest, {
   payload: AgentFeedbackAnswerInput,
   error: Schema.Union([AgentFeedbackRequestError, EnvironmentAuthorizationError]),
@@ -2951,6 +3006,12 @@ export const WsRpcGroup = RpcGroup.make(
   WsSecretsAnswerRequestRpc,
   WsSecretsStorePastedRpc,
   WsAgentFeedbackAnswerRequestRpc,
+  WsTeamsStatusRpc,
+  WsTeamsChatsRpc,
+  WsTeamsSignInStartRpc,
+  WsTeamsSignInWaitRpc,
+  WsTeamsSignInCancelRpc,
+  WsTeamsSignOutRpc,
   WsScheduledTasksListWebhookDeliveriesRpc,
   WsScheduledTasksGetWebhookDeliveryRpc,
   WsServerReportClientActivityRpc,

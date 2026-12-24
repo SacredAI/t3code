@@ -23,14 +23,17 @@ import { McpSignInSheet, type McpSignInTarget } from "../threads/McpSignInSheet"
 import { EnvironmentMatrix } from "./components/EnvironmentMatrix";
 import { useSettingsEnvironmentMenu } from "./components/SettingsEnvironmentFilterHeader";
 import { SettingsScreen } from "./components/SettingsScreen";
+import { TeamsSection } from "./components/TeamsSection";
 import { type McpServerForm, McpServerSheet } from "./McpServerSheet";
+import { useSettingsEnvironmentFilter } from "./settings-environment-filter";
 import { pushSettingsPage } from "./settings-navigation";
 import { useTools, useToolsEnvironment } from "./tools";
 import { UnreadToolsSection } from "./UnreadToolsSection";
 
 /**
  * Settings → Tools: every MCP server once, with its state on each environment. A server's page
- * holds what can be done with it.
+ * holds what can be done with it. Microsoft Teams follows, for each
+ * environment that offers it.
  */
 export function SettingsToolsRouteScreen() {
   const gt = useGT();
@@ -39,6 +42,7 @@ export function SettingsToolsRouteScreen() {
   const insets = useSafeAreaInsets();
   const environmentMenu = useSettingsEnvironmentMenu();
   const { environments, online, rows, projectSelected } = useTools();
+  const { selectedTargets } = useSettingsEnvironmentFilter();
   const [form, setForm] = useState<McpServerForm | null>(null);
   const addable = online.filter(
     (environment) => toolAddLock(environment, projectSelected) === null,
@@ -102,6 +106,20 @@ export function SettingsToolsRouteScreen() {
                 }
               />
             </EnvironmentMatrix>
+            {selectedTargets
+              .filter((target) => target.serverConfig.environment.capabilities.teams === true)
+              .map((target) => (
+                <TeamsSection
+                  key={target.environmentId}
+                  target={target}
+                  title={(title) =>
+                    selectedTargets.length > 1
+                      ? gt`${{ title }} · ${{ label: target.label }}`
+                      : title
+                  }
+                  projectScoped={projectSelected}
+                />
+              ))}
           </>
         )}
       </ScrollView>

@@ -1,8 +1,11 @@
 import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import type { EnvironmentMachineKind, ScopedThreadRef } from "@t3tools/contracts/environment";
 import { isListedThreadLineage } from "@t3tools/contracts/orchestrationV2";
+import type { TeamsChat } from "@t3tools/contracts/teams";
+import { sanitizeComposerContextLabel } from "@t3tools/shared/composerContextReferences";
 import { foldSearchQuery, rankSearchItems, scoreThreadSearch } from "@t3tools/shared/paletteSearch";
 import { fileBasename } from "@t3tools/shared/path";
+import { searchTeamsChats, teamsChatUrl } from "@t3tools/shared/teamsChats";
 
 import type { EnvironmentProject, EnvironmentThreadShell } from "./state/models.ts";
 import type { ThreadOpenLedger, ThreadSearchShell } from "./state/threadSearch.ts";
@@ -174,5 +177,39 @@ export function matchComposerEnvironmentItems(
       machine: environment.machine,
       label: environment.label,
       description: resolve(msg({ context: "noun, search result type" })`Machine`),
+    }));
+}
+
+export interface ComposerTeamsChatItem {
+  readonly id: string;
+  readonly type: "teams-chat";
+  /** Goes into the message in place of the `@` query. */
+  readonly link: string;
+  readonly label: string;
+  readonly description: string;
+}
+
+const COMPOSER_TEAMS_CHAT_RESULT_LIMIT = 5;
+const TEAMS_CHAT_TYPES = {
+  oneOnOne: msg("Teams chat"),
+  group: msg("Teams group chat"),
+  meeting: msg("Teams meeting chat"),
+} as const;
+
+/** The Microsoft Teams people and chats the `@` picker offers. Like threads, they need a query. */
+export function matchComposerTeamsChatItems(
+  input: { readonly chats: ReadonlyArray<TeamsChat>; readonly query: string },
+  resolve: M = mSource,
+): ComposerTeamsChatItem[] {
+  if (foldSearchQuery(input.query).length === 0) return [];
+  // The answer can be for the query before this keystroke.
+  return searchTeamsChats(input.chats, input.query)
+    .slice(0, COMPOSER_TEAMS_CHAT_RESULT_LIMIT)
+    .map((chat) => ({
+      id: `teams-chat:${chat.id}`,
+      type: "teams-chat",
+      link: `[${sanitizeComposerContextLabel(chat.name, "teams-chat")}](${teamsChatUrl(chat.id)})`,
+      label: chat.name,
+      description: resolve(TEAMS_CHAT_TYPES[chat.type]),
     }));
 }

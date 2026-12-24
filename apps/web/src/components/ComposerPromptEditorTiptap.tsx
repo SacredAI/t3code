@@ -21,6 +21,7 @@ import { ReactNodeViewRenderer, NodeViewWrapper, type NodeViewProps } from "@tip
 import { Paragraph } from "@tiptap/extension-paragraph";
 import StarterKit from "@tiptap/starter-kit";
 import { useGT } from "gt-react";
+import { UsersIcon } from "lucide-react";
 import { newlineInCode, splitBlockKeepMarks } from "@tiptap/pm/commands";
 import { closeHistory, isHistoryTransaction } from "@tiptap/pm/history";
 import {
@@ -168,6 +169,7 @@ import {
   type TimelineScrollKey,
 } from "./chat/pageScrollController";
 import { ContextChip } from "./ContextChip";
+import { ContextChipShell } from "./contextChipParts";
 import {
   ComposerContextActionsContext,
   ComposerContextReferenceChip,
@@ -396,6 +398,36 @@ function ComposerSecretNodeView({ node }: NodeViewProps) {
   return (
     <NodeViewWrapper as="span" className={CHIP_NODE_SELECTION_CLASS_NAME}>
       <SavedSecretChip name={node.attrs.name} />
+    </NodeViewWrapper>
+  );
+}
+
+const ComposerTeamsChatExtension = Node.create({
+  name: "composer-teams-chat",
+  group: "inline",
+  inline: true,
+  atom: true,
+  addAttributes() {
+    return { name: { default: "" }, source: { default: "" } };
+  },
+  renderHTML({ node }) {
+    return ["span", {}, node.attrs.source];
+  },
+  addNodeView() {
+    return ReactNodeViewRenderer(ComposerTeamsChatNodeView);
+  },
+});
+
+function ComposerTeamsChatNodeView({ node }: NodeViewProps) {
+  const gt = useGT();
+  return (
+    <NodeViewWrapper as="span" className={CHIP_NODE_SELECTION_CLASS_NAME}>
+      <ContextChipShell
+        kind="thread"
+        icon={<UsersIcon aria-hidden="true" />}
+        label={node.attrs.name}
+        tooltip={gt`Teams chat`}
+      />
     </NodeViewWrapper>
   );
 }
@@ -1268,6 +1300,7 @@ function createComposerExtensions(richText: boolean) {
     ComposerTextDirectionExtension,
     ComposerMentionExtension,
     ComposerSecretExtension,
+    ComposerTeamsChatExtension,
     ComposerSkillExtension,
     ComposerModelExtension,
     ComposerCitationExtension,
@@ -1618,6 +1651,7 @@ function ComposerPromptEditorTiptapInner(
     const tokens = literalText ? [] : collectComposerPromptInlineTokens(`${text}\n`);
     const isChip = (token: (typeof tokens)[number] | undefined) =>
       token?.type === "secret" ||
+      token?.type === "teams-chat" ||
       token?.type === "mention" ||
       (token?.type === "skill" && skillLabelFor(token.value) !== null) ||
       (token?.type === "model" && isKnownModel(token.instanceId, token.model));

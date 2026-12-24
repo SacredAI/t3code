@@ -1343,6 +1343,13 @@ const SETTINGS_SEARCH_ITEMS = [
     ],
   },
   {
+    id: "microsoft-teams",
+    title: msg("Microsoft Teams"),
+    to: "/settings/tools",
+    scope: "environment",
+    searchTerms: [msg("teams chat message send agent microsoft graph sign in sign out")],
+  },
+  {
     id: "agent-browser-access",
     title: msg("Agent browser access"),
     to: "/settings/browser",
