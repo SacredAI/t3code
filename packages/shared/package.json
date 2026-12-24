@@ -155,6 +155,7 @@
     "./t3McpToolPresentation": "./src/t3McpToolPresentation.ts",
     "./teamsChats": "./src/teamsChats.ts",
     "./teamsMessage": "./src/teamsMessage.ts",
+    "./teamsMessageText": "./src/teamsMessageText.ts",
     "./t3McpToolPresentationCopy": "./src/t3McpToolPresentationCopy.ts",
     "./Array": "./src/Array.ts",
     "./orchestrationV2PendingBackgroundWork": "./src/orchestrationV2PendingBackgroundWork.ts",

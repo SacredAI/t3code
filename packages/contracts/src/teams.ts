@@ -30,12 +30,20 @@ export const TeamsSignInPrompt = Schema.Struct({
 });
 export type TeamsSignInPrompt = typeof TeamsSignInPrompt.Type;
 
+export const TeamsMember = Schema.Struct({
+  name: Schema.String,
+  email: Schema.optional(Schema.String),
+});
+export type TeamsMember = typeof TeamsMember.Type;
+
 export const TeamsChat = Schema.Struct({
   id: TrimmedNonEmptyString,
   type: Schema.Literals(["oneOnOne", "group", "meeting"]),
   /** The chat's topic, or the other members' names. */
   name: Schema.String,
-  members: Schema.Array(Schema.String),
+  /** Everyone but the signed-in user. */
+  members: Schema.Array(TeamsMember),
+  lastMessageAt: Schema.optional(Schema.String),
 });
 export type TeamsChat = typeof TeamsChat.Type;
 
@@ -46,6 +54,74 @@ export type TeamsChatsInput = typeof TeamsChatsInput.Type;
 
 export const TeamsChatsResult = Schema.Struct({ chats: Schema.Array(TeamsChat) });
 export type TeamsChatsResult = typeof TeamsChatsResult.Type;
+
+/** A chat a message can go to, and the first name it goes out under. */
+export const TeamsRecipient = Schema.Struct({ chat: TeamsChat, sender: Schema.String });
+export type TeamsRecipient = typeof TeamsRecipient.Type;
+
+export const TeamsPicture = Schema.Struct({
+  mimeType: Schema.String,
+  base64: Schema.String,
+});
+export type TeamsPicture = typeof TeamsPicture.Type;
+
+/** A message the user approved. `pictures` are the ones its Markdown names, in order. */
+export const TeamsOutgoingMessage = Schema.Struct({
+  chatId: TrimmedNonEmptyString,
+  title: Schema.optional(Schema.String),
+  message: Schema.String,
+  /** An ordinary chat message instead of a card. */
+  plain: Schema.optional(Schema.Boolean),
+  /** The user's own message to replace, instead of sending a new one. */
+  messageId: Schema.optional(Schema.String),
+  pictures: Schema.Array(TeamsPicture),
+});
+export type TeamsOutgoingMessage = typeof TeamsOutgoingMessage.Type;
+
+export const TeamsSentMessage = Schema.Struct({
+  messageId: Schema.String,
+  webUrl: Schema.optional(Schema.String),
+});
+export type TeamsSentMessage = typeof TeamsSentMessage.Type;
+
+export const TeamsMessage = Schema.Struct({
+  id: Schema.String,
+  from: Schema.optional(Schema.String),
+  sentAt: Schema.String,
+  subject: Schema.optional(Schema.String),
+  importance: Schema.optional(Schema.String),
+  text: Schema.String,
+  /** Ids of the pictures in it, in the order its text numbers them. */
+  images: Schema.optional(Schema.Array(Schema.String)),
+});
+export type TeamsMessage = typeof TeamsMessage.Type;
+
+export const TeamsMessagesResult = Schema.Struct({
+  /** Oldest message first in each. */
+  conversations: Schema.Array(
+    Schema.Struct({
+      chatId: Schema.optional(Schema.String),
+      name: Schema.optional(Schema.String),
+      messages: Schema.Array(TeamsMessage),
+    }),
+  ),
+  /** What this answer leaves out. */
+  incomplete: Schema.optional(Schema.String),
+});
+export type TeamsMessagesResult = typeof TeamsMessagesResult.Type;
+
+export const TeamsChannelsResult = Schema.Struct({
+  teams: Schema.Array(
+    Schema.Struct({
+      teamId: Schema.String,
+      name: Schema.String,
+      channels: Schema.Array(Schema.Struct({ channelId: Schema.String, name: Schema.String })),
+    }),
+  ),
+  /** What this answer leaves out. */
+  incomplete: Schema.optional(Schema.String),
+});
+export type TeamsChannelsResult = typeof TeamsChannelsResult.Type;
 
 export const TeamsErrorReason = Schema.Literals([
   "signed-out",

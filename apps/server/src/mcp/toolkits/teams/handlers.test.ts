@@ -2,9 +2,12 @@ import { expect, it } from "@effect/vitest";
 import type { AuthMcpClientAccess } from "@t3tools/contracts/auth";
 import { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
-import { teamsMessageHtml } from "@t3tools/shared/teamsMessage";
+import { teamsMessageBody } from "@t3tools/shared/teamsMessage";
+import * as McpProviderSessions from "@t3tools/provider-core/server/McpProviderSessions";
 import * as Effect from "effect/Effect";
+import * as Base64 from "effect/encoding/Base64";
 import * as Base64Url from "effect/encoding/Base64Url";
+import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Ref from "effect/Ref";
 import * as Schema from "effect/Schema";
@@ -16,9 +19,12 @@ import * as TestClock from "effect/testing/TestClock";
 
 import * as McpToolkitSupport from "../../../../testkit/McpToolkitSupport.ts";
 import * as ServerSecretStore from "../../../auth/ServerSecretStore.ts";
+import * as HtmlRender from "../../../htmlRender/HtmlRender.ts";
+import * as ThreadViewers from "../../../orchestration-v2/ThreadViewers.ts";
 import * as Teams from "../../../teams/Teams.ts";
 import * as TeamsSignIn from "../../../teams/TeamsSignIn.ts";
 import * as PeerForwarding from "../../../peer/PeerForwarding.ts";
+import * as PreviewBrowser from "../../../preview/PreviewBrowser.ts";
 import * as McpClientInput from "../../McpClientInput.ts";
 import * as McpInvocationContext from "../../McpInvocationContext.ts";
 import * as McpToolAccess from "../../McpToolAccess.ts";
@@ -33,9 +39,41 @@ const riley = {
   id: "19:riley",
   chatType: "oneOnOne",
   topic: null,
+  lastMessagePreview: { createdDateTime: "2026-01-02T09:00:00Z" },
   members: [
-    { displayName: "Alex", userId: "alex" },
-    { displayName: "Riley", userId: "riley" },
+    { displayName: "Alex", userId: "alex", email: "alex@example.com" },
+    { displayName: "Riley", userId: "riley", email: "riley@example.com" },
+  ],
+};
+const standup = {
+  ...riley,
+  id: "19:standup",
+  chatType: "group",
+  topic: "Standup",
+  lastMessagePreview: { createdDateTime: "2026-01-02T08:00:00Z" },
+};
+const blocked = { ...standup, id: "19:blocked", topic: "Blocked" };
+const quiet = {
+  ...standup,
+  id: "19:quiet",
+  topic: "Quiet",
+  lastMessagePreview: { createdDateTime: "2026-01-01T08:00:00Z" },
+};
+const said = (id: string, sentAt: string, content: string) => ({
+  id,
+  createdDateTime: sentAt,
+  from: { user: { displayName: "Riley" } },
+  body: { contentType: "html", content },
+});
+const messages: Record<string, ReadonlyArray<unknown>> = {
+  [riley.id]: [
+    said("r2", "2026-01-02T09:00:00Z", "<p>Deploy is <b>done</b></p>"),
+    { ...said("joined", "2026-01-02T08:59:00Z", ""), messageType: "systemEventMessage" },
+    said("r1", "2026-01-01T09:00:00Z", "<p>Deploy yesterday</p>"),
+  ],
+  [standup.id]: [
+    said("s2", "2026-01-02T08:00:00Z", "<p>Deploy at noon</p>"),
+    said("s1", "2026-01-02T07:00:00Z", "<p>Morning</p>"),
   ],
 };
 
@@ -78,6 +116,13 @@ const makeMicrosoft = () => {
           sent.push({ authorization: request.headers.authorization, body: decodeJson(text) });
           return json({ id: "message-1" }, 201);
         }
+        const path = decodeURIComponent(new URL(request.url).pathname);
+        if (path.endsWith("/me/chats")) return json({ value: [riley, standup, blocked, quiet] });
+        if (path.endsWith("/members")) return json({ value: riley.members });
+        if (path.endsWith("/messages")) {
+          const found = messages[path.split("/").at(-2) ?? ""];
+          return found === undefined ? json({}, 403) : json({ value: found });
+        }
         return json(riley);
       };
       return HttpClientResponse.fromWeb(request, answer());
@@ -92,6 +137,20 @@ const harnessLayer = (
 ) =>
   McpToolAccess.HandlersLayer.layer(TeamsHandlers.layer).pipe(
     Layer.provideMerge(McpToolAccessTestkit.liveThreadsLayer),
+    Layer.provideMerge(
+      HtmlRender.layer.pipe(
+        Layer.provide(ThreadViewers.layer),
+        Layer.provide(
+          Layer.succeed(PreviewBrowser.PreviewBrowser, {
+            executable: Effect.fail(
+              new PreviewBrowser.PreviewBrowserUnsupportedError({ platform: "test", arch: "test" }),
+            ),
+            installed: Effect.succeedNone,
+          }),
+        ),
+        Layer.provideMerge(McpProviderSessions.layer),
+      ),
+    ),
     Layer.provideMerge(
       Teams.layer.pipe(
         Layer.provideMerge(TeamsSignIn.layer),
@@ -132,9 +191,10 @@ const scopeOf = (
   issuedAt: 0,
 });
 
-/** Calls `teams_send` as a client that is asked by the call's answer and calls again with a reply. */
-const send = Effect.fnUntraced(function* (
-  message: string,
+/** Calls a tool as a client that is asked by the call's answer and calls again with a reply. */
+const call = Effect.fnUntraced(function* (
+  name: keyof typeof TeamsToolkit.tools,
+  params: Schema.JsonObject,
   options: {
     readonly client?: Parameters<typeof scopeOf>[0];
     readonly canAsk?: boolean;
@@ -143,7 +203,7 @@ const send = Effect.fnUntraced(function* (
 ) {
   const toolkit = yield* TeamsToolkit;
   const request = yield* Ref.make<McpSchema.InputRequired | undefined>(undefined);
-  const result = yield* toolkit.handle("teams_send", { chatId: riley.id, message }).pipe(
+  const result = yield* toolkit.handle(name, params).pipe(
     Stream.unwrap,
     Stream.runCollect,
     Effect.map((chunk) => chunk.at(-1)?.result),
@@ -169,61 +229,93 @@ const send = Effect.fnUntraced(function* (
   return { result, asked: yield* Ref.get(request) };
 });
 
+const send = (message: string, options?: Parameters<typeof call>[2]) =>
+  call("teams_send", { chatId: riley.id, message }, options);
+
 const questionOf = (asked: McpSchema.InputRequired | undefined) =>
   (asked?.inputRequests?.["teams-send"] as { params: { message: string } } | undefined)?.params
     .message;
 
-it.effect("sends only the exact text the user approved", () => {
+it.effect("sends only the exact text and pictures the user approved", () => {
   const microsoft = makeMicrosoft();
   return Effect.gen(function* () {
     yield* signIn;
-    const first = yield* send("PR is ready");
+    const fileSystem = yield* FileSystem.FileSystem;
+    const png = (last: number) =>
+      Uint8Array.of(0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, last);
+    const path = yield* fileSystem.makeTempFileScoped({ suffix: ".png" });
+    yield* fileSystem.writeFile(path, png(1));
+    const message = `PR is ready\n\n![The page](${path})`;
+    const first = yield* send(message);
     expect(questionOf(first.asked)).toBe(
-      "Send this Teams message to Riley, labelled as written by your AI assistant?\n\nPR is ready",
+      `Send this Teams message to Riley, labelled as written by your AI assistant?\n\n${message}`,
     );
+    const reply = { action: "accept", state: first.asked?.requestState ?? "" };
+
+    expect(questionOf((yield* send("Something else", { reply })).asked)).toContain(
+      "Something else",
+    );
+    yield* fileSystem.writeFile(path, png(2));
+    expect(questionOf((yield* send(message, { reply })).asked)).toBeDefined();
+    yield* fileSystem.writeFile(path, png(1));
+    yield* send(message, { reply: { ...reply, action: "decline" } });
     expect(microsoft.sent).toEqual([]);
 
-    const state = first.asked?.requestState ?? "";
-    const changed = yield* send("Something else", { reply: { action: "accept", state } });
-    expect(questionOf(changed.asked)).toContain("Something else");
-    yield* send("PR is ready", { reply: { action: "decline", state } });
-    expect(microsoft.sent).toEqual([]);
-
-    const approved = yield* send("PR is ready", { reply: { action: "accept", state } });
+    const approved = yield* send(message, { reply });
     expect(approved.result).toEqual({ sentTo: "Riley", messageId: "message-1" });
     expect(microsoft.sent).toEqual([
       {
         authorization: "Bearer first",
-        body: { body: { contentType: "html", content: teamsMessageHtml("PR is ready", "Alex") } },
+        body: {
+          ...teamsMessageBody({ markdown: message, sender: "Alex" }, false),
+          hostedContents: [
+            {
+              "@microsoft.graph.temporaryId": "1",
+              contentBytes: Base64.encode(png(1)),
+              contentType: "image/png",
+            },
+          ],
+        },
       },
     ]);
   }).pipe(Effect.provide(harnessLayer(microsoft)));
 });
 
+const outgoing = { chatId: riley.id, message: "Hello", pictures: [] };
+
 it.effect.each<{
   readonly name: string;
+  readonly tool: "teams_send" | "teams_deliver";
   readonly client?: { readonly access: AuthMcpClientAccess; readonly linked?: boolean };
   readonly canAsk?: boolean;
   readonly sends: number;
 }>([
-  { name: "a thread that cannot ask the user", canAsk: false, sends: 0 },
-  { name: "an outside client", client: { access: "full-access" }, sends: 0 },
+  { name: "a thread that cannot ask the user", tool: "teams_send", canAsk: false, sends: 0 },
+  { name: "a thread that skips the user", tool: "teams_deliver", sends: 0 },
+  {
+    name: "an outside client",
+    tool: "teams_deliver",
+    client: { access: "full-access" },
+    sends: 0,
+  },
   {
     name: "a link below full access",
+    tool: "teams_deliver",
     client: { access: "auto-accept-edits", linked: true },
     sends: 0,
   },
   {
     name: "a full-access link, whose own machine asked",
+    tool: "teams_deliver",
     client: { access: "full-access", linked: true },
     canAsk: false,
     sends: 1,
   },
-])("$name sends $sends", ({ client, canAsk, sends }) => {
+])("$name sends $sends", ({ tool, client, canAsk, sends }) => {
   const microsoft = makeMicrosoft();
   return Effect.gen(function* () {
     yield* signIn;
-    yield* send("Hello", {
+    yield* call(tool, outgoing, {
       ...(client === undefined ? {} : { client }),
       ...(canAsk === undefined ? {} : { canAsk }),
     });
@@ -235,32 +327,74 @@ it.effect("asks here, then sends over the link to the machine that is signed in"
   const microsoft = makeMicrosoft();
   const mini = EnvironmentId.make("environment:mini");
   const calls: Array<readonly [tool: string, environmentId: string, params: unknown]> = [];
-  const call = ((_scope, tool, target, params) => {
+  const forward = ((_scope, tool, target, params) => {
     calls.push([tool.name, target, params]);
     return Effect.succeed(
-      tool.name === "teams_send"
-        ? { sentTo: "Riley", messageId: "message-1" }
-        : { id: riley.id, type: "oneOnOne", name: "Riley", members: ["Riley"] },
+      tool.name === "teams_deliver"
+        ? { messageId: "message-1" }
+        : {
+            chat: { id: riley.id, type: "oneOnOne", name: "Riley", members: [{ name: "Riley" }] },
+            sender: "Alex",
+          },
     );
   }) as PeerForwarding.PeerForwarding["Service"]["call"];
   return Effect.gen(function* () {
     const real = yield* PeerForwarding.PeerForwarding;
     const linked = Effect.provideService(
       PeerForwarding.PeerForwarding,
-      PeerForwarding.PeerForwarding.of({ ...real, call }),
+      PeerForwarding.PeerForwarding.of({ ...real, call: forward }),
     );
     const first = yield* send("Hello").pipe(linked);
-    expect(questionOf(first.asked)).toBe(
-      "Send this Teams message to Riley, labelled as written by your AI assistant?\n\nHello",
-    );
+    expect(questionOf(first.asked)).toContain("Hello");
     expect(calls.map(([tool]) => tool)).toEqual(["teams_chat"]);
 
     yield* send("Hello", {
       reply: { action: "accept", state: first.asked?.requestState ?? "" },
     }).pipe(linked);
-    expect(calls.at(-1)).toEqual(["teams_send", mini, { chatId: riley.id, message: "Hello" }]);
+    expect(calls.at(-1)).toEqual(["teams_deliver", mini, outgoing]);
     expect(microsoft.sent).toEqual([]);
   }).pipe(Effect.provide(harnessLayer(microsoft, mini)));
+});
+
+it.effect("searches recent chats and says what it could not read", () => {
+  const microsoft = makeMicrosoft();
+  return Effect.gen(function* () {
+    yield* signIn;
+    const search = { query: "deploy", since: "2026-01-02T10:00:00+10:00" };
+    const { result } = yield* call("teams_messages", search);
+    const deploy = (id: string, sentAt: string, text: string) => ({
+      id,
+      from: "Riley",
+      sentAt,
+      text,
+    });
+    expect(result).toEqual({
+      conversations: [
+        {
+          chatId: riley.id,
+          name: "Riley",
+          messages: [deploy("r2", "2026-01-02T09:00:00Z", "Deploy is done")],
+        },
+        {
+          chatId: standup.id,
+          name: "Standup",
+          messages: [deploy("s2", "2026-01-02T08:00:00Z", "Deploy at noon")],
+        },
+      ],
+      incomplete: "Could not read: Blocked.",
+    });
+    const newest = yield* call("teams_messages", { ...search, limit: 1 });
+    expect(newest.result).toEqual({
+      conversations: [
+        {
+          chatId: riley.id,
+          name: "Riley",
+          messages: [deploy("r2", "2026-01-02T09:00:00Z", "Deploy is done")],
+        },
+      ],
+      incomplete: "Could not read: Blocked. 1 older matches left out; raise limit.",
+    });
+  }).pipe(Effect.provide(harnessLayer(microsoft)));
 });
 
 it.effect("renews an expired sign-in, and signs out once Microsoft ends it", () => {

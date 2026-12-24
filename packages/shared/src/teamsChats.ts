@@ -2,17 +2,25 @@ import type { TeamsChat } from "@t3tools/contracts/teams";
 
 import { foldSearchQuery } from "./paletteSearch.ts";
 
-/** Chats whose name or members hold every word of `query`, one-on-one chats with a match first. */
+/** Whether a text holds every word of `query`. */
+export const teamsWordsIn = (query: string) => {
+  const words = foldSearchQuery(query).split(/\s+/).filter(Boolean);
+  return (text: string) => {
+    const folded = foldSearchQuery(text);
+    return words.every((word) => folded.includes(word));
+  };
+};
+
+/** Chats whose name, members or their emails hold every word of `query`, one-on-one chats with a match first. */
 export function searchTeamsChats(
   chats: ReadonlyArray<TeamsChat>,
   query: string,
 ): ReadonlyArray<TeamsChat> {
-  const words = foldSearchQuery(query).split(/\s+/).filter(Boolean);
-  if (words.length === 0) return chats;
-  const matches = chats.filter(({ name, members }) => {
-    const text = foldSearchQuery([name, ...members].join(" "));
-    return words.every((word) => text.includes(word));
-  });
+  if (query.trim() === "") return chats;
+  const holdsQuery = teamsWordsIn(query);
+  const matches = chats.filter(({ name, members }) =>
+    holdsQuery([name, ...members.flatMap((member) => [member.name, member.email ?? ""])].join(" ")),
+  );
   // A name also matches every group that person is in, and those are often newer.
   return [
     ...matches.filter(({ type }) => type === "oneOnOne"),

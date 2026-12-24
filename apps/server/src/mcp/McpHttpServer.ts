@@ -1740,7 +1740,9 @@ export const layerPullRequestsToolkit = servedToolkitRegistration(
 
 const layerIssuesToolkit = servedToolkitRegistration(IssuesToolkit, IssuesHandlers.layer);
 
-const layerTeamsToolkit = servedToolkitRegistration(TeamsToolkit, TeamsHandlers.layer);
+const layerTeamsToolkit = servedToolkitRegistration(TeamsToolkit, TeamsHandlers.layer).pipe(
+  Layer.provide(HtmlRender.layer),
+);
 
 const layerDeviceStandardToolkitRegistration = servedToolkitRegistration(
   DeviceStandardToolkit,

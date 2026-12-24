@@ -97,6 +97,7 @@ export type T3McpToolSummaryAction =
   | "html-render"
   | "send-to-user"
   | "teams-chats"
+  | "teams-read"
   | "teams-send"
   | "feedback"
   | "tool-search";
@@ -490,7 +491,12 @@ const T3_MCP_TOOL_DEFINITIONS = {
   send_to_user: tool(["Send", "Sending", "Sent", "a message"], "send-to-user"),
   teams_chats: tool(["Find", "Finding", "Found", "Teams chats"], "teams-chats"),
   teams_chat: tool(["Read", "Reading", "Read", "a Teams chat"], "teams-chats"),
+  teams_channels: tool(["List", "Listing", "Listed", "Teams channels"], "teams-chats"),
+  teams_messages: tool(["Read", "Reading", "Read", "Teams messages"], "teams-read"),
+  teams_picture: tool(["Save", "Saving", "Saved", "a Teams picture"], "teams-read"),
+  teams_picture_data: tool(["Read", "Reading", "Read", "a Teams picture"], "teams-read"),
   teams_send: tool(["Send", "Sending", "Sent", "a Teams message"], "teams-send"),
+  teams_deliver: tool(["Send", "Sending", "Sent", "a Teams message"], "teams-send"),
   t3_feedback: tool(["Write", "Writing", "Wrote", "T3 feedback"], "feedback"),
   tool_search: tool(["Search", "Searching", "Searched", "T3 tools"], "tool-search"),
 } satisfies Record<string, T3McpToolDefinition>;

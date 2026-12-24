@@ -1,22 +1,52 @@
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import { OrchestratorMcpFailure } from "@t3tools/contracts/orchestratorMcp";
-import type { TeamsChat } from "@t3tools/contracts/teams";
-import * as Digest from "effect/crypto/Digest";
+import { type TeamsChat, TeamsOutgoingMessage, type TeamsPicture } from "@t3tools/contracts/teams";
+import { imageMimeTypeFromBytes } from "@t3tools/shared/image";
+import {
+  teamsMessagePage,
+  teamsMessagePictures,
+  teamsRecipients,
+} from "@t3tools/shared/teamsMessage";
+import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
-import * as Hex from "effect/encoding/Hex";
+import * as FileSystem from "effect/FileSystem";
 import * as Option from "effect/Option";
+import * as Path from "effect/Path";
+import * as Result from "effect/Result";
+import * as Schema from "effect/Schema";
 import type * as Tool from "effect/ai/Tool";
+import * as Digest from "effect/crypto/Digest";
+import * as Base64 from "effect/encoding/Base64";
+import * as Hex from "effect/encoding/Hex";
 
+import * as ServerConfig from "../../../config.ts";
+import * as HtmlRender from "../../../htmlRender/HtmlRender.ts";
 import * as PeerForwarding from "../../../peer/PeerForwarding.ts";
 import * as Settings from "../../../serverSettings.ts";
 import * as Teams from "../../../teams/Teams.ts";
 import * as McpClientInput from "../../McpClientInput.ts";
 import * as McpInvocationContext from "../../McpInvocationContext.ts";
 import * as McpToolAccess from "../../McpToolAccess.ts";
+import { loadCaller } from "../../threadAccess.ts";
 import { TeamsToolkit } from "./tools.ts";
+
+const DEFAULT_MESSAGES = 50;
+const PAGE_HEIGHT = 360;
+// Graph takes requests of up to 4 MB, and base64 makes pictures a third larger.
+const MAX_PICTURE_BYTES = 2_900_000;
+const PICTURE_EXTENSIONS: Record<string, string> = {
+  "image/png": "png",
+  "image/jpeg": "jpg",
+  "image/gif": "gif",
+  "image/webp": "webp",
+};
+
+const encodeOutgoing = Schema.encodeSync(Schema.fromJsonString(TeamsOutgoingMessage));
 
 const refuse = (message: string) =>
   new OrchestratorMcpFailure({ code: "capability_denied", message });
+const invalid = (message: string) =>
+  new OrchestratorMcpFailure({ code: "invalid_request", message });
 
 const NOT_SENT: Record<Exclude<McpClientInput.Approval, "accepted">, string> = {
   declined: "The user declined, so nothing was sent. Don't send it again unless they ask.",
@@ -54,7 +84,14 @@ const route = Effect.gen(function* () {
       );
     }
   }
-  return { scope, target: PeerForwarding.remoteTarget(scope, sendFrom) };
+  return PeerForwarding.remoteTarget(scope, sendFrom);
+});
+
+/** For tools a linked machine calls here: an agent's own call would skip that machine's part. */
+const linkedOnly = Effect.gen(function* () {
+  yield* route;
+  const { client } = yield* McpInvocationContext.McpInvocationContext;
+  if (client === undefined) return yield* refuse("Only a linked machine can call this.");
 });
 
 const forwarded = Effect.fn("TeamsToolkit.forwarded")(function* <
@@ -71,55 +108,210 @@ const forwarded = Effect.fn("TeamsToolkit.forwarded")(function* <
 const failure = (error: { readonly message: string }) =>
   new OrchestratorMcpFailure({ code: "orchestration_error", message: error.message });
 
-const recipient = ({ type, name, members }: TeamsChat) =>
-  // Graph lists at most 25 members of a chat, the user among them.
-  type === "oneOnOne"
-    ? name
-    : `${name} (${members.length >= 24 ? "24 or more" : members.length} other people)`;
+const placeOf = (input: {
+  readonly chatId?: string | undefined;
+  readonly teamId?: string | undefined;
+  readonly channelId?: string | undefined;
+}): Effect.Effect<Teams.TeamsPlace | undefined, OrchestratorMcpFailure> => {
+  const { chatId, teamId, channelId } = input;
+  if (chatId !== undefined && teamId === undefined && channelId === undefined) {
+    return Effect.succeed({ chatId });
+  }
+  if (chatId === undefined && teamId !== undefined && channelId !== undefined) {
+    return Effect.succeed({ teamId, channelId });
+  }
+  return chatId === undefined && teamId === undefined && channelId === undefined
+    ? Effect.undefined
+    : Effect.fail(invalid("Pass chatId, or teamId with channelId."));
+};
+
+const readPicture = Effect.fn("TeamsToolkit.readPicture")(function* (
+  input: Parameters<typeof placeOf>[0] & { readonly messageId: string; readonly imageId: string },
+) {
+  const place = yield* placeOf(input);
+  if (place === undefined) return yield* invalid("Pass chatId, or teamId with channelId.");
+  const teams = yield* Teams.Teams;
+  return yield* teams.picture(place, input.messageId, input.imageId).pipe(Effect.mapError(failure));
+});
+
+/** The files a message shows, read once: the user approves, and Teams gets, these very bytes. */
+const picturesOf = Effect.fn("TeamsToolkit.picturesOf")(function* (markdown: string) {
+  const found = teamsMessagePictures(markdown);
+  if ("problem" in found) return yield* invalid(found.problem);
+  if (found.paths.length === 0) return [];
+  // The server reads the files for the caller, so only a thread that reads any file may name one.
+  if ((yield* loadCaller()).limits.runtimeMode !== "full-access") {
+    return yield* refuse("Only full-access threads can send pictures.");
+  }
+  const fileSystem = yield* FileSystem.FileSystem;
+  let total = 0;
+  return yield* Effect.forEach(found.paths, (source) =>
+    Effect.gen(function* () {
+      const path = Result.getOrElse(
+        Result.try(() => decodeURIComponent(source)),
+        () => source,
+      );
+      const unreadable = invalid(
+        `${path} is not a readable picture. Use the absolute path of a PNG, JPEG or GIF file.`,
+      );
+      const { size } = yield* fileSystem.stat(path).pipe(Effect.mapError(() => unreadable));
+      total += Number(size);
+      if (total > MAX_PICTURE_BYTES) {
+        return yield* invalid("Teams takes at most 2.9 MB of pictures in a message.");
+      }
+      const bytes = yield* fileSystem.readFile(path).pipe(Effect.mapError(() => unreadable));
+      const mimeType = imageMimeTypeFromBytes(bytes);
+      if (mimeType === null || mimeType === "image/webp") return yield* unreadable;
+      return { mimeType, base64: Base64.encode(bytes) } satisfies TeamsPicture;
+    }),
+  );
+});
+
+/** The page the user approves: everyone who gets the message, and the message as Teams shows it. */
+const approvalPage = Effect.fn("TeamsToolkit.approvalPage")(function* (
+  title: string,
+  chat: TeamsChat,
+  sender: string,
+  { title: heading, message: markdown, pictures }: TeamsOutgoingMessage,
+) {
+  const scope = yield* McpInvocationContext.McpInvocationContext;
+  const { thread } = yield* McpInvocationContext.requireThreadScope(scope, "teams_send");
+  const htmlRender = yield* HtmlRender.HtmlRender;
+  return yield* htmlRender
+    .draw({
+      threadId: thread.threadId,
+      title,
+      height: PAGE_HEIGHT,
+      html: teamsMessagePage(
+        { markdown, title: heading, sender },
+        {
+          recipients: teamsRecipients(chat.members),
+          pictures: pictures.map(({ mimeType, base64 }) => `data:${mimeType};base64,${base64}`),
+        },
+      ),
+    })
+    .pipe(Effect.mapError(failure));
+});
 
 export const layer = McpToolAccess.toLayer(TeamsToolkit, {
-  teams_chats: McpToolAccess.reads(({ query }) =>
+  teams_chats: McpToolAccess.reads((input) =>
     Effect.gen(function* () {
-      const { target } = yield* route;
-      if (target !== undefined) return yield* forwarded("teams_chats", target, { query });
+      const target = yield* route;
+      if (target !== undefined) return yield* forwarded("teams_chats", target, input);
       const teams = yield* Teams.Teams;
-      return { chats: yield* teams.chats(query ?? "").pipe(Effect.mapError(failure)) };
+      return { chats: yield* teams.chats(input.query ?? "").pipe(Effect.mapError(failure)) };
     }),
   ),
-  teams_chat: McpToolAccess.reads(({ chatId }) =>
+  teams_channels: McpToolAccess.reads((input) =>
     Effect.gen(function* () {
-      yield* route;
+      const target = yield* route;
+      if (target !== undefined) return yield* forwarded("teams_channels", target, input);
       const teams = yield* Teams.Teams;
-      return yield* teams.chat(chatId).pipe(Effect.mapError(failure));
+      return yield* teams.channels(input.query ?? "").pipe(Effect.mapError(failure));
+    }),
+  ),
+  teams_messages: McpToolAccess.reads((input) =>
+    Effect.gen(function* () {
+      const place = yield* placeOf(input);
+      const since = Option.getOrUndefined(
+        Option.map(DateTime.make(input.since ?? ""), DateTime.toUtc),
+      );
+      if (input.since !== undefined && since === undefined) {
+        return yield* invalid("since is not an ISO 8601 time.");
+      }
+      const target = yield* route;
+      if (target !== undefined) return yield* forwarded("teams_messages", target, input);
+      const teams = yield* Teams.Teams;
+      return yield* teams
+        .messages({ place, query: input.query, since, limit: input.limit ?? DEFAULT_MESSAGES })
+        .pipe(Effect.mapError(failure));
+    }),
+  ),
+  teams_picture: McpToolAccess.reads((input) =>
+    Effect.gen(function* () {
+      const target = yield* route;
+      const { mimeType, base64 } = yield* target === undefined
+        ? readPicture(input)
+        : forwarded("teams_picture_data", target, input);
+      const extension = PICTURE_EXTENSIONS[mimeType.split(";", 1)[0] ?? ""];
+      const bytes = Base64.decode(base64);
+      if (extension === undefined || Result.isFailure(bytes)) {
+        return yield* invalid(`Teams answered with ${mimeType || "something"}, not a picture.`);
+      }
+      const config = yield* ServerConfig.ServerConfig;
+      const fileSystem = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const digest = yield* (yield* Digest.Digest)
+        .digest(Digest.sha256, bytes.success)
+        .pipe(Effect.orDie);
+      const file = path.join(
+        config.browserArtifactsDir,
+        `teams-picture-${Hex.encode(digest).slice(0, 16)}.${extension}`,
+      );
+      yield* fileSystem
+        .makeDirectory(config.browserArtifactsDir, { recursive: true })
+        .pipe(Effect.andThen(fileSystem.writeFile(file, bytes.success)), Effect.mapError(failure));
+      return { path: file };
     }),
   ),
   teams_send: McpToolAccess.writes(
-    ({ chatId, message }) =>
+    ({ chatId, title, message, plain, messageId }) =>
       Effect.gen(function* () {
-        const { scope, target } = yield* route;
+        const target = yield* route;
         const teams = yield* Teams.Teams;
-        const send = teams.send({ chatId, message }).pipe(Effect.mapError(failure));
-        if (scope.client !== undefined) {
-          const chat = yield* teams.chat(chatId).pipe(Effect.mapError(failure));
-          return { sentTo: recipient(chat), ...(yield* send) };
+        const pictures = yield* picturesOf(message);
+        if (messageId !== undefined && pictures.length > 0) {
+          return yield* invalid("An edit cannot add pictures. Send a new message.");
         }
-        // The person is asked here, where their thread is: a linked call cannot show a card.
-        const chat = yield* target === undefined
-          ? teams.chat(chatId).pipe(Effect.mapError(failure))
+        const outgoing: TeamsOutgoingMessage = {
+          chatId,
+          title,
+          message,
+          plain,
+          messageId,
+          pictures,
+        };
+        const { chat, sender } = yield* target === undefined
+          ? teams.recipient(chatId).pipe(Effect.mapError(failure))
           : forwarded("teams_chat", target, { chatId });
-        const crypto = yield* Digest.Digest;
-        const digest = yield* crypto
-          .digest(Digest.sha256, new TextEncoder().encode(`${chatId}\n${message}`))
+        const digest = yield* (yield* Digest.Digest)
+          .digest(Digest.sha256, new TextEncoder().encode(encodeOutgoing(outgoing)))
           .pipe(Effect.orDie);
+        const others = chat.members.length === 1 ? "" : ` (${chat.members.length} other people)`;
+        const question =
+          messageId === undefined
+            ? `Send this Teams message to ${chat.name}${others}, labelled as written by your AI assistant?`
+            : `Replace your Teams message to ${chat.name}${others} with this one, labelled as written by your AI assistant?`;
         const answer = yield* McpClientInput.askApproval({
           key: "teams-send",
           state: `teams-send ${Hex.encode(digest)}`,
-          message: `Send this Teams message to ${recipient(chat)}, labelled as written by your AI assistant?\n\n${message}`,
+          message: `${question}\n\n${title ? `${title}\n\n` : ""}${message}`,
+          page: approvalPage(question, chat, sender, outgoing),
         });
         if (answer !== "accepted") return yield* refuse(NOT_SENT[answer]);
-        return target === undefined
-          ? { sentTo: recipient(chat), ...(yield* send) }
-          : yield* forwarded("teams_send", target, { chatId, message });
+        const sent = yield* target === undefined
+          ? teams.send(outgoing).pipe(Effect.mapError(failure))
+          : forwarded("teams_deliver", target, outgoing);
+        return { sentTo: `${chat.name}${others}`, ...sent };
+      }),
+    { linkedCallers: { refused: "send Teams messages without asking its own user" } },
+  ),
+  teams_chat: McpToolAccess.reads(({ chatId }) =>
+    Effect.gen(function* () {
+      yield* linkedOnly;
+      const teams = yield* Teams.Teams;
+      return yield* teams.recipient(chatId).pipe(Effect.mapError(failure));
+    }),
+  ),
+  teams_picture_data: McpToolAccess.reads((input) =>
+    linkedOnly.pipe(Effect.andThen(readPicture(input))),
+  ),
+  teams_deliver: McpToolAccess.writes(
+    (outgoing) =>
+      Effect.gen(function* () {
+        yield* linkedOnly;
+        const teams = yield* Teams.Teams;
+        return yield* teams.send(outgoing).pipe(Effect.mapError(failure));
       }),
     { linkedCallers: "allowed" },
   ),

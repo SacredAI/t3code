@@ -19,15 +19,15 @@ it("tags a person's own Teams chat before the newer groups they are in", () => {
       id: "19:standup@thread.v2",
       type: "group",
       name: "Standup [daily]",
-      members: ["Ada Lovelace"],
+      members: [{ name: "Ada Lovelace" }],
     },
     {
       id: "19:ada_me@unq.gbl.spaces",
       type: "oneOnOne",
       name: "Ada Lovelace",
-      members: ["Ada Lovelace"],
+      members: [{ name: "Ada Lovelace" }],
     },
-    { id: "19:bob_me@unq.gbl.spaces", type: "oneOnOne", name: "Bob", members: ["Bob"] },
+    { id: "19:bob_me@unq.gbl.spaces", type: "oneOnOne", name: "Bob", members: [{ name: "Bob" }] },
   ] as const;
   const links = (query: string) =>
     matchComposerTeamsChatItems({ chats, query }).map(({ link }) => link);

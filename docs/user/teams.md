@@ -1,11 +1,28 @@
 # Microsoft Teams
 
-Ask an agent to message someone on Teams, such as "tell Riley the build is fixed". It finds the
-chat, shows you the exact text and who gets it, and sends it once you approve. Every message says an
-AI wrote it and that replies come to you.
+Ask an agent to message someone on Teams, such as "tell Riley the build is fixed", or to read it,
+such as "what did I miss in Teams today?".
 
-Agents see the names of your chats and the people in them. They can't read messages, and they can
-only send to chats that already exist.
+## Send
+
+The agent finds the chat and shows you the message, its pictures and everyone who gets it. It's sent
+once you approve. Every message says an AI wrote it and that replies come to you.
+
+- Messages go out as a card with an optional title. Ask for a plain message if you'd rather not.
+- "Send Riley a screenshot of this" works too. Pictures need a thread with full access.
+- "Fix the typo in that message" replaces a message you sent.
+- To try it out, ask for a message to your own notes.
+
+Agents can't start new chats or post in channels.
+
+## Read
+
+Agents can read and search your chats, list your teams and channels, and look at pictures in
+messages. Reading doesn't ask first. A search covers the latest messages of your 50 most recent
+chats, and the agent says what it left out.
+
+Reading a channel's messages also needs an administrator to approve `ChannelMessage.Read.All` for
+Microsoft Graph Command Line Tools.
 
 ## Set it up
 
@@ -19,7 +36,8 @@ If there is no **Sign in** for another machine, this app isn't connected to it. 
 **Settings → Environments**, or check that it's on.
 
 Messages go out from the account you signed in with. Your organization may need to allow
-**Microsoft Graph Command Line Tools**, the Microsoft app T3 Code signs in with.
+**Microsoft Graph Command Line Tools**, the Microsoft app T3 Code signs in with. If Teams refuses
+something after an update, sign out and in again to give it the new permissions.
 
 That app is shared with other tools, so the sign-in also carries anything your organization has
 already granted it, which can include mail and files. T3 Code only uses it for Teams, and gives

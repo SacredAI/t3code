@@ -8,7 +8,7 @@ import { type AtomCommandResult, squashAtomCommandFailure } from "./state/runtim
 
 export const TEAMS_TITLE = msg("Microsoft Teams");
 export const TEAMS_DESCRIPTION = msg(
-  "Agents can find your chats and send messages you approve. Each message says an AI wrote it.",
+  "Agents can read your chats and channels, and send messages you approve. Each message says an AI wrote it.",
 );
 
 /** Whether an environment's agents can send Teams messages, so its composer offers chats to tag. */

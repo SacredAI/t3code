@@ -29,8 +29,14 @@ const AUTHORITY = "https://login.microsoftonline.com/organizations/oauth2/v2.0";
 const REQUEST_TIMEOUT = Duration.seconds(15);
 // Refresh ahead of expiry so a token never lapses between the check and a slow request.
 const REFRESH_MARGIN_MS = Duration.toMillis(Duration.minutes(5));
-const SCOPE =
-  "openid profile offline_access https://graph.microsoft.com/Chat.ReadBasic https://graph.microsoft.com/ChatMessage.Send";
+// Reading channel messages also takes ChannelMessage.Read.All. Asking for it here would stop everyone
+// at "Need admin approval", and a token carries it anyway once an administrator has granted it.
+const SCOPE = [
+  "openid profile offline_access",
+  ...["Chat.ReadWrite", "Team.ReadBasic.All", "Channel.ReadBasic.All"].map(
+    (permission) => `https://graph.microsoft.com/${permission}`,
+  ),
+].join(" ");
 
 const Session = Schema.Struct({
   accessToken: Schema.String,

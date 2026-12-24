@@ -1159,6 +1159,29 @@ export function summarizeT3ToolCalls(
           );
       break;
     }
+    case "teams-read": {
+      const count = selected.length;
+      label = done
+        ? resolve(
+            msg`${plural(
+              { count },
+              {
+                one: part`Read Teams messages ${{ count }} time`,
+                other: part`Read Teams messages ${{ count }} times`,
+              },
+            )}`,
+          )
+        : resolve(
+            msg`${plural(
+              { count },
+              {
+                one: part`Tried to read Teams messages ${{ count }} time`,
+                other: part`Tried to read Teams messages ${{ count }} times`,
+              },
+            )}`,
+          );
+      break;
+    }
     case "teams-send": {
       const count = selected.length;
       label = done

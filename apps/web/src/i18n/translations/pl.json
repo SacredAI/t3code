@@ -444,6 +444,10 @@
   "d3a26798256de86d": [["count", "plural", { "few": ["Próbowano wyrenderować ", ["count"], " strony HTML"], "many": ["Próbowano wyrenderować ", ["count"], " stron HTML"], "one": ["Próbowano wyrenderować ", ["count"], " stronę HTML"], "other": ["Próbowano wyrenderować ", ["count"], " stron HTML"] }]],
   "dc8644f6cf5c8f6a": [["count", "plural", { "few": ["Przeszukano czaty Teams ", ["count"], " razy"], "many": ["Przeszukano czaty Teams ", ["count"], " razy"], "one": ["Przeszukano czaty Teams ", ["count"], " raz"], "other": ["Przeszukano czaty Teams ", ["count"], " raza"] }]],
   "90a835759cc24dc5": [["count", "plural", { "few": ["Próbowano przeszukać czaty Teams ", ["count"], " razy"], "many": ["Próbowano przeszukać czaty Teams ", ["count"], " razy"], "one": ["Próbowano przeszukać czaty Teams ", ["count"], " raz"], "other": ["Próbowano przeszukać czaty Teams ", ["count"], " raza"] }]],
+  "c9b89e48aac6bad7": [["count", "plural", { "few": ["Odczytano wiadomości Teams ", ["count"], " razy"], "many": ["Odczytano wiadomości Teams ", ["count"], " razy"], "one": ["Odczytano wiadomości Teams ", ["count"], " raz"], "other": ["Odczytano wiadomości Teams ", ["count"], " raza"] }]],
+  "2e56bac0cbe24d82": [
+    ["count", "plural", { "few": ["Próbowano odczytać wiadomości Teams ", ["count"], " razy"], "many": ["Próbowano odczytać wiadomości Teams ", ["count"], " razy"], "one": ["Próbowano odczytać wiadomości Teams ", ["count"], " raz"], "other": ["Próbowano odczytać wiadomości Teams ", ["count"], " raza"] }]
+  ],
   "37f2b088eefe1b47": [["count", "plural", { "few": ["Wysłano ", ["count"], " wiadomości Teams"], "many": ["Wysłano ", ["count"], " wiadomości Teams"], "one": ["Wysłano ", ["count"], " wiadomość Teams"], "other": ["Wysłano ", ["count"], " wiadomości Teams"] }]],
   "af549592f84060ef": [["count", "plural", { "few": ["Próbowano wysłać ", ["count"], " wiadomości Teams"], "many": ["Próbowano wysłać ", ["count"], " wiadomości Teams"], "one": ["Próbowano wysłać ", ["count"], " wiadomość Teams"], "other": ["Próbowano wysłać ", ["count"], " wiadomości Teams"] }]],
   "2fdb19ea67ff5c1b": [["count", "plural", { "few": ["Wysłano ", ["count"], " wiadomości"], "many": ["Wysłano ", ["count"], " wiadomości"], "one": ["Wysłano ", ["count"], " wiadomość"], "other": ["Wysłano ", ["count"], " wiadomości"] }]],
@@ -812,7 +816,7 @@
   "7b7048dd26546035": [["count", "plural", { "few": ["Przejrzano ", ["count"], " pull requesty"], "many": ["Przejrzano ", ["count"], " pull requestów"], "one": ["Przejrzano ", ["count"], " pull request"], "other": ["Przejrzano ", ["count"], " pull requestów"] }]],
   "9a2772060dcbd67b": [["count", "plural", { "few": ["Próbowano przejrzeć ", ["count"], " pull requesty"], "many": ["Próbowano przejrzeć ", ["count"], " pull requestów"], "one": ["Próbowano przejrzeć ", ["count"], " pull request"], "other": ["Próbowano przejrzeć ", ["count"], " pull requestów"] }]],
   "3d54c78469f00cb6": "Microsoft Teams",
-  "7e37bc446d573d5f": "Agenci mogą znajdować Twoje czaty i wysyłać wiadomości, które zatwierdzisz. Każda wiadomość informuje, że napisała ją AI.",
+  "7cd72dfae0d94beb": "Agenci mogą czytać Twoje czaty i kanały oraz wysyłać wiadomości, które zatwierdzisz. Każda wiadomość informuje, że napisała ją AI.",
   "5887433c45d03e78": "Skopiowano wątek",
   "f8dd92a3549f906f": "Nie udało się skopiować wątku",
   "86dc00963b0c0848": "Skopiowano link do pull requesta",

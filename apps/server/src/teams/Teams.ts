@@ -1,12 +1,27 @@
-import { TeamsChat, TeamsError } from "@t3tools/contracts/teams";
-import { searchTeamsChats } from "@t3tools/shared/teamsChats";
-import { teamsMessageHtml } from "@t3tools/shared/teamsMessage";
+import {
+  TeamsChat,
+  TeamsError,
+  type TeamsChannelsResult,
+  type TeamsMessage,
+  type TeamsMessagesResult,
+  type TeamsOutgoingMessage,
+  type TeamsPicture,
+  type TeamsRecipient,
+  type TeamsSentMessage,
+} from "@t3tools/contracts/teams";
+import { searchTeamsChats, teamsWordsIn } from "@t3tools/shared/teamsChats";
+import { teamsMessageBody } from "@t3tools/shared/teamsMessage";
+import { teamsMessageText } from "@t3tools/shared/teamsMessageText";
 import * as Cache from "effect/Cache";
 import * as Context from "effect/Context";
+import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
+import * as Base64 from "effect/encoding/Base64";
 import * as Exit from "effect/Exit";
 import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
+import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientRequest from "effect/http/HttpClientRequest";
@@ -16,42 +31,108 @@ import * as TeamsSignIn from "./TeamsSignIn.ts";
 
 const GRAPH = "https://graph.microsoft.com/v1.0";
 const REQUEST_TIMEOUT = Duration.seconds(20);
-// Graph pages chats by 50, most recent first; older chats than these are not found by name.
+// Pictures go up with the message.
+const SEND_TIMEOUT = Duration.seconds(60);
+// Graph pages chats and messages by 50, most recent first.
+const PAGE_SIZE = 50;
+// Older chats than these are not found by name.
 const CHAT_PAGES = 4;
+const MESSAGE_PAGES = 4;
 const CHATS_RETURNED = 20;
 // Tagging a chat searches as the user types, and Graph takes seconds to list them.
 const CHATS_FRESH_FOR = Duration.minutes(1);
+const READ_CONCURRENCY = 5;
+const MESSAGE_TEXT_LENGTH = 4_000;
+/** The user's chat with themselves. Graph names no members for it. */
+const NOTES_CHAT_ID = "48:notes";
 
+const Nullable = <S extends Schema.Top>(schema: S) => Schema.optional(Schema.NullOr(schema));
+
+const GraphMember = Schema.Struct({
+  displayName: Nullable(Schema.String),
+  email: Nullable(Schema.String),
+  userId: Nullable(Schema.String),
+});
 const GraphChat = Schema.Struct({
   id: Schema.String,
   // Graph adds types over time and answers `unknownFutureValue` for them.
   chatType: Schema.String,
-  topic: Schema.NullOr(Schema.String),
-  members: Schema.Array(
+  topic: Nullable(Schema.String),
+  members: Schema.optional(Schema.Array(GraphMember)),
+  // Not `lastUpdatedDateTime`, which only follows the chat's name and members.
+  lastMessagePreview: Nullable(Schema.Struct({ createdDateTime: Nullable(Schema.String) })),
+});
+const GraphMessage = Schema.Struct({
+  id: Schema.String,
+  messageType: Schema.optional(Schema.String),
+  createdDateTime: Schema.String,
+  deletedDateTime: Nullable(Schema.String),
+  subject: Nullable(Schema.String),
+  importance: Nullable(Schema.String),
+  from: Nullable(
     Schema.Struct({
-      displayName: Schema.optional(Schema.NullOr(Schema.String)),
-      userId: Schema.optional(Schema.NullOr(Schema.String)),
+      user: Nullable(Schema.Struct({ displayName: Nullable(Schema.String) })),
+      application: Nullable(Schema.Struct({ displayName: Nullable(Schema.String) })),
     }),
   ),
+  body: Schema.Struct({ contentType: Schema.String, content: Nullable(Schema.String) }),
+  attachments: Nullable(
+    Schema.Array(
+      Schema.Struct({
+        id: Nullable(Schema.String),
+        contentType: Nullable(Schema.String),
+        content: Nullable(Schema.String),
+        name: Nullable(Schema.String),
+      }),
+    ),
+  ),
 });
-const GraphChatPage = Schema.Struct({
-  value: Schema.Array(GraphChat),
-  "@odata.nextLink": Schema.optional(Schema.String),
-});
-const GraphMessage = Schema.Struct({ id: Schema.String });
+const GraphNamed = Schema.Struct({ id: Schema.String, displayName: Nullable(Schema.String) });
+const GraphSent = Schema.Struct({ id: Schema.String, webUrl: Nullable(Schema.String) });
 
 const isChatType = Schema.is(TeamsChat.fields.type);
 
-const chatOf = (chat: typeof GraphChat.Type, userId: string): TeamsChat | undefined => {
-  if (!isChatType(chat.chatType)) return undefined;
-  const members = chat.members
+const chatOf = (
+  { id, chatType, topic, lastMessagePreview, members: everyone = [] }: typeof GraphChat.Type,
+  userId: string,
+): TeamsChat | undefined => {
+  if (!isChatType(chatType)) return undefined;
+  const members = everyone
     .filter((member) => member.userId !== userId)
-    .flatMap(({ displayName }) => (displayName ? [displayName] : []));
+    .flatMap(({ displayName, email }) => {
+      const name = displayName || email;
+      return name ? [{ name, ...(email ? { email } : {}) }] : [];
+    });
+  const lastMessageAt = lastMessagePreview?.createdDateTime;
   return {
-    id: chat.id,
-    type: chat.chatType,
-    name: chat.topic || members.join(", ") || "Unnamed chat",
+    id,
+    type: chatType,
+    name: topic || members.map(({ name }) => name).join(", ") || "Unnamed chat",
     members,
+    ...(lastMessageAt ? { lastMessageAt } : {}),
+  };
+};
+
+/** A person's message. Notes that someone joined or left, and deleted messages, are not one. */
+const messageOf = (message: typeof GraphMessage.Type): TeamsMessage | undefined => {
+  if ((message.messageType ?? "message") !== "message" || message.deletedDateTime) return undefined;
+  const { from, subject, importance, body, attachments } = message;
+  const { text, images } =
+    body.contentType === "html"
+      ? teamsMessageText(body.content ?? "", attachments ?? [])
+      : { text: body.content ?? "", images: [] };
+  const name = from?.user?.displayName ?? from?.application?.displayName;
+  return {
+    id: message.id,
+    ...(name ? { from: name } : {}),
+    sentAt: message.createdDateTime,
+    ...(subject ? { subject } : {}),
+    ...(importance && importance !== "normal" ? { importance } : {}),
+    text:
+      text.length > MESSAGE_TEXT_LENGTH
+        ? `${text.slice(0, MESSAGE_TEXT_LENGTH).toWellFormed()}… [cut]`
+        : text,
+    ...(images.length > 0 ? { images } : {}),
   };
 };
 
@@ -65,12 +146,22 @@ const refused = (status: number, retryAfter: string | undefined) =>
       status === 401
         ? "Microsoft no longer accepts this machine's Teams sign-in. Sign in again under Settings → Tools."
         : status === 403
-          ? "Microsoft Teams refused access. The user may have left the chat, or their organization blocks this."
+          ? "Microsoft Teams refused access. The user may have left the chat, their organization may block this, or they may need to sign in again under Settings → Tools."
           : status === 404
-            ? "Microsoft Teams has no such chat."
-            : status === 429
-              ? `Microsoft Teams is limiting requests. Try again in ${retryAfter ?? "a few"} seconds.`
-              : `Microsoft Teams answered HTTP ${status}.`,
+            ? "Microsoft Teams has no such chat, channel or message."
+            : status === 413
+              ? "Microsoft Teams says the message is too large. Use fewer or smaller pictures."
+              : status === 429
+                ? `Microsoft Teams is limiting requests. Try again in ${retryAfter ?? "a few"} seconds.`
+                : `Microsoft Teams answered HTTP ${status}.`,
+  });
+
+const channelsNotApproved = (cause: TeamsError) =>
+  new TeamsError({
+    reason: "refused",
+    detail:
+      "Microsoft Teams refused to show this channel's messages. An administrator has to approve ChannelMessage.Read.All for Microsoft Graph Command Line Tools first, or the user is not in the channel.",
+    cause,
   });
 
 const unknownOutcome = (cause: unknown) =>
@@ -81,21 +172,52 @@ const unknownOutcome = (cause: unknown) =>
     cause,
   });
 
-/** The signed-in user's Teams chats on this environment, and messages sent to them as that user. */
+const EMAIL = /^[^\s@]+@[^\s@]+$/;
+
+/** Where messages are read: a chat, or a channel of a team. */
+export type TeamsPlace =
+  | { readonly chatId: string }
+  | { readonly teamId: string; readonly channelId: string };
+
+const placePath = (place: TeamsPlace) =>
+  "chatId" in place
+    ? `/chats/${encodeURIComponent(place.chatId)}`
+    : `/teams/${encodeURIComponent(place.teamId)}/channels/${encodeURIComponent(place.channelId)}`;
+
+export interface TeamsMessagesQuery {
+  /** Every chat with recent messages when absent. */
+  readonly place?: TeamsPlace | undefined;
+  /** Words a message or its sender's name must hold. */
+  readonly query?: string | undefined;
+  readonly since?: DateTime.Utc | undefined;
+  readonly limit: number;
+}
+
+/** The signed-in user's Microsoft Teams, on this environment. */
 export class Teams extends Context.Service<
   Teams,
   {
-    /** Recent chats, newest first; with a `query`, those `searchTeamsChats` finds among them. */
-    readonly chats: (query: string) => Effect.Effect<ReadonlyArray<TeamsChat>, TeamsError>;
-    readonly chat: (chatId: string) => Effect.Effect<TeamsChat, TeamsError>;
     /**
-     * Sends Markdown once, labelled as written by the user's AI assistant. Whoever calls it has the
-     * user's approval of `message`.
+     * Recent chats, newest first; with a `query`, those `searchTeamsChats` finds among them, or for
+     * an email address the one-on-one chat with that person, however old.
      */
-    readonly send: (input: {
-      readonly chatId: string;
-      readonly message: string;
-    }) => Effect.Effect<{ readonly messageId: string }, TeamsError>;
+    readonly chats: (query: string) => Effect.Effect<ReadonlyArray<TeamsChat>, TeamsError>;
+    /** A chat with everyone in it. */
+    readonly recipient: (chatId: string) => Effect.Effect<TeamsRecipient, TeamsError>;
+    readonly channels: (query: string) => Effect.Effect<TeamsChannelsResult, TeamsError>;
+    readonly messages: (
+      query: TeamsMessagesQuery,
+    ) => Effect.Effect<TeamsMessagesResult, TeamsError>;
+    readonly picture: (
+      place: TeamsPlace,
+      messageId: string,
+      imageId: string,
+    ) => Effect.Effect<TeamsPicture, TeamsError>;
+    /**
+     * Sends or edits a message once, labelled as written by the user's AI assistant. Whoever calls
+     * it has the user's approval of `message`.
+     */
+    readonly send: (message: TeamsOutgoingMessage) => Effect.Effect<TeamsSentMessage, TeamsError>;
   }
 >()("t3/teams/Teams") {}
 
@@ -103,86 +225,304 @@ const make = Effect.gen(function* () {
   const httpClient = yield* HttpClient.HttpClient;
   const signIn = yield* TeamsSignIn.TeamsSignIn;
 
-  const read = Effect.fn("Teams.read")(function* <S extends Schema.Top>(
-    accessToken: string,
-    url: string,
-    schema: S,
-  ) {
+  const get = Effect.fn("Teams.get")(function* (url: string) {
+    const { accessToken } = yield* signIn.access;
     const response = yield* httpClient
       .execute(HttpClientRequest.get(url).pipe(HttpClientRequest.bearerToken(accessToken)))
       .pipe(Effect.timeout(REQUEST_TIMEOUT), Effect.mapError(unreachable));
     if (response.status !== 200) {
       return yield* refused(response.status, response.headers["retry-after"]);
     }
-    return yield* HttpClientResponse.schemaBodyJson(schema)(response).pipe(
+    return response;
+  });
+
+  const read = Effect.fn("Teams.read")(function* <S extends Schema.Top>(path: string, schema: S) {
+    return yield* HttpClientResponse.schemaBodyJson(schema)(yield* get(`${GRAPH}${path}`)).pipe(
       Effect.mapError(unreachable),
     );
   });
 
-  const listRecent = Effect.fn("Teams.listRecent")(function* (userId: string) {
-    const { accessToken } = yield* signIn.access;
-    const chats: Array<TeamsChat> = [];
-    let url: string | undefined =
-      `${GRAPH}/me/chats?$expand=members&$top=50&$orderby=lastMessagePreview/createdDateTime%20desc`;
-    for (let page = 0; page < CHAT_PAGES && url !== undefined; page += 1) {
-      const answer: typeof GraphChatPage.Type = yield* read(accessToken, url, GraphChatPage);
-      for (const graphChat of answer.value) {
-        const chat = chatOf(graphChat, userId);
-        if (chat !== undefined) chats.push(chat);
-      }
-      const next: string | undefined = answer["@odata.nextLink"];
+  /** The items of a list, page after page until `done` or `maxPages`, and whether any are left. */
+  const readPages = Effect.fn("Teams.readPages")(function* <S extends Schema.Top>(
+    path: string,
+    item: S,
+    maxPages: number,
+    done: (items: ReadonlyArray<S["Type"]>) => boolean = () => false,
+  ) {
+    const Page = Schema.Struct({
+      value: Schema.Array(item),
+      "@odata.nextLink": Schema.optional(Schema.String),
+    });
+    const items: Array<S["Type"]> = [];
+    let next: string | undefined = path;
+    for (let page = 0; page < maxPages && next !== undefined && !done(items); page += 1) {
+      const answer: typeof Page.Type = yield* read(next, Page);
+      items.push(...answer.value);
+      const link: string | undefined = answer["@odata.nextLink"];
       // The token goes only to Graph, whatever a page names as its next one.
-      url = next?.startsWith(`${GRAPH}/`) ? next : undefined;
+      next = link?.startsWith(`${GRAPH}/`) ? link.slice(GRAPH.length) : undefined;
     }
-    return chats;
+    return { items, more: next !== undefined };
+  });
+
+  const listChats = Effect.fn("Teams.listChats")(function* (userId: string, maxPages: number) {
+    const { items, more } = yield* readPages(
+      `/me/chats?$expand=members,lastMessagePreview&$top=${PAGE_SIZE}&$orderby=lastMessagePreview/createdDateTime%20desc`,
+      GraphChat,
+      maxPages,
+    );
+    return { chats: items.flatMap((chat) => chatOf(chat, userId) ?? []), more };
   });
   // Keyed by user, so signing in as someone else never shows the last one's chats.
-  const recent = yield* Cache.makeWith(listRecent, {
+  const recent = yield* Cache.makeWith((userId: string) => listChats(userId, CHAT_PAGES), {
     capacity: 1,
     timeToLive: (exit) => (Exit.isSuccess(exit) ? CHATS_FRESH_FOR : Duration.zero),
+  });
+
+  const chatWith = Effect.fn("Teams.chatWith")(function* (email: string, userId: string) {
+    const filter = `chatType eq 'oneOnOne' and members/any(m:m/microsoft.graph.aadUserConversationMember/email eq '${email.replaceAll("'", "''")}')`;
+    const { items } = yield* readPages(
+      `/me/chats?$filter=${encodeURIComponent(filter)}&$expand=members,lastMessagePreview&$top=${PAGE_SIZE}`,
+      GraphChat,
+      // Graph can answer an empty page before the one with the chat.
+      CHAT_PAGES,
+      (found) => found.length > 0,
+    );
+    return items.flatMap((chat) => chatOf(chat, userId) ?? []);
+  });
+
+  const recipient = Effect.fn("Teams.recipient")(function* (chatId: string) {
+    const { account, userId } = yield* signIn.access;
+    const [sender = account.name] = account.name.split(" ");
+    if (chatId === NOTES_CHAT_ID) {
+      const members = [{ name: `${account.name} (own notes)`, email: account.email }];
+      return {
+        chat: { id: chatId, type: "oneOnOne" as const, name: "your own notes", members },
+        sender,
+      };
+    }
+    const path = placePath({ chatId });
+    const [found, members] = yield* Effect.all(
+      [
+        read(path, GraphChat),
+        // A chat's own `members` can stop at 25.
+        readPages(`${path}/members`, GraphMember, MESSAGE_PAGES),
+      ],
+      { concurrency: 2 },
+    );
+    const chat = chatOf({ ...found, members: members.items }, userId);
+    return yield* chat === undefined
+      ? new TeamsError({ reason: "refused", detail: "T3 Code cannot send to this kind of chat." })
+      : Effect.succeed({ chat, sender });
+  });
+
+  const channels = Effect.fn("Teams.channels")(function* (query: string) {
+    const holdsQuery = teamsWordsIn(query);
+    const joined = yield* readPages("/me/joinedTeams", GraphNamed, CHAT_PAGES);
+    const [teams, failed] = yield* Effect.partition(
+      joined.items,
+      ({ id, displayName }) =>
+        readPages(
+          `/teams/${encodeURIComponent(id)}/channels?$select=id,displayName`,
+          GraphNamed,
+          CHAT_PAGES,
+        ).pipe(
+          Effect.map(({ items }) => ({
+            teamId: id,
+            name: displayName ?? "",
+            channels: items
+              .map((channel) => ({ channelId: channel.id, name: channel.displayName ?? "" }))
+              .filter(({ name }) => holdsQuery(`${displayName ?? ""} ${name}`)),
+          })),
+          Effect.mapError((error) => ({ error, name: displayName ?? id })),
+        ),
+      { concurrency: READ_CONCURRENCY },
+    );
+    if (failed[0] !== undefined && teams.length === 0) return yield* failed[0].error;
+    return {
+      teams: teams.filter((team) => team.channels.length > 0),
+      ...(failed.length > 0
+        ? { incomplete: `Could not read: ${failed.map(({ name }) => name).join(", ")}.` }
+        : {}),
+    };
+  });
+
+  /** The newest messages of one place that match, newest first. */
+  const readPlace = Effect.fn("Teams.readPlace")(function* (
+    place: TeamsPlace,
+    { query, since, limit }: Omit<TeamsMessagesQuery, "place">,
+    maxPages: number,
+  ) {
+    const holdsQuery = teamsWordsIn(query ?? "");
+    const isNew = ({ createdDateTime }: typeof GraphMessage.Type) =>
+      since === undefined ||
+      Option.match(DateTime.make(createdDateTime), {
+        onNone: () => true,
+        onSome: (sentAt) => DateTime.isGreaterThanOrEqualTo(sentAt, since),
+      });
+    // Channel messages come by their latest reply, so an old one says nothing about the next.
+    const reachedSince = (items: ReadonlyArray<typeof GraphMessage.Type>) =>
+      "chatId" in place && items.some((item) => !isNew(item));
+    const matching = (items: ReadonlyArray<typeof GraphMessage.Type>) =>
+      items.filter(isNew).flatMap((item) => {
+        const message = messageOf(item);
+        return message !== undefined &&
+          holdsQuery(`${message.from ?? ""} ${message.subject ?? ""} ${message.text}`)
+          ? [message]
+          : [];
+      });
+    const { items, more } = yield* readPages(
+      // Graph takes no order for a channel's messages.
+      `${placePath(place)}/messages?$top=${PAGE_SIZE}${"chatId" in place ? "&$orderby=createdDateTime%20desc" : ""}`,
+      GraphMessage,
+      maxPages,
+      (read) => reachedSince(read) || matching(read).length >= limit,
+    );
+    const found = matching(items);
+    return {
+      messages: found.slice(0, limit),
+      more: found.length > limit || (more && !reachedSince(items)),
+    };
+  });
+
+  const recentMessages = Effect.fn("Teams.recentMessages")(function* (
+    query: Omit<TeamsMessagesQuery, "place">,
+  ) {
+    const { userId } = yield* signIn.access;
+    const { chats, more } = yield* listChats(userId, 1);
+    const wanted = chats.filter(({ lastMessageAt }) => {
+      const at = lastMessageAt === undefined ? Option.none() : DateTime.make(lastMessageAt);
+      return (
+        query.since === undefined ||
+        Option.isNone(at) ||
+        DateTime.isGreaterThanOrEqualTo(at.value, query.since)
+      );
+    });
+    const [read, failed] = yield* Effect.partition(
+      wanted,
+      (chat) =>
+        readPlace({ chatId: chat.id }, query, 1).pipe(
+          Effect.map((found) => ({ chat, ...found })),
+          Effect.mapError((error) => ({ error, name: chat.name })),
+        ),
+      { concurrency: READ_CONCURRENCY },
+    );
+    if (failed[0] !== undefined && read.length === 0) return yield* failed[0].error;
+    const oldest = read
+      .flatMap(({ messages }) => messages.map(({ sentAt }) => sentAt))
+      .toSorted()
+      .at(-query.limit);
+    const conversations = read.flatMap(({ chat, messages }) => {
+      const kept = messages.filter(({ sentAt }) => oldest === undefined || sentAt >= oldest);
+      return kept.length === 0
+        ? []
+        : [{ chatId: chat.id, name: chat.name, messages: kept.toReversed() }];
+    });
+    const found = read.reduce((total, { messages }) => total + messages.length, 0);
+    const kept = conversations.reduce((total, { messages }) => total + messages.length, 0);
+    const incomplete = [
+      ...(failed.length > 0
+        ? [`Could not read: ${failed.map(({ name }) => name).join(", ")}.`]
+        : []),
+      ...(kept < found ? [`${found - kept} older matches left out; raise limit.`] : []),
+      ...(more && wanted.length === chats.length
+        ? [`Only the ${chats.length} most recent chats were read.`]
+        : []),
+      ...(read.some((chat) => chat.more)
+        ? [`Only each chat's latest ${PAGE_SIZE} messages were read; pass chatId for more.`]
+        : []),
+    ];
+    return {
+      conversations,
+      ...(incomplete.length > 0 ? { incomplete: incomplete.join(" ") } : {}),
+    };
   });
 
   return Teams.of({
     chats: Effect.fn("Teams.chats")(function* (query) {
       const { userId } = yield* signIn.access;
-      return searchTeamsChats(yield* Cache.get(recent, userId), query).slice(0, CHATS_RETURNED);
+      const { chats } = yield* Cache.get(recent, userId);
+      const found = searchTeamsChats(chats, query).slice(0, CHATS_RETURNED);
+      const email = query.trim();
+      return EMAIL.test(email) && !found.some(({ type }) => type === "oneOnOne")
+        ? [...(yield* chatWith(email, userId)), ...found]
+        : found;
     }),
-    chat: Effect.fn("Teams.chat")(function* (chatId) {
-      const { accessToken, userId } = yield* signIn.access;
-      const chat = chatOf(
-        yield* read(
-          accessToken,
-          `${GRAPH}/chats/${encodeURIComponent(chatId)}?$expand=members`,
-          GraphChat,
+    recipient,
+    channels,
+    messages: Effect.fn("Teams.messages")(function* ({ place, ...query }) {
+      if (place === undefined) return yield* recentMessages(query);
+      const { messages, more } = yield* readPlace(place, query, MESSAGE_PAGES).pipe(
+        Effect.mapError((error) =>
+          error.reason === "refused" && "teamId" in place ? channelsNotApproved(error) : error,
         ),
-        userId,
       );
-      return yield* chat === undefined
-        ? new TeamsError({ reason: "refused", detail: "T3 Code cannot send to this kind of chat." })
-        : Effect.succeed(chat);
+      return {
+        conversations: [
+          {
+            ...("chatId" in place ? { chatId: place.chatId } : {}),
+            messages: messages.toReversed(),
+          },
+        ],
+        ...(more ? { incomplete: "There are older messages than these." } : {}),
+      };
     }),
-    send: Effect.fn("Teams.send")(function* ({ chatId, message }) {
+    picture: Effect.fn("Teams.picture")(function* (place, messageId, imageId) {
+      const response = yield* get(
+        `${GRAPH}${placePath(place)}/messages/${encodeURIComponent(messageId)}/hostedContents/${encodeURIComponent(imageId)}/$value`,
+      );
+      const bytes = yield* response.arrayBuffer.pipe(Effect.mapError(unreachable));
+      return {
+        mimeType: response.headers["content-type"] ?? "",
+        base64: Base64.encode(new Uint8Array(bytes)),
+      };
+    }),
+    send: Effect.fn("Teams.send")(function* (message) {
       const { accessToken, account } = yield* signIn.access;
-      const [firstName = account.name] = account.name.split(" ");
+      const [sender = account.name] = account.name.split(" ");
+      const url = `${GRAPH}${placePath(message)}/messages`;
+      const request =
+        message.messageId === undefined
+          ? HttpClientRequest.post(url)
+          : HttpClientRequest.patch(`${url}/${encodeURIComponent(message.messageId)}`);
       // Never retried: Graph has no idempotency key, so a second try could send it twice.
       const response = yield* httpClient
         .execute(
-          HttpClientRequest.post(`${GRAPH}/chats/${encodeURIComponent(chatId)}/messages`).pipe(
+          request.pipe(
             HttpClientRequest.bearerToken(accessToken),
             HttpClientRequest.bodyJsonUnsafe({
-              body: { contentType: "html", content: teamsMessageHtml(message, firstName) },
+              ...teamsMessageBody(
+                { markdown: message.message, title: message.title, sender },
+                message.plain === true,
+              ),
+              ...(message.pictures.length > 0
+                ? {
+                    hostedContents: message.pictures.map(({ mimeType, base64 }, index) => ({
+                      "@microsoft.graph.temporaryId": String(index + 1),
+                      contentBytes: base64,
+                      contentType: mimeType,
+                    })),
+                  }
+                : {}),
             }),
           ),
         )
-        .pipe(Effect.timeout(REQUEST_TIMEOUT), Effect.mapError(unknownOutcome));
+        .pipe(Effect.timeout(SEND_TIMEOUT), Effect.mapError(unknownOutcome));
       if (response.status >= 500) return yield* unknownOutcome(`HTTP ${response.status}`);
-      if (response.status !== 201) {
+      if (response.status !== (message.messageId === undefined ? 201 : 204)) {
         return yield* refused(response.status, response.headers["retry-after"]);
       }
-      const { id } = yield* HttpClientResponse.schemaBodyJson(GraphMessage)(response).pipe(
-        Effect.mapError(unknownOutcome),
+      const messageId =
+        message.messageId ??
+        (yield* HttpClientResponse.schemaBodyJson(GraphSent)(response).pipe(
+          Effect.mapError(unknownOutcome),
+        )).id;
+      // It is sent by now, so a link Graph does not give is only left out.
+      const saved = yield* Effect.result(
+        read(`${placePath(message)}/messages/${encodeURIComponent(messageId)}`, GraphSent),
       );
-      return { messageId: id };
+      const webUrl = Result.isSuccess(saved) ? saved.success.webUrl : undefined;
+      return { messageId, ...(webUrl ? { webUrl } : {}) };
     }),
   });
 });
