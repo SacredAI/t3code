@@ -19,16 +19,20 @@ const NO_CHATS: ReadonlyArray<TeamsChat> = [];
 export function useComposerTeamsChats(
   environmentId: EnvironmentId | null,
   query: string,
-): ReadonlyArray<TeamsChat> {
+): { readonly chats: ReadonlyArray<TeamsChat>; readonly isPending: boolean } {
   const tagsTeams = tagsTeamsChats(useEnvironmentServerConfig(environmentId));
   const canTagTeams = useEnvironmentScope(environmentId, AuthOrchestrationOperateScope);
   const target = tagsTeams && canTagTeams ? environmentId : null;
   const latest = useEnvironmentQuery(target === null ? null : teamsEnvironment.latestChats(target));
-  const settledQuery = useDebouncedValue(query.trim().slice(0, 200), CHAT_SEARCH_DEBOUNCE_MS);
+  const wanted = query.trim().slice(0, 200);
+  const settledQuery = useDebouncedValue(wanted, CHAT_SEARCH_DEBOUNCE_MS);
   const found = useEnvironmentQuery(
-    target !== null && settledQuery !== "" && query !== ""
+    target !== null && settledQuery !== "" && wanted !== ""
       ? teamsEnvironment.chats({ environmentId: target, input: { query: settledQuery } })
       : null,
   );
-  return found.data?.chats ?? latest.data?.chats ?? NO_CHATS;
+  return {
+    chats: found.data?.chats ?? latest.data?.chats ?? NO_CHATS,
+    isPending: target !== null && wanted !== "" && (settledQuery !== wanted || found.isPending),
+  };
 }
