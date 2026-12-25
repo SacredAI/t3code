@@ -42,7 +42,7 @@ import { serverEnvironment } from "../../state/server";
 import {
   isPendingUserInputOptionSelected,
   type PendingUserInputDraftAnswer,
-} from "@t3tools/client-runtime/state/pending-user-input";
+} from "@t3tools/shared/pendingUserInput";
 import type { PendingUserInput } from "@t3tools/client-runtime/work-log/thread-feed";
 
 export interface PendingUserInputCardProps {

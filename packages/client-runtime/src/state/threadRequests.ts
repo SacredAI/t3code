@@ -21,7 +21,7 @@ import {
   replaceProjectionArrayItem,
 } from "./orchestrationV2Projection.ts";
 import type { EnvironmentThreadShell } from "./models.ts";
-import type { PendingUserInputDraftAnswer } from "./pendingUserInput.ts";
+import type { PendingUserInputDraftAnswer } from "@t3tools/shared/pendingUserInput";
 import * as DateTime from "effect/DateTime";
 import type { AtomCommandResult } from "./runtime.ts";
 import type { ThreadStructure, ThreadStructureVisibleTurnItem } from "./models.ts";

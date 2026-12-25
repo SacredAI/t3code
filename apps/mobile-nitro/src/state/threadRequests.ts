@@ -3,7 +3,7 @@ import {
   type PendingUserInputDraftAnswer,
   setPendingUserInputCustomAnswer,
   togglePendingUserInputOptionSelection,
-} from "@t3tools/client-runtime/state/pending-user-input";
+} from "@t3tools/shared/pendingUserInput";
 import { runAtomCommand } from "@t3tools/client-runtime/state/runtime";
 import {
   appendUnsentAnswers,

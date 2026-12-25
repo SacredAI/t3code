@@ -17,7 +17,7 @@ import * as Atom from "effect/reactivity/Atom";
 import * as AtomRegistry from "effect/reactivity/AtomRegistry";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Cause from "effect/Cause";
-import { togglePendingUserInputOptionSelection } from "./pendingUserInput.ts";
+import { togglePendingUserInputOptionSelection } from "@t3tools/shared/pendingUserInput";
 import {
   applyOrchestrationV2ProjectionEvent,
   getProjectionArrayReplacementIndex,

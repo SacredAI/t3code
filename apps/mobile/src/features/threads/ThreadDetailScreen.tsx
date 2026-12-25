@@ -203,7 +203,7 @@ import { useAtomCommand } from "../../state/use-atom-command";
 import { orchestrationEnvironment } from "../../state/orchestration";
 import { serverEnvironment } from "../../state/server";
 import { useEnvironmentScopeDenied } from "../../state/session";
-import type { PendingUserInputDraftAnswer } from "@t3tools/client-runtime/state/pending-user-input";
+import type { PendingUserInputDraftAnswer } from "@t3tools/shared/pendingUserInput";
 import type { RunStopPresentation } from "@t3tools/client-runtime/state/thread-execution";
 import {
   buildThreadFeed,

@@ -17,7 +17,7 @@ import {
   resolvePendingUserInputAnswer,
   type PendingUserInputAnswer,
   type PendingUserInputDraftAnswer,
-} from "@t3tools/client-runtime/state/pending-user-input";
+} from "@t3tools/shared/pendingUserInput";
 
 import { collectInlineContextIds } from "@t3tools/client-runtime/composer-editor/inline-context-references";
 import {

@@ -112,6 +112,7 @@
     "./workflowRunLinks": "./src/workflowRunLinks.ts",
     "./composerContextReferences": "./src/composerContextReferences.ts",
     "./questionAnswers": "./src/questionAnswers.ts",
+    "./pendingUserInput": "./src/pendingUserInput.ts",
     "./diffExcerpt": "./src/diffExcerpt.ts",
     "./reviewCommentFormat": "./src/reviewCommentFormat.ts",
     "./composerContextLegacy": "./src/composerContextLegacy.ts",

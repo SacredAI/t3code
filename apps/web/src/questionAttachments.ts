@@ -3,7 +3,7 @@ import {
   setPendingUserInputCustomAnswer,
   type PendingUserInputDraftAnswer,
   type PendingUserInputQuestion,
-} from "@t3tools/client-runtime/state/pending-user-input";
+} from "@t3tools/shared/pendingUserInput";
 import {
   onThreadRequestsResolved,
   pruneResolvedUserInputDrafts,
