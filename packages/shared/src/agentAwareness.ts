@@ -84,10 +84,20 @@ export function subagentUserWait(
   ) {
     return { id: request.id, waitsForInput: request.kind === "user_input" };
   }
-  // The newest mark wins, ties by task id, so roster order never changes the wait. The mark time
-  // is in the id so a re-mark alerts again; undated marks keep their older id.
+  const id = backgroundUserWaitId(thread.pendingBackgroundTasks ?? []);
+  return id === null ? null : { id, waitsForInput: true };
+}
+
+/**
+ * The background work that waits on its user. The newest mark wins, ties by task id, so roster
+ * order never changes the wait. The mark time is in the id so a re-mark alerts again; undated marks
+ * keep their older id.
+ */
+function backgroundUserWaitId(
+  tasks: NonNullable<OrchestrationV2ThreadShell["pendingBackgroundTasks"]>,
+): string | null {
   let task: { readonly taskId: string; readonly at: string } | null = null;
-  for (const candidate of thread.pendingBackgroundTasks ?? []) {
+  for (const candidate of tasks) {
     if (candidate.needsUserAction !== true) continue;
     const at = candidate.needsUserActionAt ?? "";
     if (task === null || at > task.at || (at === task.at && candidate.taskId > task.taskId)) {
@@ -95,10 +105,37 @@ export function subagentUserWait(
     }
   }
   if (task === null) return null;
-  return {
-    id: task.at === "" ? `background:${task.taskId}` : `background:${task.taskId}@${task.at}`,
-    waitsForInput: true,
-  };
+  return task.at === "" ? `background:${task.taskId}` : `background:${task.taskId}@${task.at}`;
+}
+
+export interface ThreadUserWait {
+  /** Stable for one wait. A request's id, or for a `card` its turn item's. */
+  readonly id: string;
+  /** `card` is a secret or link card, and `action` a step outside T3 Code, such as a sign-in. */
+  readonly kind: "question" | "approval" | "card" | "action";
+}
+
+/** What a thread is stuck on until its user acts, or null while its agent or another can go on. */
+export function threadUserWait(
+  thread: Parameters<typeof subagentUserWait>[0] &
+    Pick<OrchestrationV2ThreadShell, "delegatedFrom">,
+): ThreadUserWait | null {
+  const request = thread.pendingRuntimeRequest;
+  if (!isListedThreadLineage(thread.lineage)) {
+    const wait = subagentUserWait(thread);
+    if (wait === null) return null;
+    if (wait.id !== request?.id) return { id: wait.id, kind: "action" };
+    return { id: wait.id, kind: wait.waitsForInput ? "card" : "approval" };
+  }
+  if (request !== null && request.kind !== "auth_refresh") {
+    if (request.kind !== "user_input") return { id: request.id, kind: "approval" };
+    if (request.userOnly === true) return { id: request.id, kind: "card" };
+    // The agent works on past an async question, and a linked machine's agent answers its task's.
+    const goesOn = request.blocking === false && thread.activityRunStatus != null;
+    return goesOn || thread.delegatedFrom != null ? null : { id: request.id, kind: "question" };
+  }
+  const id = backgroundUserWaitId(thread.pendingBackgroundTasks ?? []);
+  return id === null ? null : { id, kind: "action" };
 }
 
 export interface AgentAwarenessState {

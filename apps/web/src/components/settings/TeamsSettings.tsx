@@ -2,6 +2,8 @@ import { useAtomValue } from "@effect/atom-react";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import {
   runTeamsSignIn,
+  TEAMS_ALERTS_TITLE,
+  TEAMS_ALERTS_WEBHOOK_LABEL,
   TEAMS_DESCRIPTION,
   TEAMS_SKIP_REVIEW_DESCRIPTION,
   TEAMS_SKIP_REVIEW_TITLE,
@@ -9,15 +11,18 @@ import {
   teamsAccountAction,
   teamsAccountNote,
   teamsAccountTitle,
+  teamsAlertsNote,
+  teamsAlertsSetting,
   teamsMachineReach,
   teamsSenderNote,
   teamsSenders,
   type TeamsSignInState,
 } from "@t3tools/client-runtime/teams-settings";
+import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type { TeamsSettings as TeamsSettingsValue } from "@t3tools/contracts/teams";
 import { T, useGT, useMessages } from "gt-react";
-import { useState } from "react";
+import { Fragment, useState } from "react";
 
 import { useLinkedEnvironments } from "~/state/peerLinks";
 import { environmentPresentations } from "~/state/presentation";
@@ -30,6 +35,7 @@ import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../
 import { Spinner } from "../ui/spinner";
 import { Switch } from "../ui/switch";
 import { DeviceCodePrompt } from "./DeviceCodePrompt";
+import { SecretInput } from "./SecretInput";
 import { SettingsRow, SettingsSection } from "./settingsLayout";
 
 const OFF = "off";
@@ -103,13 +109,17 @@ export function TeamsSettings({
         />
       )}
       {sendFrom !== null && sendFrom !== environmentId ? (
-        <TeamsAccountRow key={sendFrom} environmentId={sendFrom} machine={sender.label} chosen />
+        <Fragment key={sendFrom}>
+          <TeamsAccountRow environmentId={sendFrom} machine={sender.label} chosen />
+          <TeamsAlertsRow environmentId={sendFrom} chosen />
+        </Fragment>
       ) : null}
       <TeamsAccountRow
         environmentId={environmentId}
         machine={null}
         chosen={sendFrom === environmentId}
       />
+      <TeamsAlertsRow environmentId={environmentId} chosen={sendFrom === environmentId} />
     </SettingsSection>
   );
 }
@@ -217,6 +227,91 @@ function TeamsAccountRow({
         <div className="mt-3">
           <DeviceCodePrompt prompt={state.prompt} openLabel={<T>Copy code & open Microsoft</T>} />
         </div>
+      ) : null}
+    </SettingsRow>
+  );
+}
+
+/** Whether a machine tells the user in Teams about agents that wait on them, and its webhook. */
+function TeamsAlertsRow({
+  environmentId,
+  chosen,
+}: {
+  readonly environmentId: EnvironmentId;
+  readonly chosen: boolean;
+}) {
+  const gt = useGT();
+  const m = useMessages();
+  const status = useEnvironmentQuery(teamsEnvironment.status({ environmentId, input: {} }));
+  const canChange = useAtomValue(teamsEnvironment.turnOnAlerts.permissionAtom(environmentId));
+  const turnOn = useAtomCommand(teamsEnvironment.turnOnAlerts, { reportFailure: false });
+  const turnOff = useAtomCommand(teamsEnvironment.turnOffAlerts);
+  const [webhookUrl, setWebhookUrl] = useState("");
+  const [turningOn, setTurningOn] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
+  const alerts = teamsAlertsSetting(status.data, chosen);
+  if (alerts === undefined) return null;
+
+  const submit = async () => {
+    setTurningOn(true);
+    setProblem(null);
+    const result = await turnOn({ environmentId, input: { webhookUrl: webhookUrl.trim() } });
+    setTurningOn(false);
+    if (result._tag === "Success") return setWebhookUrl("");
+    const error = squashAtomCommandFailure(result);
+    setProblem(thrownErrorMessage(error, m) ?? String(error));
+  };
+  return (
+    <SettingsRow
+      serverScoped
+      title={m(TEAMS_ALERTS_TITLE)}
+      description={teamsAlertsNote({ alerts, chosen }, m)}
+      status={
+        problem !== null && alerts === null ? (
+          <span role="alert" className="text-destructive">
+            {problem}
+          </span>
+        ) : undefined
+      }
+      control={
+        alerts === null ? null : (
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={!canChange}
+            onClick={() => void turnOff({ environmentId, input: {} })}
+          >
+            <T>Turn off</T>
+          </Button>
+        )
+      }
+    >
+      {alerts === null ? (
+        <form
+          className="mt-3 flex max-w-2xl gap-2 pb-3.5"
+          onSubmit={(event) => {
+            event.preventDefault();
+            void submit();
+          }}
+        >
+          <SecretInput
+            aria-label={m(TEAMS_ALERTS_WEBHOOK_LABEL)}
+            placeholder={m(TEAMS_ALERTS_WEBHOOK_LABEL)}
+            className="min-w-0 flex-1"
+            size="sm"
+            disabled={!canChange || turningOn}
+            value={webhookUrl}
+            onChange={(event) => setWebhookUrl(event.target.value)}
+          />
+          <Button
+            type="submit"
+            size="sm"
+            disabled={!canChange || turningOn || webhookUrl.trim() === ""}
+          >
+            {turningOn ? <Spinner /> : null}
+            {turningOn ? gt`Sending a test…` : gt`Turn on`}
+          </Button>
+        </form>
       ) : null}
     </SettingsRow>
   );

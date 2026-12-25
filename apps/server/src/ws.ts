@@ -182,6 +182,7 @@ import * as ServerConfig from "./config.ts";
 import * as EnvironmentTheme from "./environmentTheme.ts";
 import * as HomeWidgets from "./homeWidgets.ts";
 import * as SendingChats from "./teams/sendingChats.ts";
+import * as TeamsAlerts from "./teams/TeamsAlerts.ts";
 import * as TeamsSignIn from "./teams/TeamsSignIn.ts";
 import * as Keybindings from "./keybindings.ts";
 import * as ExternalLauncher from "./process/externalLauncher.ts";
@@ -3507,6 +3508,7 @@ const layerWsRpc = (
         const secretRequests = yield* SecretRequests.SecretRequests;
         const feedbackStore = yield* FeedbackStore.FeedbackStore;
         const teamsSignIn = yield* TeamsSignIn.TeamsSignIn;
+        const teamsAlerts = yield* TeamsAlerts.TeamsAlerts;
         const findSendingChats = yield* SendingChats.make;
         const guestShares = yield* GuestShareService.GuestShareService;
         const pullRequests = yield* PullRequestService.PullRequestService;
@@ -4141,12 +4143,14 @@ const layerWsRpc = (
             ),
           [WS_METHODS.agentFeedbackAnswerRequest]: (input) => feedbackStore.answer(input),
           [WS_METHODS.teamsStatus]: () =>
-            teamsSignIn.account.pipe(Effect.map((account) => ({ account }))),
+            Effect.all({ account: teamsSignIn.account, alerts: teamsAlerts.status }),
           [WS_METHODS.teamsChats]: ({ query }) => findSendingChats(query),
           [WS_METHODS.teamsSignInStart]: () => teamsSignIn.start,
           [WS_METHODS.teamsSignInWait]: () => teamsSignIn.wait,
           [WS_METHODS.teamsSignInCancel]: () => teamsSignIn.cancel,
           [WS_METHODS.teamsSignOut]: () => teamsSignIn.signOut,
+          [WS_METHODS.teamsAlertsTurnOn]: ({ webhookUrl }) => teamsAlerts.turnOn(webhookUrl),
+          [WS_METHODS.teamsAlertsTurnOff]: () => teamsAlerts.turnOff,
           [WS_METHODS.scheduledTasksListWebhookDeliveries]: (input) =>
             Effect.annotateCurrentSpan({ "scheduled_task.id": input.id }).pipe(
               Effect.andThen(scheduledTasks.listWebhookDeliveries(input)),

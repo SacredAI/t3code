@@ -10,7 +10,7 @@ import type { Project } from "@t3tools/contracts/project";
 import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import * as DateTime from "effect/DateTime";
 
-import { projectThreadAwarenessV2, subagentUserWait } from "./agentAwareness.ts";
+import { projectThreadAwarenessV2, subagentUserWait, threadUserWait } from "./agentAwareness.ts";
 
 const NOW = "2026-05-22T12:00:00.000Z";
 
@@ -156,6 +156,64 @@ describe("projectThreadAwarenessV2", () => {
     // Its background agent can still wait for an approval.
     expect(finishedChild(false, 1)).toEqual({ id: "request-link-card", waitsForInput: false });
     expect(finishedChild(false, 0)).toBeNull();
+  });
+
+  it.each<{
+    readonly name: string;
+    readonly request?: Partial<NonNullable<OrchestrationV2ThreadShell["pendingRuntimeRequest"]>>;
+    readonly thread?: Parameters<typeof v2Thread>[0];
+    readonly kind: string | undefined;
+  }>([
+    { name: "a question", request: {}, kind: "question" },
+    { name: "an approval", request: { kind: "command" }, kind: "approval" },
+    { name: "a secret card", request: { userOnly: true }, kind: "card" },
+    { name: "a question the agent works past", request: { blocking: false }, kind: undefined },
+    {
+      name: "that question once the agent stopped",
+      request: { blocking: false },
+      thread: { status: "completed", activityRunStatus: null },
+      kind: "question",
+    },
+    { name: "a token refresh", request: { kind: "auth_refresh" }, kind: undefined },
+    {
+      name: "a subagent's question, which its parent answers",
+      request: {},
+      thread: {
+        lineage: {
+          rootThreadId: "parent" as ThreadId,
+          parentThreadId: "parent" as ThreadId,
+          relationshipToParent: "subagent",
+        },
+      },
+      kind: undefined,
+    },
+    {
+      name: "a sign-in the agent waits for in the background",
+      thread: {
+        pendingBackgroundTasks: [{ taskId: "login", kind: "command", needsUserAction: true }],
+      },
+      kind: "action",
+    },
+    { name: "work that goes on", kind: undefined },
+  ])("waits on the user for $name: $kind", ({ request, thread, kind }) => {
+    expect(
+      threadUserWait({
+        creationSource: "web",
+        ...v2Thread({
+          activityRunStatus: "running",
+          pendingRuntimeRequest:
+            request === undefined
+              ? null
+              : {
+                  id: RuntimeRequestId.make("request"),
+                  kind: "user_input",
+                  createdAt: updatedAt,
+                  ...request,
+                },
+          ...thread,
+        }),
+      })?.kind,
+    ).toBe(kind);
   });
 
   it("still reports outcomes for threads stored with a null delegatedFrom", () => {

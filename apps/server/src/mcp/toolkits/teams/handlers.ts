@@ -27,6 +27,7 @@ import * as HtmlRender from "../../../htmlRender/HtmlRender.ts";
 import * as PeerForwarding from "../../../peer/PeerForwarding.ts";
 import * as Settings from "../../../serverSettings.ts";
 import * as Teams from "../../../teams/Teams.ts";
+import * as TeamsAlerts from "../../../teams/TeamsAlerts.ts";
 import { fencingLinkOrigin } from "../../linkOrigin.ts";
 import * as McpClientInput from "../../McpClientInput.ts";
 import * as McpInvocationContext from "../../McpInvocationContext.ts";
@@ -411,5 +412,21 @@ export const layer = McpToolAccess.toLayer(TeamsToolkit, {
         return yield* teams.send(outgoing).pipe(Effect.mapError(failure));
       }),
     { linkedCallers: "allowed" },
+  ),
+  teams_alert: McpToolAccess.writes(
+    (alert) =>
+      Effect.gen(function* () {
+        yield* linkedOnly;
+        const alerts = yield* TeamsAlerts.TeamsAlerts;
+        return { alerts: yield* alerts.send(alert).pipe(Effect.mapError(failure)) };
+      }),
+    { linkedCallers: "allowed" },
+  ),
+  teams_alert_replies: McpToolAccess.reads((input) =>
+    Effect.gen(function* () {
+      yield* linkedOnly;
+      const alerts = yield* TeamsAlerts.TeamsAlerts;
+      return { replies: yield* alerts.replies(input).pipe(Effect.mapError(failure)) };
+    }),
   ),
 });

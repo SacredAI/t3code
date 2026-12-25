@@ -1,6 +1,11 @@
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type { ServerConfig } from "@t3tools/contracts/server";
-import type { TeamsAccount, TeamsSignInPrompt } from "@t3tools/contracts/teams";
+import type {
+  TeamsAccount,
+  TeamsAlertsStatus,
+  TeamsSignInPrompt,
+  TeamsStatus,
+} from "@t3tools/contracts/teams";
 import { mSource, msg, type M } from "gt-i18n";
 
 import type { EnvironmentPresentation } from "./connection/presentation.ts";
@@ -114,6 +119,44 @@ export function teamsAccountNote(machine: string | null, resolve: M = mSource): 
     : resolve(
         msg`Messages go out under the account you sign in with. Agents on ${{ machine }} can send too.`,
       );
+}
+
+export const TEAMS_ALERTS_TITLE = msg("Alerts when an agent waits");
+export const TEAMS_ALERTS_WEBHOOK_LABEL = msg("Workflow webhook URL");
+
+/**
+ * A machine's alerts as its settings show them, or undefined to leave them out. A webhook it still
+ * holds always shows, so it can be removed.
+ */
+export function teamsAlertsSetting(
+  status: TeamsStatus | null,
+  chosen: boolean,
+): TeamsAlertsStatus | null | undefined {
+  const alerts = status?.alerts;
+  return alerts === null && !(chosen && status?.account) ? undefined : alerts;
+}
+
+export function teamsAlertsNote(
+  input: { readonly alerts: TeamsAlertsStatus | null; readonly chosen: boolean },
+  resolve: M = mSource,
+): string {
+  if (input.alerts === null) {
+    return resolve(
+      msg(
+        "Get one Teams message when an agent is stuck until you act, from every machine that sends through this one. Paste the URL of your organization's alerts workflow here.",
+      ),
+    );
+  }
+  if (!input.chosen) {
+    return resolve(msg("This machine no longer sends. Turn alerts off to remove its webhook."));
+  }
+  return resolve(
+    input.alerts.replies
+      ? msg("You get one message when an agent is stuck until you act. Reply to it to answer.")
+      : msg(
+          "You get one message when an agent is stuck until you act. T3 Code can't read that chat, so answer in the thread.",
+        ),
+  );
 }
 
 /** Starts a sign-in and follows it to its end, however long the user takes to approve it. */

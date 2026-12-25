@@ -143,6 +143,7 @@ const SETTINGS_SEARCH_TERMS = {
     msg({ context: "settings search keyword" })`gateway`,
     msg({ context: "settings search keyword" })`connector`,
     msg("Microsoft Teams"),
+    msg({ context: "settings search keyword" })`alerts`,
   ],
   SettingsScheduledTasks: [
     msg({ context: "settings search keyword" })`automations`,

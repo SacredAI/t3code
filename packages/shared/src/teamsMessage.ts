@@ -292,6 +292,47 @@ export function teamsMessageBody(draft: TeamsMessageDraft, plain: boolean) {
   };
 }
 
+/**
+ * What a Teams workflow's webhook takes for a card to the user from T3 Code itself. `id` is in the
+ * card where nobody sees it, to tell which card a reply quotes.
+ */
+export function teamsWebhookCard(card: {
+  readonly id: string;
+  readonly title: string;
+  readonly message: string;
+  readonly threadUrl?: string | undefined;
+  /** Whom the workflow messages. One workflow serves everyone in an organization. */
+  readonly recipient: string;
+}) {
+  return {
+    type: "message",
+    recipient: card.recipient,
+    attachments: [
+      {
+        contentType: "application/vnd.microsoft.card.adaptive",
+        contentUrl: null,
+        content: {
+          type: "AdaptiveCard",
+          $schema: "http://adaptivecards.io/schemas/adaptive-card.json",
+          version: "1.4",
+          fallbackText: card.title,
+          msteams: { width: "Full" },
+          body: [
+            textBlock(card.title, { id: card.id, size: "Large", weight: "Bolder" }),
+            // A text block joins lines that only a single newline parts.
+            textBlock(card.message.replace(/\n+/g, "\n\n")),
+          ],
+          ...(card.threadUrl === undefined
+            ? {}
+            : {
+                actions: [{ type: "Action.OpenUrl", title: "Open thread", url: card.threadUrl }],
+              }),
+        },
+      },
+    ],
+  };
+}
+
 const memberText = ({ name, email }: TeamsMember) => (email ? `${name} <${email}>` : name);
 
 /** Everyone who gets a message, as the person who approves it reads them. */

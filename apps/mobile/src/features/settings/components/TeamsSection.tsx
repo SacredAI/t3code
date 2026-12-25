@@ -2,6 +2,8 @@ import { useAtomValue } from "@effect/atom-react";
 import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
 import {
   runTeamsSignIn,
+  TEAMS_ALERTS_TITLE,
+  TEAMS_ALERTS_WEBHOOK_LABEL,
   TEAMS_DESCRIPTION,
   TEAMS_SKIP_REVIEW_DESCRIPTION,
   TEAMS_SKIP_REVIEW_TITLE,
@@ -9,21 +11,25 @@ import {
   teamsAccountAction,
   teamsAccountNote,
   teamsAccountTitle,
+  teamsAlertsNote,
+  teamsAlertsSetting,
   teamsMachineReach,
   teamsSenderNote,
   teamsSenders,
   type TeamsSignInState,
 } from "@t3tools/client-runtime/teams-settings";
+import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
 import { AuthSettingsWriteScope } from "@t3tools/contracts/auth";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import { isManagedSettingPath } from "@t3tools/contracts/managedPolicy";
 import * as Clipboard from "expo-clipboard";
 import { useGT, useMessages } from "gt-react-native";
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import { Pressable } from "react-native";
 
 import { SymbolView } from "../../../components/ui/AppSymbol";
 import { ListActionRow } from "../../../components/ui/ListActionRow";
+import { ListInputRow } from "../../../components/ui/ListInputRow";
 import { ListRowLayout } from "../../../components/ui/ListRowLayout";
 import { Menu } from "../../../components/ui/Menu";
 import { tryOpenExternalUrl } from "../../../lib/openExternalUrl";
@@ -136,18 +142,25 @@ export function TeamsSection(props: {
         )}
       </SettingsSection>
       {sendFrom !== null && sendFrom !== environmentId ? (
-        <TeamsAccountSection
-          key={sendFrom}
-          {...account}
-          environmentId={sendFrom}
-          machine={sender.label}
-          chosen
-        />
+        <Fragment key={sendFrom}>
+          <TeamsAccountSection
+            {...account}
+            environmentId={sendFrom}
+            machine={sender.label}
+            chosen
+          />
+          <TeamsAlertsSection {...account} environmentId={sendFrom} chosen />
+        </Fragment>
       ) : null}
       <TeamsAccountSection
         {...account}
         environmentId={environmentId}
         machine={null}
+        chosen={sendFrom === environmentId}
+      />
+      <TeamsAlertsSection
+        {...account}
+        environmentId={environmentId}
         chosen={sendFrom === environmentId}
       />
     </>
@@ -254,6 +267,79 @@ function TeamsAccountSection(props: {
           }}
         />
       ) : null}
+    </SettingsSection>
+  );
+}
+
+/** Whether a machine tells the user in Teams about agents that wait on them, and its webhook. */
+function TeamsAlertsSection(props: {
+  readonly environmentId: EnvironmentId;
+  readonly chosen: boolean;
+  readonly title: (title: string) => string;
+  readonly projectScoped: boolean;
+}) {
+  const gt = useGT();
+  const m = useMessages();
+  const { environmentId, chosen } = props;
+  const status = useEnvironmentQuery(teamsEnvironment.status({ environmentId, input: {} }));
+  const canChange =
+    useAtomValue(teamsEnvironment.turnOnAlerts.permissionAtom(environmentId)) &&
+    !props.projectScoped;
+  const turnOn = useAtomCommand(teamsEnvironment.turnOnAlerts, { reportFailure: false });
+  const turnOff = useAtomCommand(teamsEnvironment.turnOffAlerts);
+  const [webhookUrl, setWebhookUrl] = useState("");
+  const [turningOn, setTurningOn] = useState(false);
+  const [problem, setProblem] = useState<string>();
+  const alerts = teamsAlertsSetting(status.data, chosen);
+  if (alerts === undefined) return null;
+
+  const submit = async (url: string) => {
+    if (url.trim() === "") return;
+    setTurningOn(true);
+    setProblem(undefined);
+    const result = await turnOn({ environmentId, input: { webhookUrl: url.trim() } });
+    setTurningOn(false);
+    if (result._tag === "Success") return setWebhookUrl("");
+    const error = squashAtomCommandFailure(result);
+    setProblem(errorDisplayMessage(error, m) ?? String(error));
+  };
+  return (
+    <SettingsSection
+      separated
+      title={props.title(m(TEAMS_ALERTS_TITLE))}
+      problem={alerts === null ? problem : undefined}
+      footer={teamsAlertsNote({ alerts, chosen }, m)}
+    >
+      {alerts === null ? (
+        <>
+          <ListInputRow
+            secret
+            keyboard="url"
+            accessibilityLabel={m(TEAMS_ALERTS_WEBHOOK_LABEL)}
+            placeholder={m(TEAMS_ALERTS_WEBHOOK_LABEL)}
+            value={webhookUrl}
+            onChangeText={setWebhookUrl}
+            disabled={!canChange || turningOn}
+            saving={turningOn}
+            returnKeyType="done"
+            onSubmit={(url) => void submit(url)}
+          />
+          <ListActionRow
+            icon="bell.badge"
+            label={turningOn ? gt`Sending a test…` : gt`Turn on`}
+            disabled={!canChange || webhookUrl.trim() === ""}
+            loading={turningOn}
+            onPress={() => void submit(webhookUrl)}
+          />
+        </>
+      ) : (
+        <ListActionRow
+          icon="xmark"
+          label={gt`Turn off`}
+          disabled={!canChange}
+          onPress={() => void turnOff({ environmentId, input: {} })}
+        />
+      )}
     </SettingsSection>
   );
 }

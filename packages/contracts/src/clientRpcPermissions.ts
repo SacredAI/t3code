@@ -75,6 +75,8 @@ export const CLIENT_GUARDED_RPC_SCOPES = {
   [WS_METHODS.teamsSignInWait]: AuthSettingsWriteScope,
   [WS_METHODS.teamsSignInCancel]: AuthSettingsWriteScope,
   [WS_METHODS.teamsSignOut]: AuthSettingsWriteScope,
+  [WS_METHODS.teamsAlertsTurnOn]: AuthSettingsWriteScope,
+  [WS_METHODS.teamsAlertsTurnOff]: AuthSettingsWriteScope,
   [WS_METHODS.projectCloneStart]: AuthSourceControlWriteScope,
   [WS_METHODS.projectCloneCancel]: AuthSourceControlWriteScope,
   [WS_METHODS.projectCloneRetry]: AuthSourceControlWriteScope,

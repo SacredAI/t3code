@@ -523,6 +523,8 @@ import {
 import { AgentFeedbackAnswerInput, AgentFeedbackRequestError } from "./agentFeedback.ts";
 import {
   TeamsAccount,
+  TeamsAlertsInput,
+  TeamsAlertsStatus,
   TeamsChatsInput,
   TeamsChatsResult,
   TeamsError,
@@ -758,6 +760,8 @@ export const WS_METHODS = {
   teamsSignInWait: "teams.signIn.wait",
   teamsSignInCancel: "teams.signIn.cancel",
   teamsSignOut: "teams.signOut",
+  teamsAlertsTurnOn: "teams.alerts.turnOn",
+  teamsAlertsTurnOff: "teams.alerts.turnOff",
   guestShareCreate: "guestShare.create",
   scheduledTasksListWebhookDeliveries: "scheduledTasks.listWebhookDeliveries",
   scheduledTasksGetWebhookDelivery: "scheduledTasks.getWebhookDelivery",
@@ -2850,6 +2854,18 @@ const WsTeamsSignOutRpc = Rpc.make(WS_METHODS.teamsSignOut, {
   error: TeamsRpcError,
 });
 
+const WsTeamsAlertsTurnOnRpc = Rpc.make(WS_METHODS.teamsAlertsTurnOn, {
+  payload: TeamsAlertsInput,
+  success: TeamsAlertsStatus,
+  error: TeamsRpcError,
+});
+
+const WsTeamsAlertsTurnOffRpc = Rpc.make(WS_METHODS.teamsAlertsTurnOff, {
+  payload: Schema.Struct({}),
+  success: Schema.Void,
+  error: TeamsRpcError,
+});
+
 const WsAgentFeedbackAnswerRequestRpc = Rpc.make(WS_METHODS.agentFeedbackAnswerRequest, {
   payload: AgentFeedbackAnswerInput,
   error: Schema.Union([AgentFeedbackRequestError, EnvironmentAuthorizationError]),
@@ -3012,6 +3028,8 @@ export const WsRpcGroup = RpcGroup.make(
   WsTeamsSignInWaitRpc,
   WsTeamsSignInCancelRpc,
   WsTeamsSignOutRpc,
+  WsTeamsAlertsTurnOnRpc,
+  WsTeamsAlertsTurnOffRpc,
   WsScheduledTasksListWebhookDeliveriesRpc,
   WsScheduledTasksGetWebhookDeliveryRpc,
   WsServerReportClientActivityRpc,

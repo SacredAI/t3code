@@ -488,6 +488,7 @@ function settingsSections(input: {
             msg({ context: "settings search keyword" })`gateway`,
             msg({ context: "settings search keyword" })`connector`,
             msg("Microsoft Teams"),
+            msg({ context: "settings search keyword" })`alerts`,
           ],
           open: openPage("Tools"),
         },

@@ -1,5 +1,9 @@
 import { OrchestratorMcpFailure } from "@t3tools/contracts/orchestratorMcp";
 import {
+  TeamsAlert,
+  TeamsAlertReplies,
+  TeamsAlertRepliesInput,
+  TeamsAlertsSent,
   TeamsChannelsResult,
   TeamsChatsResult,
   TeamsGraphPage,
@@ -22,6 +26,7 @@ import * as HtmlRender from "../../../htmlRender/HtmlRender.ts";
 import * as ThreadManagementService from "../../../orchestration-v2/ThreadManagementService.ts";
 import * as Settings from "../../../serverSettings.ts";
 import * as Teams from "../../../teams/Teams.ts";
+import * as TeamsAlerts from "../../../teams/TeamsAlerts.ts";
 import * as McpInvocationContext from "../../McpInvocationContext.ts";
 
 const shared = {
@@ -248,6 +253,30 @@ const TeamsDeliverTool = Tool.make("teams_deliver", {
   .annotate(Tool.OpenWorld, true)
   .annotate(McpSchema.EnabledWhen, McpInvocationContext.linkedCallersOnly);
 
+const TeamsAlertTool = Tool.make("teams_alert", {
+  ...shared,
+  dependencies: [...shared.dependencies, TeamsAlerts.TeamsAlerts],
+  description:
+    "Tell the user in Microsoft Teams that a thread on the linked machine waits on them.",
+  parameters: TeamsAlert,
+  success: TeamsAlertsSent,
+})
+  .annotate(Tool.Destructive, false)
+  .annotate(Tool.Idempotent, true)
+  .annotate(Tool.OpenWorld, true)
+  .annotate(McpSchema.EnabledWhen, McpInvocationContext.linkedCallersOnly);
+
+const TeamsAlertRepliesTool = Tool.make("teams_alert_replies", {
+  ...shared,
+  dependencies: [...shared.dependencies, TeamsAlerts.TeamsAlerts],
+  description: "Read what the user replied in Microsoft Teams to the linked machine's alerts.",
+  parameters: TeamsAlertRepliesInput,
+  success: TeamsAlertReplies,
+})
+  .annotate(Tool.Readonly, true)
+  .annotate(Tool.Destructive, false)
+  .annotate(McpSchema.EnabledWhen, McpInvocationContext.linkedCallersOnly);
+
 export const TeamsToolkit = Toolkit.make(
   TeamsChatsTool,
   TeamsChannelsTool,
@@ -260,4 +289,6 @@ export const TeamsToolkit = Toolkit.make(
   TeamsGraphPageTool,
   TeamsPictureDataTool,
   TeamsDeliverTool,
+  TeamsAlertTool,
+  TeamsAlertRepliesTool,
 );

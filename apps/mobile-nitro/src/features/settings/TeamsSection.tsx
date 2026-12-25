@@ -3,9 +3,11 @@ import {
   linkedEnvironmentNames,
   offersLinkedEnvironments,
 } from "@t3tools/client-runtime/link-request";
-import { runAtomCommand } from "@t3tools/client-runtime/state/runtime";
+import { runAtomCommand, squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
 import {
   runTeamsSignIn,
+  TEAMS_ALERTS_TITLE,
+  TEAMS_ALERTS_WEBHOOK_LABEL,
   TEAMS_DESCRIPTION,
   TEAMS_SKIP_REVIEW_DESCRIPTION,
   TEAMS_SKIP_REVIEW_TITLE,
@@ -13,6 +15,8 @@ import {
   teamsAccountAction,
   teamsAccountNote,
   teamsAccountTitle,
+  teamsAlertsNote,
+  teamsAlertsSetting,
   teamsMachineReach,
   teamsSenderNote,
   teamsSenders,
@@ -27,7 +31,7 @@ import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Atom from "effect/reactivity/Atom";
 import { msg } from "gt-i18n";
 import { View } from "nitro-ui-renderer";
-import { useState } from "react";
+import { Fragment, useState } from "react";
 
 import { useMessages } from "../../i18n/messages.ts";
 import { copyText, openUrl } from "../../platform/native.ts";
@@ -38,7 +42,7 @@ import { appAtomRegistry } from "../../state/registry.ts";
 import { serverEnvironment, useEnvironmentScope } from "../../state/server.ts";
 import { teamsEnvironment } from "../../state/teams.ts";
 import { GroupedRow, GroupedSection } from "../../ui/Grouped.tsx";
-import { chooseOption } from "../../ui/uikit.ts";
+import { chooseOption, promptSecret } from "../../ui/uikit.ts";
 import { ActionRow, SETTINGS_SECTION_GAP, ToggleRow } from "./controls.tsx";
 import type { SettingsTarget } from "./EnvironmentPicker.tsx";
 
@@ -139,18 +143,25 @@ export function TeamsSection(props: {
         )}
       </GroupedSection>
       {sendFrom !== null && sendFrom !== environmentId ? (
-        <TeamsAccountSection
-          key={sendFrom}
-          {...account}
-          environmentId={sendFrom}
-          machine={sender.label}
-          chosen
-        />
+        <Fragment key={sendFrom}>
+          <TeamsAccountSection
+            {...account}
+            environmentId={sendFrom}
+            machine={sender.label}
+            chosen
+          />
+          <TeamsAlertsSection {...account} environmentId={sendFrom} chosen />
+        </Fragment>
       ) : null}
       <TeamsAccountSection
         {...account}
         environmentId={environmentId}
         machine={null}
+        chosen={sendFrom === environmentId}
+      />
+      <TeamsAlertsSection
+        {...account}
+        environmentId={environmentId}
         chosen={sendFrom === environmentId}
       />
     </View>
@@ -260,6 +271,82 @@ function TeamsAccountSection(props: {
           }}
         />
       ) : null}
+    </GroupedSection>
+  );
+}
+
+/** Whether a machine tells the user in Teams about agents that wait on them, and its webhook. */
+function TeamsAlertsSection(props: {
+  readonly environmentId: EnvironmentId;
+  readonly chosen: boolean;
+  readonly title: (title: string) => string;
+  readonly projectScoped: boolean;
+}) {
+  const m = useMessages();
+  const { environmentId, chosen } = props;
+  const status = useAtomValue(teamsEnvironment.status({ environmentId, input: {} }));
+  const canChange =
+    useAtomValue(teamsEnvironment.turnOnAlerts.permissionAtom(environmentId)) &&
+    !props.projectScoped;
+  const [turningOn, setTurningOn] = useState(false);
+  const [problem, setProblem] = useState<string>();
+  const alerts = teamsAlertsSetting(
+    AsyncResult.getOrElse(status, () => null),
+    chosen,
+  );
+  if (alerts === undefined) return null;
+
+  const turnOn = async () => {
+    const entered = await promptSecret({
+      title: m(TEAMS_ALERTS_TITLE),
+      placeholder: m(TEAMS_ALERTS_WEBHOOK_LABEL),
+      confirmText: m(msg("Turn on")),
+    });
+    const webhookUrl = entered?.trim();
+    if (!webhookUrl) return;
+    setTurningOn(true);
+    setProblem(undefined);
+    const result = await runAtomCommand(
+      appAtomRegistry,
+      teamsEnvironment.turnOnAlerts,
+      { environmentId, input: { webhookUrl } },
+      quiet,
+    );
+    setTurningOn(false);
+    if (result._tag === "Success") return;
+    const error = squashAtomCommandFailure(result);
+    setProblem(errorDisplayMessage(error, m) ?? String(error));
+  };
+  return (
+    <GroupedSection
+      separated
+      title={props.title(m(TEAMS_ALERTS_TITLE))}
+      problem={alerts === null ? problem : undefined}
+      footer={teamsAlertsNote({ alerts, chosen }, m)}
+    >
+      {alerts === null ? (
+        <ActionRow
+          icon="bell.badge"
+          title={m(msg("Turn on"))}
+          busyTitle={m(msg("Sending a test…"))}
+          busy={turningOn}
+          spinner
+          disabled={!canChange}
+          onPress={() => void turnOn()}
+        />
+      ) : (
+        <ActionRow
+          icon="xmark"
+          title={m(msg("Turn off"))}
+          disabled={!canChange}
+          onPress={() =>
+            void runAtomCommand(appAtomRegistry, teamsEnvironment.turnOffAlerts, {
+              environmentId,
+              input: {},
+            })
+          }
+        />
+      )}
     </GroupedSection>
   );
 }

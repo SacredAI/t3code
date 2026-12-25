@@ -26,6 +26,7 @@ import * as HtmlRender from "../../../htmlRender/HtmlRender.ts";
 import * as ThreadManagement from "../../../orchestration-v2/ThreadManagementService.ts";
 import * as ThreadViewers from "../../../orchestration-v2/ThreadViewers.ts";
 import * as Teams from "../../../teams/Teams.ts";
+import * as TeamsAlerts from "../../../teams/TeamsAlerts.ts";
 import * as TeamsSignIn from "../../../teams/TeamsSignIn.ts";
 import * as PeerForwarding from "../../../peer/PeerForwarding.ts";
 import * as PreviewBrowser from "../../../preview/PreviewBrowser.ts";
@@ -174,7 +175,8 @@ const harnessLayer = (
       ),
     ),
     Layer.provideMerge(
-      Teams.layer.pipe(
+      TeamsAlerts.layer.pipe(
+        Layer.provideMerge(Teams.layer),
         Layer.provideMerge(TeamsSignIn.layer),
         Layer.provide(microsoft.layer),
         Layer.provide(ServerSecretStore.layer),
@@ -535,6 +537,9 @@ it.effect("renews an expired sign-in, and signs out once Microsoft ends it", () 
     expect((yield* teams.access).accessToken).toBe("second");
 
     microsoft.state.refresh = { status: 400, body: { error: "invalid_grant" } };
+    // Nobody approved alerts for the organization, which must not end the sign-in to Teams.
+    expect((yield* Effect.flip(teams.workflowToken)).reason).toBe("refused");
+    expect(yield* teams.account).not.toBeNull();
     yield* TestClock.adjust("1 hour");
     expect((yield* Effect.flip(teams.access)).reason).toBe("signed-out");
     expect(yield* teams.account).toBeNull();

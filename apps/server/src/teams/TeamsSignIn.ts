@@ -37,6 +37,8 @@ const SCOPE = [
     (permission) => `https://graph.microsoft.com/${permission}`,
   ),
 ].join(" ");
+// The audience ends in a slash, so this has two. An administrator has to approve it once.
+const WORKFLOW_SCOPE = "openid offline_access https://service.flow.microsoft.com//User";
 
 const Session = Schema.Struct({
   accessToken: Schema.String,
@@ -128,6 +130,8 @@ export class TeamsSignIn extends Context.Service<
   {
     readonly account: Effect.Effect<TeamsAccount | null, TeamsError>;
     readonly access: Effect.Effect<TeamsAccess, TeamsError>;
+    /** For a workflow that only the organization may call. It opens Power Automate, not chats. */
+    readonly workflowToken: Effect.Effect<string, TeamsError>;
     readonly start: Effect.Effect<TeamsSignInPrompt, TeamsError>;
     /** Resolves once the sign-in `start` began is saved. */
     readonly wait: Effect.Effect<TeamsAccount, TeamsError>;
@@ -206,6 +210,31 @@ const make = Effect.gen(function* () {
     yield* writeSession(next);
     return next;
   });
+
+  const workflowToken = sessionLock.withPermits(1)(
+    Effect.gen(function* () {
+      const stored = yield* readSession;
+      if (Option.isNone(stored)) return yield* signedOut;
+      const answer = yield* post(
+        "token",
+        {
+          grant_type: "refresh_token",
+          refresh_token: stored.value.refreshToken,
+          scope: WORKFLOW_SCOPE,
+        },
+        TokenResponse,
+      );
+      // Here `invalid_grant` can mean only a missing approval, so the sign-in to Teams stays.
+      if ("error" in answer) {
+        return yield* new TeamsError({
+          reason: "refused",
+          detail: `Microsoft did not allow the Teams workflow: ${refusalReason(answer)}`,
+        });
+      }
+      yield* writeSession({ ...stored.value, refreshToken: answer.refresh_token });
+      return answer.access_token;
+    }),
+  );
 
   const access = sessionLock.withPermits(1)(
     Effect.gen(function* () {
@@ -328,6 +357,7 @@ const make = Effect.gen(function* () {
         Effect.withSpan("TeamsSignIn.account"),
       ),
     access: access.pipe(Effect.withSpan("TeamsSignIn.access")),
+    workflowToken: workflowToken.pipe(Effect.withSpan("TeamsSignIn.workflowToken")),
     start: start.pipe(Effect.withSpan("TeamsSignIn.start")),
     wait: Ref.get(pending).pipe(
       Effect.flatMap((current) =>

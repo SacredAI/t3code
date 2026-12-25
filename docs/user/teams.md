@@ -64,6 +64,48 @@ access could read it.
 You approve messages in the thread you're working in, wherever it runs. A machine without that link
 can't use Teams.
 
+## Get told when an agent waits
+
+T3 Code can message you on Teams when an agent is stuck until you act: a question, an approval, a
+password or sign-in. You get one message per request, with a link to the thread, once it has waited
+a minute. It covers the machine that is signed in and every machine that sends through it.
+
+In **Settings → Tools → Microsoft Teams → Alerts when an agent waits**, for the machine that is signed
+in, paste your organization's alerts workflow URL and select **Turn on**. A first message arrives in
+Teams, sent to the account you signed in with.
+
+To answer a question, use Teams' **Reply** on that message. Write the option's letter or your own
+words, or one line per question if there are several. Other replies go to the agent as a message. A
+reply can't approve anything or enter a password: open the thread for that.
+
+If the settings say T3 Code can't read that chat, alerts still arrive, but you answer in the thread.
+
+Questions pass through that workflow. Alerts never show the command an agent wants to run. **Turn
+off** removes the URL from T3 Code.
+
+An agent that ends its turn with a question in plain text isn't stuck, so it sends no alert.
+[Notifications](./mobile-notifications.md) cover finished turns.
+
+### Create the alerts workflow
+
+Teams doesn't notify you about messages from your own account, so alerts come from a Teams workflow.
+One person creates it, once, for the whole organization:
+
+1. In [Power Automate](https://make.powerautomate.com), create an instant flow with the trigger
+   **When a Teams webhook request is received**, and let **Any user in my tenant** trigger it.
+2. Add the Teams action **Post card in a chat or channel**. Post as **Flow bot**, in **Chat with
+   Flow bot**, with these expressions:
+   - **Recipient**: `triggerBody()?['recipient']`
+   - **Adaptive Card**: `triggerBody()?['attachments']?[0]?['content']`
+3. Save it, then copy the trigger's URL and give it to your colleagues.
+
+A Microsoft 365 administrator also has to let **Microsoft Graph Command Line Tools**, the Microsoft
+app T3 Code signs in with, [use Power Automate](https://login.microsoftonline.com/organizations/v2.0/adminconsent?client_id=14d82eec-204b-4c2f-b7e8-296a70dab67e&scope=https%3A%2F%2Fservice.flow.microsoft.com%2F%2FUser&redirect_uri=http%3A%2F%2Flocalhost)
+as the person signed in. Afterwards, the browser ends on a page that doesn't load.
+
+The URL alone is no use to anyone outside your organization. Anyone in it can use the workflow to
+message a colleague.
+
 ## Tag a person or chat
 
 Type `@` and part of a name in the composer, then pick the chat. Tagging puts a link to the chat in

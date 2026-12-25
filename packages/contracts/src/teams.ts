@@ -20,8 +20,16 @@ export const TeamsAccount = Schema.Struct({
 });
 export type TeamsAccount = typeof TeamsAccount.Type;
 
-/** This environment's own sign-in, whichever machine `sendFrom` names. */
-export const TeamsStatus = Schema.Struct({ account: Schema.NullOr(TeamsAccount) });
+/** Alerts are on. `replies` is whether T3 Code can read the chat they go to. */
+export const TeamsAlertsStatus = Schema.Struct({ replies: Schema.Boolean });
+export type TeamsAlertsStatus = typeof TeamsAlertsStatus.Type;
+
+/** This environment's own sign-in and alerts, whichever machine `sendFrom` names. */
+export const TeamsStatus = Schema.Struct({
+  account: Schema.NullOr(TeamsAccount),
+  /** Null while off. Absent from older servers. */
+  alerts: Schema.optional(Schema.NullOr(TeamsAlertsStatus)),
+});
 export type TeamsStatus = typeof TeamsStatus.Type;
 
 /** A device-flow code the user enters at `verificationUri` in any browser. */
@@ -48,6 +56,41 @@ export const TeamsChat = Schema.Struct({
   lastMessageAt: Schema.optional(Schema.String),
 });
 export type TeamsChat = typeof TeamsChat.Type;
+
+/** The webhook of a Teams workflow that messages people in the signed-in user's organization. */
+export const TeamsAlertsInput = Schema.Struct({
+  webhookUrl: TrimmedNonEmptyString.check(Schema.isMaxLength(4_000)),
+});
+export type TeamsAlertsInput = typeof TeamsAlertsInput.Type;
+
+/** Tells the user that a thread waits on them. Its `id` is in the card, so a reply can name it. */
+export const TeamsAlert = Schema.Struct({
+  id: TrimmedNonEmptyString,
+  title: Schema.String,
+  message: Schema.String,
+  /** For what a reply can settle. The machine that sends leaves it out if it can't read replies. */
+  howToReply: Schema.optional(Schema.String),
+  threadUrl: TrimmedNonEmptyString,
+});
+export type TeamsAlert = typeof TeamsAlert.Type;
+
+export const TeamsAlertsSent = Schema.Struct({ alerts: Schema.NullOr(TeamsAlertsStatus) });
+export type TeamsAlertsSent = typeof TeamsAlertsSent.Type;
+
+export const TeamsAlertRepliesInput = Schema.Struct({
+  alertIds: Schema.Array(TrimmedNonEmptyString),
+  /** When the oldest of them was sent, in ISO 8601. */
+  since: Schema.String,
+});
+export type TeamsAlertRepliesInput = typeof TeamsAlertRepliesInput.Type;
+
+/** What the user wrote back to an alert, oldest first. */
+export const TeamsAlertReplies = Schema.Struct({
+  replies: Schema.Array(
+    Schema.Struct({ alertId: Schema.String, messageId: Schema.String, text: Schema.String }),
+  ),
+});
+export type TeamsAlertReplies = typeof TeamsAlertReplies.Type;
 
 export const TeamsChatsInput = Schema.Struct({
   query: Schema.String.check(Schema.isMaxLength(200)),

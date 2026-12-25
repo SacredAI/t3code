@@ -53,5 +53,16 @@ export function createTeamsEnvironmentAtoms<R, E>(
       tag: WS_METHODS.teamsSignOut,
       onSuccess: refreshStatus,
     }),
+    /** Takes up to half a minute: it sends a first message and waits to see it arrive. */
+    turnOnAlerts: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:teams:alerts-turn-on",
+      tag: WS_METHODS.teamsAlertsTurnOn,
+      onSuccess: refreshStatus,
+    }),
+    turnOffAlerts: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:teams:alerts-turn-off",
+      tag: WS_METHODS.teamsAlertsTurnOff,
+      onSuccess: refreshStatus,
+    }),
   };
 }

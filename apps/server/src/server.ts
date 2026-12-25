@@ -148,7 +148,9 @@ import * as GitManager from "./git/GitManager.ts";
 import * as EnvironmentTheme from "./environmentTheme.ts";
 import * as HomeWidgets from "./homeWidgets.ts";
 import * as Teams from "./teams/Teams.ts";
+import * as TeamsAlerts from "./teams/TeamsAlerts.ts";
 import * as TeamsSignIn from "./teams/TeamsSignIn.ts";
+import * as ThreadAlerts from "./teams/ThreadAlerts.ts";
 import * as Keybindings from "./keybindings.ts";
 import * as ServerRuntimeStartup from "./serverRuntimeStartup.ts";
 import * as ServerOwnership from "./serverOwnership.ts";
@@ -896,8 +898,10 @@ const layerRuntimeCoreDependenciesBase = Layer.mergeAll(
     Layer.mergeAll(
       EnvironmentTheme.layer,
       HomeWidgets.layer,
-      Teams.layer.pipe(
-        Layer.provideMerge(TeamsSignIn.layer.pipe(Layer.provide(ServerSecretStore.layer))),
+      TeamsAlerts.layer.pipe(
+        Layer.provideMerge(Teams.layer),
+        Layer.provideMerge(TeamsSignIn.layer),
+        Layer.provide(ServerSecretStore.layer),
       ),
     ),
   ),
@@ -1079,6 +1083,10 @@ const layerMakeRoutes = Layer.mergeAll(
   Layer.effectDiscard(
     RemoteDelegation.RemoteDelegation.pipe(Effect.flatMap((remote) => remote.start())),
   ),
+  // Tells the user in Microsoft Teams about threads here that wait on them.
+  Layer.effectDiscard(
+    ThreadAlerts.ThreadAlerts.pipe(Effect.flatMap((threadAlerts) => threadAlerts.start())),
+  ).pipe(Layer.provide(ThreadAlerts.layer), Layer.provide(ServerSecretStore.layer)),
   // Runs moves that waited for a turn to end, and settles any a restart cut short.
   Layer.effectDiscard(
     ThreadHandoff.ThreadHandoff.pipe(Effect.flatMap((handoff) => handoff.start_())),

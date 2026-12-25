@@ -500,6 +500,8 @@ const T3_MCP_TOOL_DEFINITIONS = {
   teams_picture_data: tool(["Read", "Reading", "Read", "a Teams picture"], "teams-read"),
   teams_send: tool(["Send", "Sending", "Sent", "a Teams message"], "teams-send"),
   teams_deliver: tool(["Send", "Sending", "Sent", "a Teams message"], "teams-send"),
+  teams_alert: tool(["Send", "Sending", "Sent", "a Teams alert"], "teams-send"),
+  teams_alert_replies: tool(["Read", "Reading", "Read", "Teams replies"], "teams-read"),
   t3_feedback: tool(["Write", "Writing", "Wrote", "T3 feedback"], "feedback"),
   tool_search: tool(["Search", "Searching", "Searched", "T3 tools"], "tool-search"),
 } satisfies Record<string, T3McpToolDefinition>;

@@ -89,6 +89,7 @@ import * as SourceControlProviderRegistry from "../sourceControl/SourceControlPr
 import * as SourceControlRepositoryService from "../sourceControl/SourceControlRepositoryService.ts";
 import * as AnalyticsService from "../telemetry/AnalyticsService.ts";
 import * as Teams from "../teams/Teams.ts";
+import * as TeamsAlerts from "../teams/TeamsAlerts.ts";
 import * as TeamsSignIn from "../teams/TeamsSignIn.ts";
 import * as TerminalManager from "../terminal/Manager.ts";
 import * as TextGeneration from "../textGeneration/TextGeneration.ts";
@@ -208,7 +209,11 @@ const layerIdentityAndStores = Layer.mergeAll(
   DocumentText.layer,
   EnvironmentThemeService.layer,
   HomeWidgets.layer,
-  Teams.layer.pipe(Layer.provide(TeamsSignIn.layer), Layer.provide(ServerSecretStore.layer)),
+  TeamsAlerts.layer.pipe(
+    Layer.provideMerge(Teams.layer),
+    Layer.provide(TeamsSignIn.layer),
+    Layer.provide(ServerSecretStore.layer),
+  ),
   HostResources.layer,
   ProjectStore.layer,
   ProjectionStoreV2.layer,

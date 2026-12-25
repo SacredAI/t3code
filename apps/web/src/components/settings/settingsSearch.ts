@@ -1355,7 +1355,10 @@ const SETTINGS_SEARCH_ITEMS = [
     title: msg("Microsoft Teams"),
     to: "/settings/tools",
     scope: "environment",
-    searchTerms: [msg("teams chat message send agent microsoft graph sign in sign out")],
+    searchTerms: [
+      msg("teams chat message send agent microsoft graph sign in sign out"),
+      msg("alert notify notification waiting stuck approval webhook workflow"),
+    ],
   },
   {
     id: "agent-browser-access",
