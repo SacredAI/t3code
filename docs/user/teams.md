@@ -59,10 +59,10 @@ access could read it.
 
 ## Send from your other machines
 
-[Link each machine](./remote-access.md) to the one that is signed in, with full access. Then set
-**Send from** to it in the other machine's settings. Agents on the signed-in machine can send too.
-You approve messages in the thread you're working in, wherever it runs. A machine without that link
-can't use Teams.
+[Link each machine](./remote-access.md) to the one that is signed in, with full access. Changing
+**Send from** or **Send without review** updates every machine you're connected to, so you only have
+to set it once. Agents on the signed-in machine can send too. You approve messages in the thread
+you're working in, wherever it runs. A machine without that link can't use Teams.
 
 ## Get told when an agent waits
 

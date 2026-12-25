@@ -1,4 +1,5 @@
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import { isManagedSettingPath } from "@t3tools/contracts/managedPolicy";
 import type { ServerConfig } from "@t3tools/contracts/server";
 import type { TeamsAccount, TeamsSignInPrompt, TeamsStatus } from "@t3tools/contracts/teams";
 import { mSource, msg, type M } from "gt-i18n";
@@ -34,6 +35,7 @@ export function teamsSenders(
     readonly environmentId: EnvironmentId;
     readonly sendFrom: EnvironmentId | null;
     readonly linkedEnvironments: ReadonlyMap<EnvironmentId, string>;
+    readonly connectedEnvironments?: ReadonlyMap<EnvironmentId, string>;
   },
   resolve: M = mSource,
 ): ReadonlyArray<TeamsSender> {
@@ -45,7 +47,42 @@ export function teamsSenders(
   // Its link was removed, or the links are still loading.
   return senders.some(({ id }) => id === input.sendFrom)
     ? senders
-    : [...senders, { id: input.sendFrom, label: resolve(msg("Another machine")) }];
+    : [
+        ...senders,
+        {
+          id: input.sendFrom,
+          label:
+            (input.sendFrom === null
+              ? undefined
+              : input.connectedEnvironments?.get(input.sendFrom)) ??
+            resolve(msg("Another machine")),
+        },
+      ];
+}
+
+/**
+ * Connected environments that receive a Teams setting change: always the edited environment, plus
+ * every other connected Teams-capable environment this client can update.
+ */
+export function teamsPatchTargets(input: {
+  readonly environmentId: EnvironmentId;
+  readonly path: "teams.sendFrom" | "teams.sendWithoutReview";
+  readonly presentations: ReadonlyMap<
+    EnvironmentId,
+    Pick<EnvironmentPresentation, "connection" | "serverConfig">
+  >;
+  readonly canWrite: (environmentId: EnvironmentId) => boolean;
+}): ReadonlyArray<EnvironmentId> {
+  const targets = new Set<EnvironmentId>([input.environmentId]);
+  for (const [id, presentation] of input.presentations) {
+    if (id === input.environmentId) continue;
+    const config = presentation.connection.phase === "connected" ? presentation.serverConfig : null;
+    if (config?.environment.capabilities.teams !== true) continue;
+    if (!input.canWrite(id)) continue;
+    if (isManagedSettingPath(config.managedPolicy, input.path)) continue;
+    targets.add(id);
+  }
+  return [...targets];
 }
 
 export function teamsSenderNote(
@@ -53,11 +90,17 @@ export function teamsSenderNote(
   environmentId: EnvironmentId,
   resolve: M = mSource,
 ): string {
-  if (sender.id === null) return resolve(msg("Agents here can't use Teams."));
+  if (sender.id === null) {
+    return resolve(msg("Agents on your connected machines can't use Teams."));
+  }
   return sender.id === environmentId
-    ? resolve(msg("Machines linked to this one with full access can send from it too."))
+    ? resolve(
+        msg(
+          "Applies to all connected machines. Linked machines with full access can send from this one too.",
+        ),
+      )
     : resolve(
-        msg`Needs a Teams sign-in on ${{ machine: sender.label }} and a full-access link to it from this machine.`,
+        msg`Applies to all connected machines. Needs a Teams sign-in on ${{ machine: sender.label }} and a full-access link to it.`,
       );
 }
 

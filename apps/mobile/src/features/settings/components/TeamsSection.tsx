@@ -14,6 +14,7 @@ import {
   teamsAlertsNote,
   teamsAlertsSetting,
   teamsMachineReach,
+  teamsPatchTargets,
   teamsSenderNote,
   teamsSenders,
   type TeamsSignInState,
@@ -33,11 +34,12 @@ import { ListInputRow } from "../../../components/ui/ListInputRow";
 import { ListRowLayout } from "../../../components/ui/ListRowLayout";
 import { Menu } from "../../../components/ui/Menu";
 import { tryOpenExternalUrl } from "../../../lib/openExternalUrl";
+import { appAtomRegistry } from "../../../state/atom-registry";
 import { useLinkedEnvironments } from "../../../state/peerLinks";
 import { environmentPresentations } from "../../../state/presentation";
 import { useEnvironmentQuery } from "../../../state/query";
 import { serverEnvironment } from "../../../state/server";
-import { useEnvironmentScope } from "../../../state/session";
+import { readEnvironmentScope, useEnvironmentScope } from "../../../state/session";
 import { teamsEnvironment } from "../../../state/teams";
 import { useAtomCommand } from "../../../state/use-atom-command";
 import type { SettingsTarget } from "../settings-environment-filter";
@@ -45,6 +47,18 @@ import { SettingsSection } from "./SettingsSection";
 import { SettingsSwitchRow } from "./SettingsSwitchRow";
 
 const OFF = "off";
+
+function connectedTeamsTargets(
+  environmentId: EnvironmentId,
+  path: "teams.sendFrom" | "teams.sendWithoutReview",
+) {
+  return teamsPatchTargets({
+    environmentId,
+    path,
+    presentations: appAtomRegistry.get(environmentPresentations.presentationsAtom),
+    canWrite: (id) => readEnvironmentScope(id, AuthSettingsWriteScope),
+  });
+}
 
 /** Which machine an environment's agents send Microsoft Teams messages from, and its sign-in. */
 export function TeamsSection(props: {
@@ -60,8 +74,17 @@ export function TeamsSection(props: {
   const { sendFrom, sendWithoutReview } = settings.teams;
   const canWrite = useEnvironmentScope(environmentId, AuthSettingsWriteScope);
   const update = useAtomCommand(serverEnvironment.updateSettings);
+  const presentations = useAtomValue(environmentPresentations.presentationsAtom);
+  const connectedEnvironments = new Map(
+    Array.from(presentations, ([id, { entry }]) => [id, entry.target.label]),
+  );
   const senders = teamsSenders(
-    { environmentId, sendFrom, linkedEnvironments: useLinkedEnvironments(environmentId) },
+    {
+      environmentId,
+      sendFrom,
+      linkedEnvironments: useLinkedEnvironments(environmentId),
+      connectedEnvironments,
+    },
     m,
   );
   const sender = senders.find(({ id }) => id === sendFrom)!;
@@ -113,7 +136,12 @@ export function TeamsSection(props: {
             onPressAction={({ nativeEvent }) => {
               const next = senders.find(({ id }) => (id ?? OFF) === nativeEvent.event);
               if (next === undefined) return;
-              void update({ environmentId, input: { patch: { teams: { sendFrom: next.id } } } });
+              for (const targetId of connectedTeamsTargets(environmentId, "teams.sendFrom")) {
+                void update({
+                  environmentId: targetId,
+                  input: { patch: { teams: { sendFrom: next.id } } },
+                });
+              }
             }}
           >
             <Pressable
@@ -132,12 +160,17 @@ export function TeamsSection(props: {
             subtitle={m(TEAMS_SKIP_REVIEW_DESCRIPTION)}
             disabled={readOnly || isManagedSettingPath(managedPolicy, "teams.sendWithoutReview")}
             value={sendWithoutReview}
-            onValueChange={(value) =>
-              void update({
+            onValueChange={(value) => {
+              for (const targetId of connectedTeamsTargets(
                 environmentId,
-                input: { patch: { teams: { sendWithoutReview: value } } },
-              })
-            }
+                "teams.sendWithoutReview",
+              )) {
+                void update({
+                  environmentId: targetId,
+                  input: { patch: { teams: { sendWithoutReview: value } } },
+                });
+              }
+            }}
           />
         )}
       </SettingsSection>
@@ -200,7 +233,14 @@ function TeamsAccountSection(props: {
 
   const target = { environmentId, input: {} };
   const turnOn = () =>
-    update({ environmentId, input: { patch: { teams: { sendFrom: environmentId } } } });
+    Promise.all(
+      connectedTeamsTargets(environmentId, "teams.sendFrom").map((targetId) =>
+        update({
+          environmentId: targetId,
+          input: { patch: { teams: { sendFrom: environmentId } } },
+        }),
+      ),
+    );
   const problem =
     account !== null
       ? undefined

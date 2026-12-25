@@ -14,20 +14,24 @@ import {
   teamsAlertsNote,
   teamsAlertsSetting,
   teamsMachineReach,
+  teamsPatchTargets,
   teamsSenderNote,
   teamsSenders,
   type TeamsSignInState,
 } from "@t3tools/client-runtime/teams-settings";
 import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
+import { AuthSettingsWriteScope } from "@t3tools/contracts/auth";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type { TeamsSettings as TeamsSettingsValue } from "@t3tools/contracts/teams";
 import { T, useGT, useMessages } from "gt-react";
 import { Fragment, useState } from "react";
 
+import { appAtomRegistry } from "~/rpc/atomRegistry";
 import { useLinkedEnvironments } from "~/state/peerLinks";
 import { environmentPresentations } from "~/state/presentation";
 import { useEnvironmentQuery } from "~/state/query";
 import { serverEnvironment } from "~/state/server";
+import { readEnvironmentScope } from "~/state/session";
 import { teamsEnvironment } from "~/state/teams";
 import { useAtomCommand } from "~/state/use-atom-command";
 import { Button } from "../ui/button";
@@ -40,6 +44,18 @@ import { SettingsRow, SettingsSection } from "./settingsLayout";
 
 const OFF = "off";
 
+function connectedTeamsTargets(
+  environmentId: EnvironmentId,
+  path: "teams.sendFrom" | "teams.sendWithoutReview",
+) {
+  return teamsPatchTargets({
+    environmentId,
+    path,
+    presentations: appAtomRegistry.get(environmentPresentations.presentationsAtom),
+    canWrite: (id) => readEnvironmentScope(id, AuthSettingsWriteScope),
+  });
+}
+
 /** Which machine an environment's agents send Microsoft Teams messages from, and its sign-in. */
 export function TeamsSettings({
   environmentId,
@@ -51,8 +67,17 @@ export function TeamsSettings({
   const gt = useGT();
   const m = useMessages();
   const updateSettings = useAtomCommand(serverEnvironment.updateSettings);
+  const presentations = useAtomValue(environmentPresentations.presentationsAtom);
+  const connectedEnvironments = new Map(
+    Array.from(presentations, ([id, { entry }]) => [id, entry.target.label]),
+  );
   const senders = teamsSenders(
-    { environmentId, sendFrom, linkedEnvironments: useLinkedEnvironments(environmentId) },
+    {
+      environmentId,
+      sendFrom,
+      linkedEnvironments: useLinkedEnvironments(environmentId),
+      connectedEnvironments,
+    },
     m,
   );
   const sender = senders.find(({ id }) => id === sendFrom)!;
@@ -69,10 +94,12 @@ export function TeamsSettings({
             onValueChange={(value) => {
               const next = senders.find(({ id }) => (id ?? OFF) === value);
               if (next === undefined) return;
-              void updateSettings({
-                environmentId,
-                input: { patch: { teams: { sendFrom: next.id } } },
-              });
+              for (const targetId of connectedTeamsTargets(environmentId, "teams.sendFrom")) {
+                void updateSettings({
+                  environmentId: targetId,
+                  input: { patch: { teams: { sendFrom: next.id } } },
+                });
+              }
             }}
           >
             <SelectTrigger aria-label={gt`Send from`} className="min-w-40" size="sm">
@@ -97,12 +124,17 @@ export function TeamsSettings({
           control={
             <Switch
               checked={sendWithoutReview}
-              onCheckedChange={(checked) =>
-                void updateSettings({
+              onCheckedChange={(checked) => {
+                for (const targetId of connectedTeamsTargets(
                   environmentId,
-                  input: { patch: { teams: { sendWithoutReview: checked } } },
-                })
-              }
+                  "teams.sendWithoutReview",
+                )) {
+                  void updateSettings({
+                    environmentId: targetId,
+                    input: { patch: { teams: { sendWithoutReview: checked } } },
+                  });
+                }
+              }}
               aria-label={m(TEAMS_SKIP_REVIEW_TITLE)}
             />
           }
@@ -156,7 +188,14 @@ function TeamsAccountRow({
 
   const target = { environmentId, input: {} };
   const turnOn = () =>
-    updateSettings({ environmentId, input: { patch: { teams: { sendFrom: environmentId } } } });
+    Promise.all(
+      connectedTeamsTargets(environmentId, "teams.sendFrom").map((targetId) =>
+        updateSettings({
+          environmentId: targetId,
+          input: { patch: { teams: { sendFrom: environmentId } } },
+        }),
+      ),
+    );
   const problem =
     state.status === "failed"
       ? (thrownErrorMessage(state.error, m) ?? String(state.error))

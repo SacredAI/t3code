@@ -18,6 +18,7 @@ import {
   teamsAlertsNote,
   teamsAlertsSetting,
   teamsMachineReach,
+  teamsPatchTargets,
   teamsSenderNote,
   teamsSenders,
   type TeamsSignInState,
@@ -39,7 +40,11 @@ import { environmentPresentations } from "../../state/environments.ts";
 import { formatQueryError } from "../../state/forge.ts";
 import { peerLinkEnvironment } from "../../state/peerLinks.ts";
 import { appAtomRegistry } from "../../state/registry.ts";
-import { serverEnvironment, useEnvironmentScope } from "../../state/server.ts";
+import {
+  readEnvironmentScope,
+  serverEnvironment,
+  useEnvironmentScope,
+} from "../../state/server.ts";
 import { teamsEnvironment } from "../../state/teams.ts";
 import { GroupedRow, GroupedSection } from "../../ui/Grouped.tsx";
 import { chooseOption, promptSecret } from "../../ui/uikit.ts";
@@ -50,6 +55,18 @@ const NO_LINK_NAMES = Atom.make(
   AsyncResult.initial<{ readonly links: ReadonlyArray<PeerLinkName> }>(),
 );
 const quiet = { reportFailure: false, reportDefect: false } as const;
+
+function connectedTeamsTargets(
+  environmentId: EnvironmentId,
+  path: "teams.sendFrom" | "teams.sendWithoutReview",
+) {
+  return teamsPatchTargets({
+    environmentId,
+    path,
+    presentations: appAtomRegistry.get(environmentPresentations.presentationsAtom),
+    canWrite: (id) => readEnvironmentScope(id, AuthSettingsWriteScope),
+  });
+}
 
 function useLinkedEnvironments(target: SettingsTarget): ReadonlyMap<EnvironmentId, string> {
   const names = useAtomValue(
@@ -79,8 +96,17 @@ export function TeamsSection(props: {
   const { settings, managedPolicy } = props.target.serverConfig;
   const { sendFrom, sendWithoutReview } = settings.teams;
   const canWrite = useEnvironmentScope(environmentId, AuthSettingsWriteScope);
+  const presentations = useAtomValue(environmentPresentations.presentationsAtom);
+  const connectedEnvironments = new Map(
+    Array.from(presentations, ([id, { entry }]) => [id, entry.target.label]),
+  );
   const senders = teamsSenders(
-    { environmentId, sendFrom, linkedEnvironments: useLinkedEnvironments(props.target) },
+    {
+      environmentId,
+      sendFrom,
+      linkedEnvironments: useLinkedEnvironments(props.target),
+      connectedEnvironments,
+    },
     m,
   );
   const sender = senders.find(({ id }) => id === sendFrom)!;
@@ -93,10 +119,12 @@ export function TeamsSection(props: {
     ).then((index) => {
       const next = senders[index];
       if (next === undefined) return;
-      void runAtomCommand(appAtomRegistry, serverEnvironment.updateSettings, {
-        environmentId,
-        input: { patch: { teams: { sendFrom: next.id } } },
-      });
+      for (const targetId of connectedTeamsTargets(environmentId, "teams.sendFrom")) {
+        void runAtomCommand(appAtomRegistry, serverEnvironment.updateSettings, {
+          environmentId: targetId,
+          input: { patch: { teams: { sendFrom: next.id } } },
+        });
+      }
     });
 
   const account = { title: props.title, projectScoped: props.projectScoped };
@@ -133,12 +161,17 @@ export function TeamsSection(props: {
               props.projectScoped ||
               isManagedSettingPath(managedPolicy, "teams.sendWithoutReview")
             }
-            onChange={(value) =>
-              void runAtomCommand(appAtomRegistry, serverEnvironment.updateSettings, {
+            onChange={(value) => {
+              for (const targetId of connectedTeamsTargets(
                 environmentId,
-                input: { patch: { teams: { sendWithoutReview: value } } },
-              })
-            }
+                "teams.sendWithoutReview",
+              )) {
+                void runAtomCommand(appAtomRegistry, serverEnvironment.updateSettings, {
+                  environmentId: targetId,
+                  input: { patch: { teams: { sendWithoutReview: value } } },
+                });
+              }
+            }}
           />
         )}
       </GroupedSection>
@@ -196,10 +229,14 @@ function TeamsAccountSection(props: {
   if (action === null || (machine !== null && reach === "unreachable")) return null;
 
   const turnOn = () =>
-    runAtomCommand(appAtomRegistry, serverEnvironment.updateSettings, {
-      environmentId,
-      input: { patch: { teams: { sendFrom: environmentId } } },
-    });
+    Promise.all(
+      connectedTeamsTargets(environmentId, "teams.sendFrom").map((targetId) =>
+        runAtomCommand(appAtomRegistry, serverEnvironment.updateSettings, {
+          environmentId: targetId,
+          input: { patch: { teams: { sendFrom: environmentId } } },
+        }),
+      ),
+    );
   const problem =
     account !== null
       ? undefined

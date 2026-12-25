@@ -1,4 +1,9 @@
-import { CommandId, RuntimeRequestId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import {
+  CommandId,
+  type EnvironmentId,
+  RuntimeRequestId,
+  ThreadId,
+} from "@t3tools/contracts/baseSchemas";
 import { type TeamsAlert, TeamsAlertAnswers, TeamsAlertSent } from "@t3tools/contracts/teams";
 import { type ThreadUserWait, threadUserWait } from "@t3tools/shared/agentAwareness";
 import { DEFAULT_HOSTED_APP_URL } from "@t3tools/shared/connectAuth";
@@ -21,6 +26,7 @@ import { hostedAppUrlConfig } from "../cloud/publicConfig.ts";
 import * as ServerEnvironment from "../environment/ServerEnvironment.ts";
 import { makeForegroundWorkTracker } from "../orchestration-v2/foregroundWork.ts";
 import * as ThreadManagement from "../orchestration-v2/ThreadManagementService.ts";
+import * as PeerLinks from "../peer/PeerLinks.ts";
 import * as PeerMcpClient from "../peer/PeerMcpClient.ts";
 import {
   makeAgentAwarenessPublishWorker,
@@ -65,6 +71,7 @@ export class ThreadAlerts extends Context.Service<
 const make = Effect.gen(function* () {
   const threads = yield* ThreadManagement.ThreadManagementService;
   const settings = yield* ServerSettings.ServerSettingsService;
+  const peerLinks = yield* Effect.serviceOption(PeerLinks.PeerLinks);
   const peers = yield* PeerMcpClient.PeerMcpClient;
   const alerts = yield* TeamsAlerts.TeamsAlerts;
   const secrets = yield* ServerSecretStore.ServerSecretStore;
@@ -105,10 +112,21 @@ const make = Effect.gen(function* () {
   // T3 Code asks, not an agent, so no agent's modes narrow the link.
   const limits = { runtimeMode: "full-access", interactionMode: "default" } as const;
 
+  const hasFullAccessLink = Effect.fnUntraced(function* (from: EnvironmentId) {
+    if (Option.isNone(peerLinks)) return true;
+    const link = yield* peerLinks.value.get(from).pipe(Effect.orElseSucceed(() => Option.none()));
+    const now = yield* DateTime.now;
+    return Option.exists(
+      link,
+      ({ access, expiresAt }) => access === "full-access" && DateTime.isGreaterThan(expiresAt, now),
+    );
+  });
+
   const send = Effect.fn("ThreadAlerts.send")(function* (alert: TeamsAlert) {
     const from = yield* sendFrom;
     if (from === null) return false;
     if (from === here) return yield* alerts.send(alert);
+    if (!(yield* hasFullAccessLink(from))) return false;
     const answer = yield* peers.call({
       environmentId: from,
       tool: "teams_alert",
@@ -125,6 +143,7 @@ const make = Effect.gen(function* () {
     const from = yield* sendFrom;
     if (from === null) return [];
     if (from === here) return yield* alerts.answers(input);
+    if (!(yield* hasFullAccessLink(from))) return [];
     const answer = yield* peers.call({
       environmentId: from,
       tool: "teams_alert_answers",
