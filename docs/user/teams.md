@@ -71,8 +71,9 @@ password or sign-in. You get one message per request, with a link to the thread,
 a minute. It covers the machine that is signed in and every machine that sends through it.
 
 In **Settings → Tools → Microsoft Teams → Alerts when an agent waits**, for the machine that is signed
-in, paste your organization's alerts workflow URL and select **Turn on**. A first message arrives in
-Teams, sent to the account you signed in with.
+in, turn alerts on (if your build doesn't already include your organization's workflow URL, paste it
+first and select **Turn on**). A first message arrives in Teams, sent to the account you signed in
+with.
 
 To answer a question, pick an option or type your answer right in the Teams message and select
 **Send**. Approvals, passwords and sign-ins only link to the thread, so open the thread for those.

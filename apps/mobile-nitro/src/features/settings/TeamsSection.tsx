@@ -290,12 +290,25 @@ function TeamsAlertsSection(props: {
     !props.projectScoped;
   const [turningOn, setTurningOn] = useState(false);
   const [problem, setProblem] = useState<string>();
-  const alerts = teamsAlertsSetting(
-    AsyncResult.getOrElse(status, () => null),
-    chosen,
-  );
+  const statusData = AsyncResult.getOrElse(status, () => null);
+  const alerts = teamsAlertsSetting(statusData, chosen);
   if (alerts === undefined) return null;
+  const hasDefaultWebhook = statusData?.defaultAlertsWebhook === true;
 
+  const submit = async (webhookUrl?: string) => {
+    setTurningOn(true);
+    setProblem(undefined);
+    const result = await runAtomCommand(
+      appAtomRegistry,
+      teamsEnvironment.turnOnAlerts,
+      { environmentId, input: webhookUrl ? { webhookUrl } : {} },
+      quiet,
+    );
+    setTurningOn(false);
+    if (result._tag === "Success") return;
+    const error = squashAtomCommandFailure(result);
+    setProblem(errorDisplayMessage(error, m) ?? String(error));
+  };
   const turnOn = async () => {
     const entered = await promptSecret({
       title: m(TEAMS_ALERTS_TITLE),
@@ -304,27 +317,33 @@ function TeamsAlertsSection(props: {
     });
     const webhookUrl = entered?.trim();
     if (!webhookUrl) return;
-    setTurningOn(true);
-    setProblem(undefined);
-    const result = await runAtomCommand(
-      appAtomRegistry,
-      teamsEnvironment.turnOnAlerts,
-      { environmentId, input: { webhookUrl } },
-      quiet,
-    );
-    setTurningOn(false);
-    if (result._tag === "Success") return;
-    const error = squashAtomCommandFailure(result);
-    setProblem(errorDisplayMessage(error, m) ?? String(error));
+    await submit(webhookUrl);
   };
   return (
     <GroupedSection
       separated
       title={props.title(m(TEAMS_ALERTS_TITLE))}
       problem={!alerts ? problem : undefined}
-      footer={teamsAlertsNote({ alerts, chosen }, m)}
+      footer={teamsAlertsNote({ alerts, chosen, hasDefaultWebhook }, m)}
     >
-      {!alerts ? (
+      {hasDefaultWebhook ? (
+        <ToggleRow
+          title={turningOn ? m(msg("Sending a test…")) : m(TEAMS_ALERTS_TITLE)}
+          value={alerts}
+          disabled={!canChange || turningOn}
+          onChange={(value) => {
+            if (value) {
+              void submit();
+            } else {
+              setProblem(undefined);
+              void runAtomCommand(appAtomRegistry, teamsEnvironment.turnOffAlerts, {
+                environmentId,
+                input: {},
+              });
+            }
+          }}
+        />
+      ) : !alerts ? (
         <ActionRow
           icon="bell.badge"
           title={m(msg("Turn on"))}

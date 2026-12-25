@@ -4143,7 +4143,11 @@ const layerWsRpc = (
             ),
           [WS_METHODS.agentFeedbackAnswerRequest]: (input) => feedbackStore.answer(input),
           [WS_METHODS.teamsStatus]: () =>
-            Effect.all({ account: teamsSignIn.account, alerts: teamsAlerts.isOn }),
+            Effect.all({
+              account: teamsSignIn.account,
+              alerts: teamsAlerts.isOn,
+              defaultAlertsWebhook: Effect.succeed(teamsAlerts.hasDefaultWebhook),
+            }),
           [WS_METHODS.teamsChats]: ({ query }) => findSendingChats(query),
           [WS_METHODS.teamsSignInStart]: () => teamsSignIn.start,
           [WS_METHODS.teamsSignInWait]: () => teamsSignIn.wait,

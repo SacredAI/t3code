@@ -292,12 +292,17 @@ function TeamsAlertsSection(props: {
   const [problem, setProblem] = useState<string>();
   const alerts = teamsAlertsSetting(status.data, chosen);
   if (alerts === undefined) return null;
+  const hasDefaultWebhook = status.data?.defaultAlertsWebhook === true;
 
-  const submit = async (url: string) => {
-    if (url.trim() === "") return;
+  const submit = async (url?: string) => {
+    const trimmed = url?.trim();
+    if (!hasDefaultWebhook && !trimmed) return;
     setTurningOn(true);
     setProblem(undefined);
-    const result = await turnOn({ environmentId, input: { webhookUrl: url.trim() } });
+    const result = await turnOn({
+      environmentId,
+      input: trimmed ? { webhookUrl: trimmed } : {},
+    });
     setTurningOn(false);
     if (result._tag === "Success") return setWebhookUrl("");
     const error = squashAtomCommandFailure(result);
@@ -308,9 +313,24 @@ function TeamsAlertsSection(props: {
       separated
       title={props.title(m(TEAMS_ALERTS_TITLE))}
       problem={!alerts ? problem : undefined}
-      footer={teamsAlertsNote({ alerts, chosen }, m)}
+      footer={teamsAlertsNote({ alerts, chosen, hasDefaultWebhook }, m)}
     >
-      {!alerts ? (
+      {hasDefaultWebhook ? (
+        <SettingsSwitchRow
+          icon="bell.badge"
+          label={turningOn ? gt`Sending a test…` : m(TEAMS_ALERTS_TITLE)}
+          disabled={!canChange || turningOn}
+          value={alerts}
+          onValueChange={(value) => {
+            if (value) {
+              void submit();
+            } else {
+              setProblem(undefined);
+              void turnOff({ environmentId, input: {} });
+            }
+          }}
+        />
+      ) : !alerts ? (
         <>
           <ListInputRow
             secret

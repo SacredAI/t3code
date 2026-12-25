@@ -251,11 +251,16 @@ function TeamsAlertsRow({
   const [problem, setProblem] = useState<string | null>(null);
   const alerts = teamsAlertsSetting(status.data, chosen);
   if (alerts === undefined) return null;
+  const hasDefaultWebhook = status.data?.defaultAlertsWebhook === true;
 
-  const submit = async () => {
+  const submit = async (url?: string) => {
     setTurningOn(true);
     setProblem(null);
-    const result = await turnOn({ environmentId, input: { webhookUrl: webhookUrl.trim() } });
+    const trimmed = url?.trim();
+    const result = await turnOn({
+      environmentId,
+      input: trimmed ? { webhookUrl: trimmed } : {},
+    });
     setTurningOn(false);
     if (result._tag === "Success") return setWebhookUrl("");
     const error = squashAtomCommandFailure(result);
@@ -265,7 +270,7 @@ function TeamsAlertsRow({
     <SettingsRow
       serverScoped
       title={m(TEAMS_ALERTS_TITLE)}
-      description={teamsAlertsNote({ alerts, chosen }, m)}
+      description={teamsAlertsNote({ alerts, chosen, hasDefaultWebhook }, m)}
       status={
         problem !== null && !alerts ? (
           <span role="alert" className="text-destructive">
@@ -274,7 +279,24 @@ function TeamsAlertsRow({
         ) : undefined
       }
       control={
-        !alerts ? null : (
+        hasDefaultWebhook ? (
+          <div className="flex items-center gap-2">
+            {turningOn ? <Spinner /> : null}
+            <Switch
+              checked={alerts}
+              disabled={!canChange || turningOn}
+              onCheckedChange={(checked) => {
+                if (checked) {
+                  void submit();
+                } else {
+                  setProblem(null);
+                  void turnOff({ environmentId, input: {} });
+                }
+              }}
+              aria-label={m(TEAMS_ALERTS_TITLE)}
+            />
+          </div>
+        ) : !alerts ? null : (
           <Button
             size="sm"
             variant="outline"
@@ -286,12 +308,12 @@ function TeamsAlertsRow({
         )
       }
     >
-      {!alerts ? (
+      {!alerts && !hasDefaultWebhook ? (
         <form
           className="mt-3 flex max-w-2xl gap-2 pb-3.5"
           onSubmit={(event) => {
             event.preventDefault();
-            void submit();
+            void submit(webhookUrl);
           }}
         >
           <SecretInput

@@ -229,6 +229,9 @@ export default mergeConfig(
         __T3CODE_BUILD_RELAY_CLIENT_OTLP_TRACES_TOKEN__: JSON.stringify(
           repoEnv.T3CODE_RELAY_CLIENT_OTLP_TRACES_TOKEN?.trim() ?? "",
         ),
+        __T3CODE_BUILD_TEAMS_ALERTS_WEBHOOK_URL__: JSON.stringify(
+          repoEnv.T3CODE_TEAMS_ALERTS_WEBHOOK_URL?.trim() ?? "",
+        ),
       },
     },
     test: {

@@ -20,6 +20,8 @@ import { alertRequest, receiptAnswer } from "./alertCard.ts";
 import * as Teams from "./Teams.ts";
 import * as TeamsSignIn from "./TeamsSignIn.ts";
 
+declare const __T3CODE_BUILD_TEAMS_ALERTS_WEBHOOK_URL__: string | undefined;
+
 const SECRET_NAME = "teams-alerts";
 // The token sent there acts for the user in Power Automate, so it must not go anywhere else.
 const WORKFLOW_HOST = ".api.powerplatform.com";
@@ -53,6 +55,15 @@ const isWorkflowUrl = (webhookUrl: string) => {
   return url?.protocol === "https:" && url.hostname.endsWith(WORKFLOW_HOST);
 };
 
+const readDefaultWebhookUrl = () => {
+  const configured =
+    process.env.T3CODE_TEAMS_ALERTS_WEBHOOK_URL?.trim() ||
+    (typeof __T3CODE_BUILD_TEAMS_ALERTS_WEBHOOK_URL__ === "undefined"
+      ? ""
+      : __T3CODE_BUILD_TEAMS_ALERTS_WEBHOOK_URL__.trim());
+  return isWorkflowUrl(configured) ? configured : undefined;
+};
+
 /**
  * Messages to the user through a Teams workflow, on the machine that is signed in. They need their
  * own sender: Teams does not notify anyone about a message from their own account.
@@ -61,8 +72,9 @@ export class TeamsAlerts extends Context.Service<
   TeamsAlerts,
   {
     readonly isOn: Effect.Effect<boolean, TeamsError>;
+    readonly hasDefaultWebhook: boolean;
     /** Sends the signed-in user a first message, and fails unless it arrives. */
-    readonly turnOn: (webhookUrl: string) => Effect.Effect<void, TeamsError>;
+    readonly turnOn: (webhookUrl?: string) => Effect.Effect<void, TeamsError>;
     readonly turnOff: Effect.Effect<void, TeamsError>;
     /** Sends an alert once, or answers false while alerts are off. */
     readonly send: (alert: TeamsAlert) => Effect.Effect<boolean, TeamsError>;
@@ -79,6 +91,7 @@ const make = Effect.gen(function* () {
   const random = yield* SecureRandom.SecureRandom;
   const teams = yield* Teams.Teams;
   const signIn = yield* TeamsSignIn.TeamsSignIn;
+  const defaultWebhookUrl = readDefaultWebhookUrl();
   // A linked machine that lost the answer sends the same alert again.
   const sent = new Set<string>();
 
@@ -138,15 +151,17 @@ const make = Effect.gen(function* () {
 
   return TeamsAlerts.of({
     isOn: stored.pipe(Effect.map(Option.isSome), Effect.withSpan("TeamsAlerts.isOn")),
+    hasDefaultWebhook: defaultWebhookUrl !== undefined,
     turnOn: Effect.fn("TeamsAlerts.turnOn")(function* (webhookUrl) {
-      if (!isWorkflowUrl(webhookUrl)) {
+      const targetUrl = webhookUrl ?? defaultWebhookUrl;
+      if (targetUrl === undefined || !isWorkflowUrl(targetUrl)) {
         return yield* new TeamsError({
           reason: "refused",
           detail: "That is not a Power Automate webhook URL. Copy it from the workflow's trigger.",
         });
       }
       const { account } = yield* signIn.access;
-      const to = { webhookUrl, recipient: account.email };
+      const to = { webhookUrl: targetUrl, recipient: account.email };
       const id = yield* random.uuidV4();
       const since = DateTime.subtractDuration(yield* DateTime.now, CLOCK_MARGIN);
       yield* post(to, {

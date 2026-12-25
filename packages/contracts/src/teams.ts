@@ -26,6 +26,8 @@ export const TeamsStatus = Schema.Struct({
   account: Schema.NullOr(TeamsAccount),
   /** Whether alerts are on. Absent from older servers. */
   alerts: Schema.optional(Schema.Boolean),
+  /** Whether this server already has a default alerts workflow URL configured. */
+  defaultAlertsWebhook: Schema.optional(Schema.Boolean),
 });
 export type TeamsStatus = typeof TeamsStatus.Type;
 
@@ -56,7 +58,7 @@ export type TeamsChat = typeof TeamsChat.Type;
 
 /** The webhook of a Teams workflow that messages people in the signed-in user's organization. */
 export const TeamsAlertsInput = Schema.Struct({
-  webhookUrl: TrimmedNonEmptyString.check(Schema.isMaxLength(4_000)),
+  webhookUrl: Schema.optional(TrimmedNonEmptyString.check(Schema.isMaxLength(4_000))),
 });
 export type TeamsAlertsInput = typeof TeamsAlertsInput.Type;
 

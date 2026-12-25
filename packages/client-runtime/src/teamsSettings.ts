@@ -132,18 +132,26 @@ export function teamsAlertsSetting(
 }
 
 export function teamsAlertsNote(
-  input: { readonly alerts: boolean; readonly chosen: boolean },
+  input: {
+    readonly alerts: boolean;
+    readonly chosen: boolean;
+    readonly hasDefaultWebhook?: boolean;
+  },
   resolve: M = mSource,
 ): string {
   if (!input.alerts) {
     return resolve(
-      msg(
-        "Get one Teams message when an agent is stuck until you act, from every machine that sends through this one. Paste the URL of your organization's alerts workflow here.",
-      ),
+      input.hasDefaultWebhook
+        ? msg(
+            "Get one Teams message when an agent is stuck until you act, from every machine that sends through this one.",
+          )
+        : msg(
+            "Get one Teams message when an agent is stuck until you act, from every machine that sends through this one. Paste the URL of your organization's alerts workflow here.",
+          ),
     );
   }
   if (!input.chosen) {
-    return resolve(msg("This machine no longer sends. Turn alerts off to remove its webhook."));
+    return resolve(msg("This machine no longer sends. Turn alerts off to stop them."));
   }
   return resolve(
     msg(
