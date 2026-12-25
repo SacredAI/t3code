@@ -1,11 +1,6 @@
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type { ServerConfig } from "@t3tools/contracts/server";
-import type {
-  TeamsAccount,
-  TeamsAlertsStatus,
-  TeamsSignInPrompt,
-  TeamsStatus,
-} from "@t3tools/contracts/teams";
+import type { TeamsAccount, TeamsSignInPrompt, TeamsStatus } from "@t3tools/contracts/teams";
 import { mSource, msg, type M } from "gt-i18n";
 
 import type { EnvironmentPresentation } from "./connection/presentation.ts";
@@ -131,16 +126,16 @@ export const TEAMS_ALERTS_WEBHOOK_LABEL = msg("Workflow webhook URL");
 export function teamsAlertsSetting(
   status: TeamsStatus | null,
   chosen: boolean,
-): TeamsAlertsStatus | null | undefined {
+): boolean | undefined {
   const alerts = status?.alerts;
-  return alerts === null && !(chosen && status?.account) ? undefined : alerts;
+  return alerts === false && !(chosen && status?.account) ? undefined : alerts;
 }
 
 export function teamsAlertsNote(
-  input: { readonly alerts: TeamsAlertsStatus | null; readonly chosen: boolean },
+  input: { readonly alerts: boolean; readonly chosen: boolean },
   resolve: M = mSource,
 ): string {
-  if (input.alerts === null) {
+  if (!input.alerts) {
     return resolve(
       msg(
         "Get one Teams message when an agent is stuck until you act, from every machine that sends through this one. Paste the URL of your organization's alerts workflow here.",
@@ -151,11 +146,9 @@ export function teamsAlertsNote(
     return resolve(msg("This machine no longer sends. Turn alerts off to remove its webhook."));
   }
   return resolve(
-    input.alerts.replies
-      ? msg("You get one message when an agent is stuck until you act. Reply to it to answer.")
-      : msg(
-          "You get one message when an agent is stuck until you act. T3 Code can't read that chat, so answer in the thread.",
-        ),
+    msg(
+      "You get one message when an agent is stuck until you act. Answer questions right in the message.",
+    ),
   );
 }
 

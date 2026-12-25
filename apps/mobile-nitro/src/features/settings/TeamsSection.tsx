@@ -321,10 +321,10 @@ function TeamsAlertsSection(props: {
     <GroupedSection
       separated
       title={props.title(m(TEAMS_ALERTS_TITLE))}
-      problem={alerts === null ? problem : undefined}
+      problem={!alerts ? problem : undefined}
       footer={teamsAlertsNote({ alerts, chosen }, m)}
     >
-      {alerts === null ? (
+      {!alerts ? (
         <ActionRow
           icon="bell.badge"
           title={m(msg("Turn on"))}

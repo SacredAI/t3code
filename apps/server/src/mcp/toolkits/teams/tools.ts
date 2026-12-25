@@ -1,9 +1,9 @@
 import { OrchestratorMcpFailure } from "@t3tools/contracts/orchestratorMcp";
 import {
   TeamsAlert,
-  TeamsAlertReplies,
-  TeamsAlertRepliesInput,
-  TeamsAlertsSent,
+  TeamsAlertAnswers,
+  TeamsAlertAnswersInput,
+  TeamsAlertSent,
   TeamsChannelsResult,
   TeamsChatsResult,
   TeamsGraphPage,
@@ -259,19 +259,19 @@ const TeamsAlertTool = Tool.make("teams_alert", {
   description:
     "Tell the user in Microsoft Teams that a thread on the linked machine waits on them.",
   parameters: TeamsAlert,
-  success: TeamsAlertsSent,
+  success: TeamsAlertSent,
 })
   .annotate(Tool.Destructive, false)
   .annotate(Tool.Idempotent, true)
   .annotate(Tool.OpenWorld, true)
   .annotate(McpSchema.EnabledWhen, McpInvocationContext.linkedCallersOnly);
 
-const TeamsAlertRepliesTool = Tool.make("teams_alert_replies", {
+const TeamsAlertAnswersTool = Tool.make("teams_alert_answers", {
   ...shared,
   dependencies: [...shared.dependencies, TeamsAlerts.TeamsAlerts],
-  description: "Read what the user replied in Microsoft Teams to the linked machine's alerts.",
-  parameters: TeamsAlertRepliesInput,
-  success: TeamsAlertReplies,
+  description: "Read what the user answered in Microsoft Teams on the linked machine's alerts.",
+  parameters: TeamsAlertAnswersInput,
+  success: TeamsAlertAnswers,
 })
   .annotate(Tool.Readonly, true)
   .annotate(Tool.Destructive, false)
@@ -290,5 +290,5 @@ export const TeamsToolkit = Toolkit.make(
   TeamsPictureDataTool,
   TeamsDeliverTool,
   TeamsAlertTool,
-  TeamsAlertRepliesTool,
+  TeamsAlertAnswersTool,
 );

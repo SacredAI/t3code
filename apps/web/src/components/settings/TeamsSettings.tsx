@@ -267,14 +267,14 @@ function TeamsAlertsRow({
       title={m(TEAMS_ALERTS_TITLE)}
       description={teamsAlertsNote({ alerts, chosen }, m)}
       status={
-        problem !== null && alerts === null ? (
+        problem !== null && !alerts ? (
           <span role="alert" className="text-destructive">
             {problem}
           </span>
         ) : undefined
       }
       control={
-        alerts === null ? null : (
+        !alerts ? null : (
           <Button
             size="sm"
             variant="outline"
@@ -286,7 +286,7 @@ function TeamsAlertsRow({
         )
       }
     >
-      {alerts === null ? (
+      {!alerts ? (
         <form
           className="mt-3 flex max-w-2xl gap-2 pb-3.5"
           onSubmit={(event) => {

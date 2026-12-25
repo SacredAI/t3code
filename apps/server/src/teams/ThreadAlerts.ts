@@ -1,5 +1,5 @@
-import { CommandId, MessageId, RuntimeRequestId, ThreadId } from "@t3tools/contracts/baseSchemas";
-import { type TeamsAlert, TeamsAlertReplies, TeamsAlertsSent } from "@t3tools/contracts/teams";
+import { CommandId, RuntimeRequestId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import { type TeamsAlert, TeamsAlertAnswers, TeamsAlertSent } from "@t3tools/contracts/teams";
 import { type ThreadUserWait, threadUserWait } from "@t3tools/shared/agentAwareness";
 import { DEFAULT_HOSTED_APP_URL } from "@t3tools/shared/connectAuth";
 import { hostedThreadLink } from "@t3tools/shared/threadLinks";
@@ -28,26 +28,24 @@ import {
 } from "../relay/AgentAwarenessRelay.ts";
 import { forkParked } from "../serverActivation.ts";
 import * as ServerSettings from "../serverSettings.ts";
+import { alertAnswers } from "./alertCard.ts";
 import * as TeamsAlerts from "./TeamsAlerts.ts";
-import { answersFromReply, threadAlertText } from "./threadAlert.ts";
+import { threadAlertText } from "./threadAlert.ts";
 
 const SECRET_NAME = "teams-alerts-sent";
 // Time for the user to act where they already are, or for the wait to pass by itself.
 const GRACE = Duration.toMillis(Duration.minutes(1));
 const FIRST_RETRY = Duration.toMillis(Duration.seconds(10));
 const LAST_RETRY = Duration.toMillis(Duration.minutes(5));
-const READ_REPLIES_EVERY = Duration.seconds(30);
-// A reply can come after the thread went on. It then goes there as a message.
-const FOLLOW_FOR = Duration.days(1);
+const READ_ANSWERS_EVERY = Duration.seconds(15);
 
 const SentAlert = Schema.Struct({
   alertId: Schema.String,
   threadId: ThreadId,
   waitId: Schema.String,
-  kind: Schema.Literals(["question", "approval", "card", "action"]),
   sentAt: Schema.String,
-  /** Whether the machine that sent it can read replies. */
-  replies: Schema.Boolean,
+  /** True while this card still waits for the user to press Send in Teams. */
+  awaitingAnswer: Schema.Boolean,
 });
 type SentAlert = typeof SentAlert.Type;
 const SentAlertsJson = Schema.fromJsonString(Schema.Array(SentAlert));
@@ -55,9 +53,9 @@ const decodeSent = Schema.decodeUnknownOption(SentAlertsJson);
 const encodeSent = Schema.encodeSync(SentAlertsJson);
 
 /**
- * Tells the user in Microsoft Teams when a thread here is stuck on them, and brings back what they
- * reply. The machine in `teams.sendFrom` sends and reads; this one asks it, so that machine needs no
- * link back.
+ * Tells the user in Microsoft Teams when a thread here is stuck on them, and brings back answers
+ * they send from the card. The machine in `teams.sendFrom` sends and reads; this one asks it, so
+ * that machine needs no link back.
  */
 export class ThreadAlerts extends Context.Service<
   ThreadAlerts,
@@ -101,7 +99,7 @@ const make = Effect.gen(function* () {
     ThreadId,
     { readonly waitId: string; readonly alertId: string; due: number; retry: number }
   >();
-  const triedReplies = new Set<string>();
+  const triedAnswers = new Set<string>();
 
   const sendFrom = settings.getSettings.pipe(Effect.map(({ teams }) => teams.sendFrom));
   // T3 Code asks, not an agent, so no agent's modes narrow the link.
@@ -109,32 +107,32 @@ const make = Effect.gen(function* () {
 
   const send = Effect.fn("ThreadAlerts.send")(function* (alert: TeamsAlert) {
     const from = yield* sendFrom;
-    if (from === null) return null;
+    if (from === null) return false;
     if (from === here) return yield* alerts.send(alert);
     const answer = yield* peers.call({
       environmentId: from,
       tool: "teams_alert",
       arguments: alert,
       limits,
-      success: TeamsAlertsSent,
+      success: TeamsAlertSent,
     });
-    return answer.alerts;
+    return answer.sent;
   });
 
-  const readReplies = Effect.fn("ThreadAlerts.readReplies")(function* (
-    input: Parameters<typeof alerts.replies>[0],
+  const readAnswers = Effect.fn("ThreadAlerts.readAnswers")(function* (
+    input: Parameters<typeof alerts.answers>[0],
   ) {
     const from = yield* sendFrom;
     if (from === null) return [];
-    if (from === here) return yield* alerts.replies(input);
+    if (from === here) return yield* alerts.answers(input);
     const answer = yield* peers.call({
       environmentId: from,
-      tool: "teams_alert_replies",
+      tool: "teams_alert_answers",
       arguments: { ...input },
       limits,
-      success: TeamsAlertReplies,
+      success: TeamsAlertAnswers,
     });
-    return answer.replies;
+    return answer.answers;
   });
 
   const threadUrl = (threadId: ThreadId) =>
@@ -181,9 +179,10 @@ const make = Effect.gen(function* () {
       return yield* checkLater(threadId, GRACE);
     }
     if (now < current.due) return;
+    const body = threadAlertText(wait, wait.title, yield* requestItem(threadId, wait));
     const outcome = yield* send({
       id: current.alertId,
-      ...threadAlertText(wait, wait.title, yield* requestItem(threadId, wait)),
+      ...body,
       threadUrl: threadUrl(threadId),
     }).pipe(
       Effect.catch((error) =>
@@ -198,7 +197,7 @@ const make = Effect.gen(function* () {
       current.retry = Math.min(delay * 2, LAST_RETRY);
       return yield* checkLater(threadId, delay);
     }
-    if (outcome === null) {
+    if (!outcome) {
       // Alerts are off there. Turning them on is for the next wait.
       current.due = Number.POSITIVE_INFINITY;
       return;
@@ -210,9 +209,8 @@ const make = Effect.gen(function* () {
         alertId: current.alertId,
         threadId,
         waitId: wait.id,
-        kind: wait.kind,
         sentAt: DateTime.formatIso(DateTime.makeUnsafe(now)),
-        replies: outcome.replies,
+        awaitingAnswer: body.questions.length > 0,
       },
     ]);
   });
@@ -231,106 +229,115 @@ const make = Effect.gen(function* () {
       Effect.asVoid,
     );
 
-  /** Hands a reply to its thread. Answers what the user has to do about it, if anything. */
-  const deliver = Effect.fn("ThreadAlerts.deliver")(function* (
-    { threadId, waitId, kind }: SentAlert,
-    text: string,
-    commandId: CommandId,
+  const stopAwaiting = (alertId: string) =>
+    setSent(
+      sent.map((entry) =>
+        entry.alertId === alertId ? { ...entry, awaitingAnswer: false } : entry,
+      ),
+    );
+
+  const handleAnswer = Effect.fn("ThreadAlerts.handleAnswer")(function* (
+    alert: SentAlert,
+    inputs: Readonly<Record<string, string>>,
   ) {
-    // What they typed may be the very secret, which must not become a message to an agent.
-    if (kind === "card") return "T3 Code did not pass it on. Use the card in the thread.";
-    const { thread, runtimeRequests, turnItems } = yield* threads.getThreadRecords(
-      threadId,
+    const commandId = CommandId.make(`teams-answer:${alert.alertId}`);
+    if (triedAnswers.has(alert.alertId) || (yield* threads.hasReceipt(commandId))) {
+      yield* stopAwaiting(alert.alertId);
+      return;
+    }
+    const { runtimeRequests, turnItems } = yield* threads.getThreadRecords(
+      alert.threadId,
       ["runtimeRequests", "turnItems"],
       {
         runtimeRequestStatuses: ["pending"],
-        turnItemRequestIds: [RuntimeRequestId.make(waitId)],
+        turnItemRequestIds: [RuntimeRequestId.make(alert.waitId)],
       },
     );
-    const request = runtimeRequests.find(({ id }) => id === waitId);
+    triedAnswers.add(alert.alertId);
+    const request = runtimeRequests.find(({ id }) => id === alert.waitId);
     const question = turnItems.find((item) => item.type === "user_input_request");
-    if (request?.kind === "user_input" && question !== undefined) {
-      const answer = answersFromReply(question.questions, text);
-      if ("problem" in answer) return answer.problem;
-      yield* threads.dispatch({
+    if (request?.kind !== "user_input" || question === undefined) {
+      yield* stopAwaiting(alert.alertId);
+      return;
+    }
+    const answers = alertAnswers(question.questions, inputs);
+    if (answers === null) {
+      yield* stopAwaiting(alert.alertId);
+      // Teams replaced the previous card on Send, so resend it with its inputs.
+      const alertId = yield* random.uuidV4();
+      const title = (yield* waitOf(alert.threadId))?.title;
+      const sentAgain = yield* send({
+        id: alertId,
+        title: title === undefined ? "Answer needed" : `Answer needed: ${title}`,
+        message: "Some required questions were left blank. Fill them in and press Send.",
+        questions: question.questions,
+        threadUrl: threadUrl(alert.threadId),
+      }).pipe(
+        Effect.catch((error) =>
+          Effect.logWarning("Could not resend an incomplete Teams alert", { alert, error }).pipe(
+            Effect.as(false),
+          ),
+        ),
+      );
+      if (!sentAgain) return;
+      const sentAt = DateTime.formatIso(yield* DateTime.now);
+      yield* setSent([...sent, { ...alert, alertId, sentAt, awaitingAnswer: true }]);
+      return;
+    }
+    const problem = yield* threads
+      .dispatch({
         type: "runtime-request.respond",
         commandId,
-        threadId,
+        threadId: alert.threadId,
         requestId: request.id,
-        answers: answer.answers,
+        answers,
         createdBy: "user",
         creationSource: "server",
-      });
-      return undefined;
-    }
-    yield* threads.sendToThread({
-      projectId: thread.projectId,
-      commandId,
-      threadId,
-      messageId: MessageId.make(commandId),
-      text,
-      attachments: [],
-      mode: "auto",
-      createdBy: "user",
-      creationSource: "server",
-    });
-    // Agents can send Teams messages as the user, so a reply must never approve anything.
-    return request === undefined
-      ? undefined
-      : "The agent got your message, but a reply can't approve anything. Approve it in the thread.";
-  });
-
-  const handleReply = Effect.fn("ThreadAlerts.handleReply")(function* (
-    alert: SentAlert,
-    { messageId, text }: TeamsAlertReplies["replies"][number],
-  ) {
-    const commandId = CommandId.make(`teams-reply:${messageId}`);
-    if (triedReplies.has(messageId) || (yield* threads.hasReceipt(commandId))) return;
-    triedReplies.add(messageId);
-    const problem = yield* deliver(alert, text, commandId).pipe(
-      Effect.catch((error) =>
-        Effect.logWarning("Could not pass on a Teams reply", { alert, error }).pipe(
-          Effect.as(`T3 Code could not pass it on: ${error.message}`),
+      })
+      .pipe(
+        Effect.as(undefined),
+        Effect.catch((error) =>
+          Effect.logWarning("Could not pass on a Teams answer", { alert, error }).pipe(
+            Effect.as(error.message),
+          ),
         ),
+      );
+    yield* stopAwaiting(alert.alertId);
+    if (problem === undefined) return;
+    yield* send({
+      id: yield* random.uuidV4(),
+      title: "Could not send your answer",
+      message: `T3 Code could not pass it on: ${problem}`,
+      questions: [],
+      threadUrl: threadUrl(alert.threadId),
+    }).pipe(
+      Effect.catch((error) =>
+        Effect.logWarning("Could not report a Teams answer error", { alert, error }),
       ),
     );
-    if (problem === undefined) return;
-    // An alert of its own, so the user can reply to it with the corrected answer.
-    const alertId = yield* random.uuidV4();
-    const status = yield* send({
-      id: alertId,
-      title: "About your reply",
-      message: problem,
-      threadUrl: threadUrl(alert.threadId),
-    });
-    if (status === null) return;
-    const sentAt = DateTime.formatIso(yield* DateTime.now);
-    yield* setSent([...sent, { ...alert, alertId, sentAt, replies: status.replies }]);
   });
 
   const followSent = Effect.fnUntraced(function* () {
     if (sent.length === 0) return;
-    const followedSince = DateTime.formatIso(
-      DateTime.subtractDuration(yield* DateTime.now, FOLLOW_FOR),
-    );
     const over = new Set<SentAlert>();
     for (const alert of sent) {
       // While its wait lasts, it is why no second alert goes out.
-      if (alert.sentAt < followedSince && (yield* waitOf(alert.threadId))?.id !== alert.waitId) {
+      if ((yield* waitOf(alert.threadId))?.id !== alert.waitId) {
         over.add(alert);
+        triedAnswers.delete(alert.alertId);
       }
     }
     if (over.size > 0) yield* setSent(sent.filter((alert) => !over.has(alert)));
 
-    const readable = sent.filter(({ replies }) => replies);
-    if (readable.length === 0) return;
-    const replies = yield* readReplies({
-      alertIds: readable.map(({ alertId }) => alertId),
-      since: readable.map(({ sentAt }) => sentAt).reduce((a, b) => (a < b ? a : b)),
+    const open = sent.filter(({ awaitingAnswer }) => awaitingAnswer);
+    if (open.length === 0) return;
+    const answers = yield* readAnswers({
+      alertIds: open.map(({ alertId }) => alertId),
+      since: open.map(({ sentAt }) => sentAt).reduce((a, b) => (a < b ? a : b)),
     });
-    for (const reply of replies) {
-      const alert = readable.find(({ alertId }) => alertId === reply.alertId);
-      if (alert !== undefined) yield* handleReply(alert, reply);
+    for (const answer of answers) {
+      const alert = open.find(({ alertId }) => alertId === answer.alertId);
+      if (alert !== undefined) yield* handleAnswer(alert, answer.inputs);
     }
   });
 
@@ -362,9 +369,9 @@ const make = Effect.gen(function* () {
       ),
     );
     yield* forkParked(
-      Effect.sleep(READ_REPLIES_EVERY).pipe(
+      Effect.sleep(READ_ANSWERS_EVERY).pipe(
         Effect.andThen(followSent()),
-        Effect.catchCause((cause) => Effect.logWarning("Could not read Teams replies", { cause })),
+        Effect.catchCause((cause) => Effect.logWarning("Could not read Teams answers", { cause })),
         Effect.forever,
       ),
     );

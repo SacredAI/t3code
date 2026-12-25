@@ -1,11 +1,9 @@
 import {
   type TeamsAlert,
-  type TeamsAlertReplies,
-  type TeamsAlertRepliesInput,
-  type TeamsAlertsStatus,
+  type TeamsAlertAnswers,
+  type TeamsAlertAnswersInput,
   TeamsError,
 } from "@t3tools/contracts/teams";
-import { teamsWebhookCard } from "@t3tools/shared/teamsMessage";
 import * as Context from "effect/Context";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as DateTime from "effect/DateTime";
@@ -18,6 +16,7 @@ import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientRequest from "effect/http/HttpClientRequest";
 
 import * as ServerSecretStore from "../auth/ServerSecretStore.ts";
+import { alertRequest, receiptAnswer } from "./alertCard.ts";
 import * as Teams from "./Teams.ts";
 import * as TeamsSignIn from "./TeamsSignIn.ts";
 
@@ -30,14 +29,13 @@ const FIND_CHAT_TRIES = 10;
 const FIND_CHAT_EVERY = Duration.seconds(3);
 // Microsoft dates the messages, and this machine's clock can run ahead of it.
 const CLOCK_MARGIN = Duration.minutes(5);
-const HOW_TO_REPLY_ID = "t3-how-to-reply";
 
 const Webhook = Schema.Struct({
   webhookUrl: Schema.String,
   /** The address of whoever turned alerts on. */
   recipient: Schema.String,
-  /** The chat it posts to, or null when Graph did not show it to the signed-in user. */
-  chatId: Schema.NullOr(Schema.String),
+  /** The chat it posts to, where the answers are read. */
+  chatId: Schema.String,
 });
 const WebhookJson = Schema.fromJsonString(Webhook);
 const decodeWebhook = Schema.decodeUnknownOption(WebhookJson);
@@ -55,10 +53,6 @@ const isWorkflowUrl = (webhookUrl: string) => {
   return url?.protocol === "https:" && url.hostname.endsWith(WORKFLOW_HOST);
 };
 
-const statusOf = ({ chatId }: typeof Webhook.Type): TeamsAlertsStatus => ({
-  replies: chatId !== null,
-});
-
 /**
  * Messages to the user through a Teams workflow, on the machine that is signed in. They need their
  * own sender: Teams does not notify anyone about a message from their own account.
@@ -66,16 +60,16 @@ const statusOf = ({ chatId }: typeof Webhook.Type): TeamsAlertsStatus => ({
 export class TeamsAlerts extends Context.Service<
   TeamsAlerts,
   {
-    readonly status: Effect.Effect<TeamsAlertsStatus | null, TeamsError>;
-    /** Sends the signed-in user a first message, and looks for the chat it arrives in so replies can be read there. */
-    readonly turnOn: (webhookUrl: string) => Effect.Effect<TeamsAlertsStatus, TeamsError>;
+    readonly isOn: Effect.Effect<boolean, TeamsError>;
+    /** Sends the signed-in user a first message, and fails unless it arrives. */
+    readonly turnOn: (webhookUrl: string) => Effect.Effect<void, TeamsError>;
     readonly turnOff: Effect.Effect<void, TeamsError>;
-    /** Sends an alert once, or answers null while alerts are off. */
-    readonly send: (alert: TeamsAlert) => Effect.Effect<TeamsAlertsStatus | null, TeamsError>;
-    /** What the user wrote to these alerts with Teams' own Reply. */
-    readonly replies: (
-      input: TeamsAlertRepliesInput,
-    ) => Effect.Effect<TeamsAlertReplies["replies"], TeamsError>;
+    /** Sends an alert once, or answers false while alerts are off. */
+    readonly send: (alert: TeamsAlert) => Effect.Effect<boolean, TeamsError>;
+    /** What the user sent back from these alerts. */
+    readonly answers: (
+      input: TeamsAlertAnswersInput,
+    ) => Effect.Effect<TeamsAlertAnswers["answers"], TeamsError>;
   }
 >()("t3/teams/TeamsAlerts") {}
 
@@ -87,7 +81,6 @@ const make = Effect.gen(function* () {
   const signIn = yield* TeamsSignIn.TeamsSignIn;
   // A linked machine that lost the answer sends the same alert again.
   const sent = new Set<string>();
-  const toldHowToReply = new Set<string>();
 
   const stored = secrets
     .get(SECRET_NAME)
@@ -98,14 +91,14 @@ const make = Effect.gen(function* () {
 
   const post = Effect.fn("TeamsAlerts.post")(function* (
     { webhookUrl, recipient }: Pick<typeof Webhook.Type, "webhookUrl" | "recipient">,
-    card: Omit<Parameters<typeof teamsWebhookCard>[0], "recipient">,
+    alert: TeamsAlert,
   ) {
     const token = yield* signIn.workflowToken;
     const answer = yield* httpClient
       .execute(
         HttpClientRequest.post(webhookUrl).pipe(
           HttpClientRequest.bearerToken(token),
-          HttpClientRequest.bodyJsonUnsafe(teamsWebhookCard({ ...card, recipient })),
+          HttpClientRequest.bodyJsonUnsafe(alertRequest(alert, recipient)),
         ),
       )
       .pipe(
@@ -136,14 +129,15 @@ const make = Effect.gen(function* () {
       const chatId = yield* teams.chatWithCard(id, since);
       if (chatId !== undefined) return chatId;
     }
-    return null;
+    return yield* new TeamsError({
+      reason: "refused",
+      detail:
+        "The Teams workflow took the message, but it did not arrive. The workflow's run history in Power Automate shows why.",
+    });
   });
 
   return TeamsAlerts.of({
-    status: stored.pipe(
-      Effect.map(Option.match({ onNone: () => null, onSome: statusOf })),
-      Effect.withSpan("TeamsAlerts.status"),
-    ),
+    isOn: stored.pipe(Effect.map(Option.isSome), Effect.withSpan("TeamsAlerts.isOn")),
     turnOn: Effect.fn("TeamsAlerts.turnOn")(function* (webhookUrl) {
       if (!isWorkflowUrl(webhookUrl)) {
         return yield* new TeamsError({
@@ -159,80 +153,36 @@ const make = Effect.gen(function* () {
         id,
         title: "T3 Code alerts are on",
         message: "You get a message here when an agent is stuck until you act.",
+        questions: [],
       });
-      const chatId = yield* findChat(id, since).pipe(
-        Effect.catch((error) =>
-          Effect.logWarning("Could not look for the Teams alerts chat", error).pipe(
-            Effect.as(null),
-          ),
-        ),
-      );
-      const webhook = { ...to, chatId };
+      const webhook = { ...to, chatId: yield* findChat(id, since) };
       yield* secrets
         .set(SECRET_NAME, new TextEncoder().encode(encodeWebhook(webhook)))
         .pipe(Effect.mapError(storageFailed));
-      return statusOf(webhook);
     }),
     turnOff: secrets
       .remove(SECRET_NAME)
       .pipe(Effect.mapError(storageFailed), Effect.withSpan("TeamsAlerts.turnOff")),
     send: Effect.fn("TeamsAlerts.send")(function* (alert) {
       const webhook = Option.getOrUndefined(yield* stored);
-      if (webhook === undefined) return null;
+      if (webhook === undefined) return false;
       if (!sent.has(alert.id)) {
-        const { howToReply, message } = alert;
-        const howToAnswer = webhook.chatId === null ? "Open the thread to answer." : howToReply;
-        yield* post(webhook, {
-          ...alert,
-          message: howToReply === undefined ? message : `${message}\n${howToAnswer}`,
-        });
+        yield* post(webhook, alert);
         sent.add(alert.id);
       }
-      return statusOf(webhook);
+      return true;
     }),
-    replies: Effect.fn("TeamsAlerts.replies")(function* ({ alertIds, since: oldest }) {
+    answers: Effect.fn("TeamsAlerts.answers")(function* ({ alertIds, since: oldest }) {
       const webhook = Option.getOrUndefined(yield* stored);
       const since = Option.getOrUndefined(Option.map(DateTime.make(oldest), DateTime.toUtc));
-      if (webhook === undefined || webhook.chatId === null || since === undefined) return [];
-      const entries = yield* teams.chatEntries(
+      if (webhook === undefined || since === undefined) return [];
+      const cards = yield* teams.appCards(
         webhook.chatId,
         DateTime.subtractDuration(since, CLOCK_MARGIN),
       );
-      // Only an app's card counts: anyone in the chat could write an alert's id themselves.
-      const alertOf = new Map(
-        entries.flatMap(({ id, from, cards }) => {
-          const alertId =
-            from === "app" ? alertIds.find((candidate) => cards.includes(candidate)) : undefined;
-          return alertId === undefined ? [] : [[id, alertId] as const];
-        }),
-      );
-      const written = entries.filter(({ from, text }) => from === "user" && text !== "");
-
-      const [loose] = written.filter(({ quotes }) => quotes.length === 0);
-      const answered = entries.some(
-        ({ cards, sentAt }) =>
-          cards.includes(HOW_TO_REPLY_ID) && loose !== undefined && sentAt > loose.sentAt,
-      );
-      if (
-        loose !== undefined &&
-        loose.sentAt >= oldest &&
-        !answered &&
-        !toldHowToReply.has(loose.id)
-      ) {
-        toldHowToReply.add(loose.id);
-        yield* post(webhook, {
-          id: HOW_TO_REPLY_ID,
-          title: "Which thread is that for?",
-          message:
-            "Your message didn't go to an agent. Use Reply on the alert you're answering, then send it again.",
-        });
-      }
-
-      return written
-        .flatMap(({ id, text, quotes }) => {
-          const alertId = quotes.flatMap((quoted) => alertOf.get(quoted) ?? [])[0];
-          return alertId === undefined ? [] : [{ alertId, messageId: id, text }];
-        })
+      return cards
+        .flatMap((card) => receiptAnswer(card) ?? [])
+        .filter(({ alertId }) => alertIds.includes(alertId))
         .toReversed();
     }),
   });

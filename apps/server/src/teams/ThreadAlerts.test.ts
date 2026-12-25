@@ -53,8 +53,23 @@ const items = {
   command: { type: "approval_request", requestKind: "command", prompt: "deploy --token abc123" },
 };
 
+interface WorkflowCard {
+  readonly body: ReadonlyArray<{ readonly id?: string; readonly text?: string }>;
+  readonly actions?: ReadonlyArray<{
+    readonly type: string;
+    readonly data?: { readonly alertId?: string };
+  }>;
+}
+
+interface WorkflowRequest {
+  readonly recipient: string;
+  readonly card: WorkflowCard;
+  readonly answered: string;
+  readonly receipt: Record<string, unknown>;
+}
+
 const makeHarness = Effect.fnUntraced(function* (kind: keyof typeof items | "secret") {
-  const cards = yield* Queue.unbounded<string>();
+  const sent = yield* Queue.unbounded<WorkflowRequest>();
   const commands = yield* Queue.unbounded<object>();
   const events = yield* Queue.unbounded<OrchestrationV2DomainEvent>();
   const looks = yield* Queue.unbounded<void>();
@@ -63,40 +78,43 @@ const makeHarness = Effect.fnUntraced(function* (kind: keyof typeof items | "sec
   const state = { waits: true };
   const id = RuntimeRequestId.make("request");
 
-  /** Puts a message in the chat, dated now, as Graph shows it. */
-  const say = Effect.fnUntraced(function* (
-    from: object,
-    text: string,
-    attachments: ReadonlyArray<object> = [],
-  ) {
+  /** Puts a card from the Workflows app in the chat, dated now, as Graph shows it. */
+  const postCard = Effect.fnUntraced(function* (content: object) {
     chat.unshift({
       id: `message-${chat.length}`,
       createdDateTime: DateTime.formatIso(yield* DateTime.now),
-      from,
-      body: { contentType: "html", content: `<p>${text}</p>` },
-      attachments,
+      from: { application: { displayName: "Workflows" } },
+      body: { contentType: "html", content: "" },
+      attachments: [
+        {
+          id: "card",
+          contentType: "application/vnd.microsoft.card.adaptive",
+          content: encodeJson(content),
+        },
+      ],
     });
   });
-  const reply = (userId: string, text: string, messageId: string) =>
-    say({ user: { id: userId } }, text, [
-      { id: messageId, contentType: "messageReference", content: encodeJson({ messageId }) },
-    ]);
+
+  /** Simulates the user pressing Send on a card, which posts its receipt with the form data. */
+  const submit = (request: WorkflowRequest, inputs: Readonly<Record<string, unknown>>) => {
+    const alertId = request.card.actions?.find((action) => action.type === "Action.Submit")?.data
+      ?.alertId;
+    return postCard({
+      ...request.receipt,
+      fallbackText: encodeJson({ ...inputs, ...(alertId === undefined ? {} : { alertId }) }),
+    });
+  };
 
   const microsoft = HttpClient.make((request) =>
     Effect.gen(function* () {
       const answer = (body: unknown, status = 200) =>
         HttpClientResponse.fromWeb(request, new Response(encodeJson(body), { status }));
       if (request.url === WEBHOOK && request.body._tag === "Uint8Array") {
-        const { attachments, recipient } = decodeJson(
-          new TextDecoder().decode(request.body.body),
-        ) as { attachments: ReadonlyArray<{ content: object }>; recipient: string };
-        expect(recipient).toBe("alex@example.com");
+        const body = decodeJson(new TextDecoder().decode(request.body.body)) as WorkflowRequest;
+        expect(body.recipient).toBe("alex@example.com");
         expect(request.headers.authorization).toBe("Bearer workflow");
-        const content = encodeJson(attachments[0]?.content);
-        yield* say({ application: { displayName: "Workflows" } }, "", [
-          { id: "card", contentType: "application/vnd.microsoft.card.adaptive", content },
-        ]);
-        yield* Queue.offer(cards, content);
+        yield* postCard(body.card);
+        yield* Queue.offer(sent, body);
         return answer({}, 202);
       }
       const now = DateTime.formatIso(yield* DateTime.now);
@@ -194,9 +212,9 @@ const makeHarness = Effect.fnUntraced(function* (kind: keyof typeof items | "sec
     Effect.provide(context),
     Effect.forkScoped,
   );
-  yield* Queue.take(cards);
+  yield* Queue.take(sent);
   yield* TestClock.adjust("3 seconds");
-  expect(yield* Fiber.join(turningOn)).toEqual({ replies: true });
+  yield* Fiber.join(turningOn);
   yield* ThreadAlerts.ThreadAlerts.pipe(
     Effect.flatMap((service) => service.start()),
     Effect.provide(context),
@@ -211,68 +229,61 @@ const makeHarness = Effect.fnUntraced(function* (kind: keyof typeof items | "sec
     } as OrchestrationV2DomainEvent);
     yield* Queue.take(looks);
   });
-  /** The next card, and the id of its message. */
-  const nextCard = Queue.take(cards).pipe(
-    Effect.map((card) => ({ card, messageId: (chat[0] as { readonly id: string }).id })),
-  );
-  return { cards, commands, state, say, reply, threadChanged, nextCard };
+  return { sent, commands, state, submit, threadChanged };
 });
 
 it.effect(
-  "alerts once about a question open for a minute, and answers it with the user's reply",
+  "alerts once about a question open for a minute, and answers it from the card receipt",
   () =>
     Effect.gen(function* () {
-      const { cards, commands, nextCard, reply, say, threadChanged } =
-        yield* makeHarness("user_input");
+      const { sent, commands, submit, threadChanged } = yield* makeHarness("user_input");
       yield* threadChanged;
       yield* TestClock.adjust("59 seconds");
-      expect(yield* Queue.size(cards)).toBe(0);
+      expect(yield* Queue.size(sent)).toBe(0);
       yield* TestClock.adjust("1 second");
-      const alert = yield* nextCard;
-      expect(alert.card).toContain("Which pump curve?");
-      expect(alert.card).toContain("Reply to this message");
+      const alert = yield* Queue.take(sent);
+      expect(encodeJson(alert.card)).toContain("Which pump curve?");
+      expect(alert.card.actions?.map((action) => action.type)).toEqual([
+        "Action.Submit",
+        "Action.OpenUrl",
+      ]);
       yield* threadChanged;
 
-      yield* reply("riley", "A", alert.messageId);
-      yield* say({ user: { id: "alex" } }, "2024");
-      yield* reply("alex", "b", alert.messageId);
-      yield* TestClock.adjust("2 minutes");
+      // Pressing Send with nothing filled in sends a fresh card so the user can finish answering.
+      yield* submit(alert, {});
+      yield* TestClock.adjust("15 seconds");
+      const resent = yield* Queue.take(sent);
+      expect(encodeJson(resent.card)).toContain("left blank");
+
+      yield* submit(resent, { choice0: "1", text0: null });
+      yield* TestClock.adjust("15 seconds");
       expect(yield* Queue.takeAll(commands)).toMatchObject([
         { type: "runtime-request.respond", answers: { curve: "curve-2024" }, createdBy: "user" },
       ]);
-      // Only the message that quoted no alert is asked about, and once.
-      expect(yield* Queue.takeAll(cards)).toEqual([expect.stringContaining("Which thread")]);
+      expect(yield* Queue.size(sent)).toBe(0);
     }),
 );
 
 it.effect("sends nothing about a wait that ends within a minute", () =>
   Effect.gen(function* () {
-    const { cards, state, threadChanged } = yield* makeHarness("user_input");
+    const { sent, state, threadChanged } = yield* makeHarness("user_input");
     yield* threadChanged;
     yield* TestClock.adjust("30 seconds");
     state.waits = false;
     yield* TestClock.adjust(Duration.minutes(5));
-    expect(yield* Queue.size(cards)).toBe(0);
+    expect(yield* Queue.size(sent)).toBe(0);
   }),
 );
 
-it.effect.each([
-  { kind: "command" as const, passedOn: [{ text: "approve", mode: "auto" }] },
-  { kind: "secret" as const, passedOn: [] },
-])("a reply to a $kind wait never settles it", ({ kind, passedOn }) =>
-  Effect.gen(function* () {
-    const { cards, commands, nextCard, reply, threadChanged } = yield* makeHarness(kind);
-    yield* threadChanged;
-    yield* TestClock.adjust("1 minute");
-    const alert = yield* nextCard;
-    expect(alert.card).not.toContain("abc123");
-
-    yield* reply("alex", "approve", alert.messageId);
-    yield* TestClock.adjust("2 minutes");
-    expect(yield* Queue.takeAll(cards)).toEqual([expect.stringContaining("About your reply")]);
-    // What reaches the thread is a message, never a `runtime-request.respond`.
-    const sent = yield* Queue.clear(commands);
-    expect(sent).toHaveLength(passedOn.length);
-    expect(sent).toMatchObject(passedOn);
-  }),
+it.effect.each(["command", "secret"] as const)(
+  "a %s wait carries no Send button and keeps details out of Teams",
+  (kind) =>
+    Effect.gen(function* () {
+      const { sent, threadChanged } = yield* makeHarness(kind);
+      yield* threadChanged;
+      yield* TestClock.adjust("1 minute");
+      const alert = yield* Queue.take(sent);
+      expect(encodeJson(alert.card)).not.toContain("abc123");
+      expect(alert.card.actions?.map((action) => action.type)).toEqual(["Action.OpenUrl"]);
+    }),
 );

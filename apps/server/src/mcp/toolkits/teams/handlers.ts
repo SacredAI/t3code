@@ -418,15 +418,15 @@ export const layer = McpToolAccess.toLayer(TeamsToolkit, {
       Effect.gen(function* () {
         yield* linkedOnly;
         const alerts = yield* TeamsAlerts.TeamsAlerts;
-        return { alerts: yield* alerts.send(alert).pipe(Effect.mapError(failure)) };
+        return { sent: yield* alerts.send(alert).pipe(Effect.mapError(failure)) };
       }),
     { linkedCallers: "allowed" },
   ),
-  teams_alert_replies: McpToolAccess.reads((input) =>
+  teams_alert_answers: McpToolAccess.reads((input) =>
     Effect.gen(function* () {
       yield* linkedOnly;
       const alerts = yield* TeamsAlerts.TeamsAlerts;
-      return { replies: yield* alerts.replies(input).pipe(Effect.mapError(failure)) };
+      return { answers: yield* alerts.answers(input).pipe(Effect.mapError(failure)) };
     }),
   ),
 });

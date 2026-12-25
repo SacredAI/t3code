@@ -74,11 +74,8 @@ In **Settings → Tools → Microsoft Teams → Alerts when an agent waits**, fo
 in, paste your organization's alerts workflow URL and select **Turn on**. A first message arrives in
 Teams, sent to the account you signed in with.
 
-To answer a question, use Teams' **Reply** on that message. Write the option's letter or your own
-words, or one line per question if there are several. Other replies go to the agent as a message. A
-reply can't approve anything or enter a password: open the thread for that.
-
-If the settings say T3 Code can't read that chat, alerts still arrive, but you answer in the thread.
+To answer a question, pick an option or type your answer right in the Teams message and select
+**Send**. Approvals, passwords and sign-ins only link to the thread, so open the thread for those.
 
 Questions pass through that workflow. Alerts never show the command an agent wants to run. **Turn
 off** removes the URL from T3 Code.
@@ -93,11 +90,18 @@ One person creates it, once, for the whole organization:
 
 1. In [Power Automate](https://make.powerautomate.com), create an instant flow with the trigger
    **When a Teams webhook request is received**, and let **Any user in my tenant** trigger it.
-2. Add the Teams action **Post card in a chat or channel**. Post as **Flow bot**, in **Chat with
+2. Add the Teams action **Post adaptive card and wait for a response** (keep its default name). Post
+   as **Flow bot**, in **Chat with Flow bot**, set **Should update card** to **Yes**, and enter
+   these expressions:
+   - **Message**: `triggerBody()?['card']`
+   - **Update message**: `triggerBody()?['answered']`
+   - **Recipient**: `triggerBody()?['recipient']`
+3. Add the Teams action **Post card in a chat or channel**. Post as **Flow bot**, in **Chat with
    Flow bot**, with these expressions:
    - **Recipient**: `triggerBody()?['recipient']`
-   - **Adaptive Card**: `triggerBody()?['attachments']?[0]?['content']`
-3. Save it, then copy the trigger's URL and give it to your colleagues.
+   - **Adaptive Card**:
+     `setProperty(triggerBody()?['receipt'],'fallbackText',string(body('Post_adaptive_card_and_wait_for_a_response')?['data']))`
+4. Save it, then copy the trigger's URL and give it to your colleagues.
 
 A Microsoft 365 administrator also has to let **Microsoft Graph Command Line Tools**, the Microsoft
 app T3 Code signs in with, [use Power Automate](https://login.microsoftonline.com/organizations/v2.0/adminconsent?client_id=14d82eec-204b-4c2f-b7e8-296a70dab67e&scope=https%3A%2F%2Fservice.flow.microsoft.com%2F%2FUser&redirect_uri=http%3A%2F%2Flocalhost)

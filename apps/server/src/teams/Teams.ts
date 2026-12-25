@@ -77,9 +77,7 @@ const GraphMessage = Schema.Struct({
   importance: Nullable(Schema.String),
   from: Nullable(
     Schema.Struct({
-      user: Nullable(
-        Schema.Struct({ id: Nullable(Schema.String), displayName: Nullable(Schema.String) }),
-      ),
+      user: Nullable(Schema.Struct({ displayName: Nullable(Schema.String) })),
       application: Nullable(Schema.Struct({ displayName: Nullable(Schema.String) })),
     }),
   ),
@@ -145,35 +143,6 @@ const messageOf = (message: typeof GraphMessage.Type): TeamsMessage | undefined 
         ? `${text.slice(0, MESSAGE_TEXT_LENGTH).toWellFormed()}… [cut]`
         : text,
     ...(images.length > 0 ? { images } : {}),
-  };
-};
-
-const decodeQuote = Schema.decodeUnknownOption(
-  Schema.fromJsonString(Schema.Struct({ messageId: Schema.String })),
-);
-
-const chatEntryOf = (
-  { id, createdDateTime, from, body, attachments }: typeof GraphMessage.Type,
-  userId: string,
-): TeamsChatEntry => {
-  const all = attachments ?? [];
-  const quotes = all.filter(({ contentType }) => contentType === "messageReference");
-  const others = all.filter((attachment) => !quotes.includes(attachment));
-  return {
-    id,
-    sentAt: createdDateTime,
-    from: from?.user?.id === userId ? "user" : from?.application != null ? "app" : "other",
-    text:
-      body.contentType === "html"
-        ? teamsMessageText(body.content ?? "", others).text
-        : (body.content ?? ""),
-    cards: others.map(({ content }) => content ?? "").join("\n"),
-    quotes: quotes.flatMap(({ content }) =>
-      Option.match(decodeQuote(content), {
-        onNone: () => [],
-        onSome: (quote) => [quote.messageId],
-      }),
-    ),
   };
 };
 
@@ -264,20 +233,6 @@ export interface TeamsMessagesQuery {
   readonly limit: number;
 }
 
-/** A message as replies to alerts are found in it. */
-export interface TeamsChatEntry {
-  readonly id: string;
-  readonly sentAt: string;
-  /** The signed-in user, an app such as Workflows, or someone else. */
-  readonly from: "user" | "app" | "other";
-  /** Without what it quotes. */
-  readonly text: string;
-  /** The JSON of its cards. */
-  readonly cards: string;
-  /** Ids of the messages it replies to. */
-  readonly quotes: ReadonlyArray<string>;
-}
-
 /** The signed-in user's Microsoft Teams, on this environment. */
 export class Teams extends Context.Service<
   Teams,
@@ -308,11 +263,11 @@ export class Teams extends Context.Service<
       text: string,
       since: DateTime.Utc,
     ) => Effect.Effect<string | undefined, TeamsError>;
-    /** What was written in a chat since then, newest first. */
-    readonly chatEntries: (
+    /** The JSON of each card an app sent to a chat since then, newest first. */
+    readonly appCards: (
       chatId: string,
       since: DateTime.Utc,
-    ) => Effect.Effect<ReadonlyArray<TeamsChatEntry>, TeamsError>;
+    ) => Effect.Effect<ReadonlyArray<string>, TeamsError>;
     /** One page of a Graph path about Teams, as Graph answers it. */
     readonly graph: (path: string) => Effect.Effect<TeamsGraphPage, TeamsError>;
     /**
@@ -572,11 +527,7 @@ const make = Effect.gen(function* () {
   const isSince = (since: DateTime.Utc) => (at: string | null | undefined) =>
     Option.exists(DateTime.make(at ?? ""), DateTime.isGreaterThanOrEqualTo(since));
 
-  const chatEntries = Effect.fn("Teams.chatEntries")(function* (
-    chatId: string,
-    since: DateTime.Utc,
-  ) {
-    const { userId } = yield* signIn.access;
+  const appCards = Effect.fn("Teams.appCards")(function* (chatId: string, since: DateTime.Utc) {
     const isNew = isSince(since);
     const { items } = yield* readPages(
       `${placePath({ chatId })}/messages?$top=${PAGE_SIZE}&$orderby=createdDateTime%20desc`,
@@ -585,12 +536,12 @@ const make = Effect.gen(function* () {
       (read) => read.some(({ createdDateTime }) => !isNew(createdDateTime)),
     );
     return items
-      .filter((item) => isNew(item.createdDateTime) && !item.deletedDateTime)
-      .map((item) => chatEntryOf(item, userId));
+      .filter(({ createdDateTime, from }) => isNew(createdDateTime) && from?.application != null)
+      .flatMap(({ attachments }) => (attachments ?? []).flatMap(({ content }) => content ?? []));
   });
 
   return Teams.of({
-    chatEntries,
+    appCards,
     chatWithCard: Effect.fn("Teams.chatWithCard")(function* (text, since) {
       const { items } = yield* readPages(
         `/me/chats?$expand=lastMessagePreview&$top=${PAGE_SIZE}&$orderby=lastMessagePreview/createdDateTime%20desc`,
@@ -600,8 +551,7 @@ const make = Effect.gen(function* () {
       const isNew = isSince(since);
       for (const { id, lastMessagePreview } of items) {
         if (!isNew(lastMessagePreview?.createdDateTime)) return undefined;
-        const entries = yield* chatEntries(id, since);
-        if (entries.some(({ from, cards }) => from === "app" && cards.includes(text))) return id;
+        if ((yield* appCards(id, since)).some((card) => card.includes(text))) return id;
       }
       return undefined;
     }),

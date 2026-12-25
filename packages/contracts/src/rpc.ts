@@ -524,7 +524,6 @@ import { AgentFeedbackAnswerInput, AgentFeedbackRequestError } from "./agentFeed
 import {
   TeamsAccount,
   TeamsAlertsInput,
-  TeamsAlertsStatus,
   TeamsChatsInput,
   TeamsChatsResult,
   TeamsError,
@@ -2856,7 +2855,7 @@ const WsTeamsSignOutRpc = Rpc.make(WS_METHODS.teamsSignOut, {
 
 const WsTeamsAlertsTurnOnRpc = Rpc.make(WS_METHODS.teamsAlertsTurnOn, {
   payload: TeamsAlertsInput,
-  success: TeamsAlertsStatus,
+  success: Schema.Void,
   error: TeamsRpcError,
 });
 
