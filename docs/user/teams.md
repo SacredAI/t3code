@@ -17,9 +17,9 @@ Agents can't start new chats or post in channels.
 
 ### Skip the review
 
-Turn on **Send without review** in **Settings → Tools → Microsoft Teams** for the machine your agents
-run on. Then tag a chat with `@` and tell the agent to just send it: "tell @Riley the build is
-fixed, just send it". That message goes straight out.
+Turn on **Send without review** in **Settings → Microsoft Teams** (or **Settings → Tools → Microsoft
+Teams** on mobile). Then tag a chat with `@` and tell the agent to just send it: "tell @Riley the
+build is fixed, just send it". That message goes straight out.
 
 T3 Code checks that you tagged the chat in that thread. You still approve the message if you didn't,
 or if you didn't ask to skip it.
@@ -40,8 +40,9 @@ Microsoft Graph Command Line Tools.
 ## Set it up
 
 1. Pick the machine to send from. One that is always on works best.
-2. Open **Settings → Tools → Microsoft Teams** for the machine your agents run on, and set **Send
-   from** to the one you picked: **This machine**, or another it [links to](./remote-access.md).
+2. Open **Settings → Microsoft Teams** (or **Settings → Tools → Microsoft Teams** on mobile). Set
+   the top bar to **All environments** to apply it to every connected machine at once, or pick a
+   single machine, then set **Send from** to the machine you picked.
 3. Select **Sign in**, then enter the code at Microsoft. You can do this from any device, including
    for another machine. The sign-in is saved on the machine that sends.
 
@@ -59,10 +60,11 @@ access could read it.
 
 ## Send from your other machines
 
-[Link each machine](./remote-access.md) to the one that is signed in, with full access. Changing
-**Send from** or **Send without review** updates every machine you're connected to, so you only have
-to set it once. Agents on the signed-in machine can send too. You approve messages in the thread
-you're working in, wherever it runs. A machine without that link can't use Teams.
+[Link each machine](./remote-access.md) to the one that is signed in, with full access. With the
+Settings top bar set to **All environments**, changing **Send from** or **Send without review**
+updates every connected machine at once; picking a single machine changes only that one. Agents on
+the signed-in machine can send too. You approve messages in the thread you're working in, wherever
+it runs. A machine without that link can't use Teams.
 
 ## Get told when an agent waits
 
@@ -70,10 +72,10 @@ T3 Code can message you on Teams when an agent is stuck until you act: a questio
 password or sign-in. You get one message per request, with a link to the thread, once it has waited
 a minute. It covers the machine that is signed in and every machine that sends through it.
 
-In **Settings → Tools → Microsoft Teams → Alerts when an agent waits**, for the machine that is signed
-in, turn alerts on (if your build doesn't already include your organization's workflow URL, paste it
-first and select **Turn on**). A first message arrives in Teams, sent to the account you signed in
-with.
+In **Settings → Microsoft Teams → Alerts when an agent waits** (or **Settings → Tools** on mobile),
+for the machine that is signed in, turn alerts on (if your build doesn't already include your
+organization's workflow URL, paste it first and select **Turn on**). A first message arrives in
+Teams, sent to the account you signed in with.
 
 To answer a question, pick an option or type your answer right in the Teams message and select
 **Send**. Approvals, passwords and sign-ins only link to the thread, so open the thread for those.

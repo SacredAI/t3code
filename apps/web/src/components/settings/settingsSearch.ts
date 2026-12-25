@@ -31,6 +31,7 @@ export type SettingsPath =
   | "/settings/snap-shot"
   | "/settings/providers"
   | "/settings/tools"
+  | "/settings/teams"
   | "/settings/threads"
   | "/settings/browser"
   | "/settings/devices"
@@ -67,6 +68,7 @@ export interface SettingsSearchItem {
   readonly macOrWindowsOnly?: boolean;
   readonly releaseChannelOnly?: boolean;
   readonly secretProvidersOnly?: boolean;
+  readonly teamsOnly?: boolean;
   readonly cloudOnly?: boolean;
   readonly environmentOnly?: boolean;
   readonly providerSettingsOnly?: boolean;
@@ -101,6 +103,7 @@ export interface SettingsSearchAvailability {
   readonly hasTextGeneratorsEnvironment?: boolean;
   readonly hasPrimaryEnvironment?: boolean;
   readonly hasSecretProvidersEnvironment?: boolean;
+  readonly hasTeamsEnvironment?: boolean;
 }
 
 export const SETTINGS_SECTION_LABELS: Readonly<Record<SettingsPath, string>> = {
@@ -118,6 +121,7 @@ export const SETTINGS_SECTION_LABELS: Readonly<Record<SettingsPath, string>> = {
   "/settings/devices": msg("Devices"),
   "/settings/scheduled-tasks": msg("Scheduled tasks"),
   "/settings/tools": msg("Tools"),
+  "/settings/teams": msg("Microsoft Teams"),
   "/settings/source-control": msg("Source control & issues"),
   "/settings/worktrees": msg("Worktrees"),
   "/settings/connections": msg("Environments"),
@@ -163,6 +167,7 @@ const ALL_SETTINGS_NAV_GROUPS: ReadonlyArray<SettingsNavGroup> = [
     paths: [
       "/settings/providers",
       "/settings/tools",
+      "/settings/teams",
       "/settings/threads",
       "/settings/browser",
       "/settings/devices",
@@ -184,15 +189,22 @@ const ALL_SETTINGS_NAV_GROUPS: ReadonlyArray<SettingsNavGroup> = [
   },
 ];
 
-/** Built once, so the sidebar gets a stable list. */
-const NAV_GROUPS_WITHOUT_SECRETS = ALL_SETTINGS_NAV_GROUPS.map((group) => ({
-  ...group,
-  paths: group.paths.filter((path) => path !== "/settings/secrets"),
-}));
-
-/** Sidebar groups. Secrets shows only when some environment's server enables secret providers. */
-export function settingsNavGroups(hasSecretProvidersEnvironment: boolean) {
-  return hasSecretProvidersEnvironment ? ALL_SETTINGS_NAV_GROUPS : NAV_GROUPS_WITHOUT_SECRETS;
+/** Sidebar groups. Optional pages show only when some environment enables them. */
+export function settingsNavGroups(options: {
+  readonly hasSecretProvidersEnvironment: boolean;
+  readonly hasTeamsEnvironment: boolean;
+}) {
+  if (options.hasSecretProvidersEnvironment && options.hasTeamsEnvironment) {
+    return ALL_SETTINGS_NAV_GROUPS;
+  }
+  return ALL_SETTINGS_NAV_GROUPS.map((group) => ({
+    ...group,
+    paths: group.paths.filter(
+      (path) =>
+        (options.hasSecretProvidersEnvironment || path !== "/settings/secrets") &&
+        (options.hasTeamsEnvironment || path !== "/settings/teams"),
+    ),
+  }));
 }
 
 export function keybindingSearchAnchorId<Command extends KeybindingCommand>(command: Command) {
@@ -1353,8 +1365,9 @@ const SETTINGS_SEARCH_ITEMS = [
   {
     id: "microsoft-teams",
     title: msg("Microsoft Teams"),
-    to: "/settings/tools",
-    scope: "environment",
+    to: "/settings/teams",
+    scope: "environment-defaults",
+    teamsOnly: true,
     searchTerms: [
       msg("teams chat message send agent microsoft graph sign in sign out"),
       msg("alert notify notification waiting stuck approval webhook workflow"),
@@ -1822,6 +1835,7 @@ const SETTINGS_CATEGORY_SCOPES: Readonly<Record<SettingsPath, SettingsSearchScop
   "/settings/secrets": null,
   "/settings/scheduled-tasks": null,
   "/settings/tools": null,
+  "/settings/teams": "environment-defaults",
   "/settings/maintenance": null,
   "/settings/labs": null,
   "/settings/about": null,
@@ -1838,11 +1852,13 @@ const SPLIT_SETTINGS_PATHS: ReadonlySet<string> = new Set([
   "/settings/appearance",
   "/settings/source-control",
   "/settings/connections",
+  "/settings/tools",
   ...RENAMED_SETTINGS_PATHS.keys(),
 ]);
 // Section anchors that moved but are not search results themselves.
 const MOVED_SECTION_ANCHORS: ReadonlyMap<string, SettingsPath> = new Map([
   ["authorized-clients", "/settings/access"],
+  ["microsoft-teams", "/settings/teams"],
   ["text-generation", "/settings/threads"],
   ["about", "/settings/about"],
 ]);
@@ -1965,7 +1981,8 @@ export function filterAvailableSettingsSearchItems(
       (!item.deleteOldToolCallsOnly || availability.hasDeleteOldToolCallsEnvironment === true) &&
       (!item.agentFeedbackOnly || availability.hasAgentFeedbackEnvironment === true) &&
       (!item.textGeneratorsOnly || availability.hasTextGeneratorsEnvironment === true) &&
-      (!item.secretProvidersOnly || availability.hasSecretProvidersEnvironment === true),
+      (!item.secretProvidersOnly || availability.hasSecretProvidersEnvironment === true) &&
+      (!item.teamsOnly || availability.hasTeamsEnvironment === true),
   );
 }
 

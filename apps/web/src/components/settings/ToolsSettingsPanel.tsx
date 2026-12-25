@@ -53,7 +53,6 @@ import { toastManager } from "../ui/toast";
 import { useMcpServerDialog } from "./McpServerDialog";
 import { SettingsPageContainer, SettingsRow, SettingsSection } from "./settingsLayout";
 import { useSettingsScope } from "./SettingsScopeContext";
-import { TeamsSettings } from "./TeamsSettings";
 import {
   agentMcpServerList,
   ALL_AGENTS,
@@ -120,10 +119,6 @@ function ToolsSections({ environmentId }: { readonly environmentId: EnvironmentI
   const { scope, groups } = useSettingsScope();
   const navigate = useNavigate();
   const settings = useAtomValue(serverEnvironment.settingsValueAtom(environmentId));
-  const offersTeams = useAtomValue(
-    serverEnvironment.configValueAtom(environmentId),
-    (config) => config?.environment.capabilities.teams === true,
-  );
   // Changing servers and reading other agents' configs both need the providers permission.
   const canManage = useAtomValue(
     serverEnvironment.mcpGatewaySignInStart.permissionAtom(environmentId),
@@ -330,9 +325,6 @@ function ToolsSections({ environmentId }: { readonly environmentId: EnvironmentI
           editDisabledReason={editDisabledReason}
           onImport={servers.importServer}
         />
-      ) : null}
-      {settings !== null && offersTeams ? (
-        <TeamsSettings environmentId={environmentId} settings={settings.teams} />
       ) : null}
       {rememberedApprovals.length > 0 ? (
         <FoldedSettingsSection

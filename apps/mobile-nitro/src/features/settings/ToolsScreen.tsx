@@ -103,20 +103,14 @@ export function ToolsScreen() {
             />
           </EnvironmentMatrix>
         )}
-        {selectedTargets
-          .filter((target) => target.serverConfig.environment.capabilities.teams === true)
-          .map((target) => (
-            <TeamsSection
-              key={`teams:${target.environmentId}`}
-              target={target}
-              title={(title) =>
-                selectedTargets.length > 1
-                  ? m(msg`${{ title }} · ${{ label: target.label }}`)
-                  : title
-              }
-              projectScoped={projectSelected}
-            />
-          ))}
+        {(() => {
+          const teamsTargets = selectedTargets.filter(
+            (target) => target.serverConfig.environment.capabilities.teams === true,
+          );
+          return teamsTargets.length > 0 ? (
+            <TeamsSection key="teams" targets={teamsTargets} projectScoped={projectSelected} />
+          ) : null;
+        })()}
       </SettingsPage>
     </View>
   );

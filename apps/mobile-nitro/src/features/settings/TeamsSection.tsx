@@ -13,14 +13,17 @@ import {
   TEAMS_SKIP_REVIEW_TITLE,
   TEAMS_TITLE,
   teamsAccountAction,
+  teamsAccountMachines,
   teamsAccountNote,
   teamsAccountTitle,
   teamsAlertsNote,
   teamsAlertsSetting,
   teamsMachineReach,
-  teamsPatchTargets,
+  teamsScopePatchTargets,
+  teamsScopeSenders,
+  teamsScopeSummary,
   teamsSenderNote,
-  teamsSenders,
+  type TeamsScopeEnvironment,
   type TeamsSignInState,
 } from "@t3tools/client-runtime/teams-settings";
 import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
@@ -40,11 +43,7 @@ import { environmentPresentations } from "../../state/environments.ts";
 import { formatQueryError } from "../../state/forge.ts";
 import { peerLinkEnvironment } from "../../state/peerLinks.ts";
 import { appAtomRegistry } from "../../state/registry.ts";
-import {
-  readEnvironmentScope,
-  serverEnvironment,
-  useEnvironmentScope,
-} from "../../state/server.ts";
+import { readEnvironmentScope, serverEnvironment } from "../../state/server.ts";
 import { teamsEnvironment } from "../../state/teams.ts";
 import { GroupedRow, GroupedSection } from "../../ui/Grouped.tsx";
 import { chooseOption, promptSecret } from "../../ui/uikit.ts";
@@ -56,21 +55,11 @@ const NO_LINK_NAMES = Atom.make(
 );
 const quiet = { reportFailure: false, reportDefect: false } as const;
 
-function connectedTeamsTargets(
-  environmentId: EnvironmentId,
-  path: "teams.sendFrom" | "teams.sendWithoutReview",
-) {
-  return teamsPatchTargets({
-    environmentId,
-    path,
-    presentations: appAtomRegistry.get(environmentPresentations.presentationsAtom),
-    canWrite: (id) => readEnvironmentScope(id, AuthSettingsWriteScope),
-  });
-}
-
-function useLinkedEnvironments(target: SettingsTarget): ReadonlyMap<EnvironmentId, string> {
+function useLinkedEnvironments(
+  target: SettingsTarget | undefined,
+): ReadonlyMap<EnvironmentId, string> {
   const names = useAtomValue(
-    offersLinkedEnvironments(target.serverConfig)
+    target !== undefined && offersLinkedEnvironments(target.serverConfig)
       ? peerLinkEnvironment.names({ environmentId: target.environmentId, input: {} })
       : NO_LINK_NAMES,
   );
@@ -84,42 +73,70 @@ function useLinkedEnvironments(target: SettingsTarget): ReadonlyMap<EnvironmentI
   });
 }
 
-/** Which machine an environment's agents send Microsoft Teams messages from, and its sign-in. */
+/** Microsoft Teams settings for the environments selected in the top bar. */
 export function TeamsSection(props: {
-  readonly target: SettingsTarget;
-  readonly title: (title: string) => string;
+  readonly targets: ReadonlyArray<SettingsTarget>;
   /** Teams is environment-wide, like the other settings a project can't change. */
   readonly projectScoped: boolean;
 }) {
   const m = useMessages();
-  const { environmentId } = props.target;
-  const { settings, managedPolicy } = props.target.serverConfig;
-  const { sendFrom, sendWithoutReview } = settings.teams;
-  const canWrite = useEnvironmentScope(environmentId, AuthSettingsWriteScope);
   const presentations = useAtomValue(environmentPresentations.presentationsAtom);
   const connectedEnvironments = new Map(
     Array.from(presentations, ([id, { entry }]) => [id, entry.target.label]),
   );
-  const senders = teamsSenders(
+  const environments: ReadonlyArray<TeamsScopeEnvironment> = props.targets.map((target) => ({
+    environmentId: target.environmentId,
+    label: target.label,
+    settings: target.serverConfig.settings.teams,
+    managedPolicy: target.serverConfig.managedPolicy,
+  }));
+  const singleTarget = props.targets.length === 1 ? props.targets[0] : undefined;
+  const single = environments.length === 1 ? environments[0] : undefined;
+  const linkedEnvironments = useLinkedEnvironments(singleTarget);
+  const summary = teamsScopeSummary(environments);
+  const senders = teamsScopeSenders(
     {
-      environmentId,
-      sendFrom,
-      linkedEnvironments: useLinkedEnvironments(props.target),
+      environments,
+      sendFrom: summary.sendFrom,
+      sendFromMixed: summary.sendFromMixed,
+      linkedEnvironments,
       connectedEnvironments,
     },
     m,
   );
-  const sender = senders.find(({ id }) => id === sendFrom)!;
-  const locked = isManagedSettingPath(managedPolicy, "teams.sendFrom");
+  const sender = summary.sendFromMixed
+    ? undefined
+    : senders.find(({ id }) => id === summary.sendFrom);
+  const sendFromTargets = props.projectScoped
+    ? []
+    : teamsScopePatchTargets({
+        environments,
+        path: "teams.sendFrom",
+        canWrite: (id) => readEnvironmentScope(id, AuthSettingsWriteScope),
+      });
+  const skipReviewTargets = props.projectScoped
+    ? []
+    : teamsScopePatchTargets({
+        environments,
+        path: "teams.sendWithoutReview",
+        canWrite: (id) => readEnvironmentScope(id, AuthSettingsWriteScope),
+      });
+  const lockedPolicy =
+    single !== undefined && isManagedSettingPath(single.managedPolicy, "teams.sendFrom")
+      ? single.managedPolicy
+      : null;
 
   const chooseSender = () =>
     void chooseOption(
       m(msg("Send from")),
-      senders.map(({ id, label }) => ({ title: label, selected: id === sendFrom })),
+      senders.map(({ id, label }) => ({
+        title: label,
+        selected: !summary.sendFromMixed && id === summary.sendFrom,
+      })),
     ).then((index) => {
       const next = senders[index];
       if (next === undefined) return;
-      for (const targetId of connectedTeamsTargets(environmentId, "teams.sendFrom")) {
+      for (const targetId of sendFromTargets) {
         void runAtomCommand(appAtomRegistry, serverEnvironment.updateSettings, {
           environmentId: targetId,
           input: { patch: { teams: { sendFrom: next.id } } },
@@ -127,17 +144,36 @@ export function TeamsSection(props: {
       }
     });
 
-  const account = { title: props.title, projectScoped: props.projectScoped };
+  const accountRows = teamsAccountMachines({
+    environments,
+    sendFrom: summary.sendFrom,
+    sendFromMixed: summary.sendFromMixed,
+    senderLabel: sender?.label,
+  });
+  const turnOnEveryInScope = (senderId: EnvironmentId) =>
+    Promise.all(
+      teamsScopePatchTargets({
+        environments,
+        path: "teams.sendFrom",
+        canWrite: (id) => readEnvironmentScope(id, AuthSettingsWriteScope),
+        alsoInclude: senderId,
+      }).map((targetId) =>
+        runAtomCommand(appAtomRegistry, serverEnvironment.updateSettings, {
+          environmentId: targetId,
+          input: { patch: { teams: { sendFrom: senderId } } },
+        }),
+      ),
+    );
   return (
     <View layout={{ gap: SETTINGS_SECTION_GAP }}>
       <GroupedSection
         separated
-        title={props.title(m(TEAMS_TITLE))}
+        title={m(TEAMS_TITLE)}
         footer={[
           m(TEAMS_DESCRIPTION),
-          teamsSenderNote(sender, environmentId, m),
-          ...(locked && managedPolicy
-            ? [m(msg`Managed by ${{ organization: managedPolicy.organization }}.`)]
+          teamsSenderNote({ sender, sendFromMixed: summary.sendFromMixed, environments }, m),
+          ...(lockedPolicy
+            ? [m(msg`Managed by ${{ organization: lockedPolicy.organization }}.`)]
             : props.projectScoped
               ? [m(msg("This applies to the whole environment. Select All projects to change it."))]
               : []),
@@ -146,26 +182,19 @@ export function TeamsSection(props: {
         <GroupedRow
           icon="bubble.left.and.bubble.right"
           title={m(msg("Send from"))}
-          detail={sender.label}
+          detail={summary.sendFromMixed ? m(msg("Mixed")) : (sender?.label ?? m(msg("Off")))}
           chevron
-          disabled={!canWrite || props.projectScoped || locked}
+          disabled={sendFromTargets.length === 0}
           onPress={chooseSender}
         />
-        {sendFrom === null ? null : (
+        {!summary.anyEnabled ? null : (
           <ToggleRow
             title={m(TEAMS_SKIP_REVIEW_TITLE)}
             description={m(TEAMS_SKIP_REVIEW_DESCRIPTION)}
-            value={sendWithoutReview}
-            disabled={
-              !canWrite ||
-              props.projectScoped ||
-              isManagedSettingPath(managedPolicy, "teams.sendWithoutReview")
-            }
+            value={summary.sendWithoutReview}
+            disabled={skipReviewTargets.length === 0}
             onChange={(value) => {
-              for (const targetId of connectedTeamsTargets(
-                environmentId,
-                "teams.sendWithoutReview",
-              )) {
+              for (const targetId of skipReviewTargets) {
                 void runAtomCommand(appAtomRegistry, serverEnvironment.updateSettings, {
                   environmentId: targetId,
                   input: { patch: { teams: { sendWithoutReview: value } } },
@@ -175,28 +204,23 @@ export function TeamsSection(props: {
           />
         )}
       </GroupedSection>
-      {sendFrom !== null && sendFrom !== environmentId ? (
-        <Fragment key={sendFrom}>
+      {accountRows.map((entry) => (
+        <Fragment key={entry.environmentId}>
           <TeamsAccountSection
-            {...account}
-            environmentId={sendFrom}
-            machine={sender.label}
-            chosen
+            environmentId={entry.environmentId}
+            machine={entry.machine}
+            chosen={entry.chosen}
+            projectScoped={props.projectScoped}
+            onTurnOn={() => turnOnEveryInScope(entry.environmentId)}
           />
-          <TeamsAlertsSection {...account} environmentId={sendFrom} chosen />
+          <TeamsAlertsSection
+            environmentId={entry.environmentId}
+            machine={entry.machine}
+            chosen={entry.chosen}
+            projectScoped={props.projectScoped}
+          />
         </Fragment>
-      ) : null}
-      <TeamsAccountSection
-        {...account}
-        environmentId={environmentId}
-        machine={null}
-        chosen={sendFrom === environmentId}
-      />
-      <TeamsAlertsSection
-        {...account}
-        environmentId={environmentId}
-        chosen={sendFrom === environmentId}
-      />
+      ))}
     </View>
   );
 }
@@ -204,14 +228,14 @@ export function TeamsSection(props: {
 /** A machine's Microsoft sign-in, managed over this app's own connection to that machine. */
 function TeamsAccountSection(props: {
   readonly environmentId: EnvironmentId;
-  /** The linked machine's name, or null for the one these settings are for. */
+  /** The machine's name, or null when editing that single machine alone. */
   readonly machine: string | null;
   readonly chosen: boolean;
-  readonly title: (title: string) => string;
   readonly projectScoped: boolean;
+  readonly onTurnOn: () => Promise<unknown>;
 }) {
   const m = useMessages();
-  const { environmentId, machine, chosen } = props;
+  const { environmentId, machine, chosen, onTurnOn } = props;
   const target = { environmentId, input: {} };
   const reach = useAtomValue(
     environmentPresentations.presentationAtom(environmentId),
@@ -228,15 +252,6 @@ function TeamsAccountSection(props: {
   // A machine that no longer sends still shows a sign-in it holds, so it can be removed.
   if (action === null || (machine !== null && reach === "unreachable")) return null;
 
-  const turnOn = () =>
-    Promise.all(
-      connectedTeamsTargets(environmentId, "teams.sendFrom").map((targetId) =>
-        runAtomCommand(appAtomRegistry, serverEnvironment.updateSettings, {
-          environmentId: targetId,
-          input: { patch: { teams: { sendFrom: environmentId } } },
-        }),
-      ),
-    );
   const problem =
     account !== null
       ? undefined
@@ -249,7 +264,7 @@ function TeamsAccountSection(props: {
   return (
     <GroupedSection
       separated
-      title={props.title(teamsAccountTitle({ machine, chosen }, m))}
+      title={teamsAccountTitle({ machine, chosen }, m)}
       problem={problem}
       {...(account === null ? { footer: teamsAccountNote(machine, m) } : {})}
     >
@@ -267,7 +282,7 @@ function TeamsAccountSection(props: {
           title={m(msg("Turn on sending"))}
           subtitle={signedInAs}
           disabled={!canSignIn}
-          onPress={() => void turnOn()}
+          onPress={() => void onTurnOn()}
         />
       ) : action === "cancel" && state.status === "waiting" ? (
         <GroupedRow
@@ -292,7 +307,7 @@ function TeamsAccountSection(props: {
                 runAtomCommand(appAtomRegistry, teamsEnvironment.startSignIn, target, quiet),
               wait: () =>
                 runAtomCommand(appAtomRegistry, teamsEnvironment.waitForSignIn, target, quiet),
-              onSignedIn: reach === "off" ? turnOn : undefined,
+              onSignedIn: reach === "off" ? onTurnOn : undefined,
               setState,
             })
           }
@@ -315,12 +330,12 @@ function TeamsAccountSection(props: {
 /** Whether a machine tells the user in Teams about agents that wait on them, and its webhook. */
 function TeamsAlertsSection(props: {
   readonly environmentId: EnvironmentId;
+  readonly machine: string | null;
   readonly chosen: boolean;
-  readonly title: (title: string) => string;
   readonly projectScoped: boolean;
 }) {
   const m = useMessages();
-  const { environmentId, chosen } = props;
+  const { environmentId, machine, chosen } = props;
   const status = useAtomValue(teamsEnvironment.status({ environmentId, input: {} }));
   const canChange =
     useAtomValue(teamsEnvironment.turnOnAlerts.permissionAtom(environmentId)) &&
@@ -359,7 +374,11 @@ function TeamsAlertsSection(props: {
   return (
     <GroupedSection
       separated
-      title={props.title(m(TEAMS_ALERTS_TITLE))}
+      title={
+        machine !== null
+          ? m(msg`${{ title: m(TEAMS_ALERTS_TITLE) }} · ${{ label: machine }}`)
+          : m(TEAMS_ALERTS_TITLE)
+      }
       problem={!alerts ? problem : undefined}
       footer={teamsAlertsNote({ alerts, chosen, hasDefaultWebhook }, m)}
     >

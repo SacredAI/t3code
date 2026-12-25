@@ -106,20 +106,14 @@ export function SettingsToolsRouteScreen() {
                 }
               />
             </EnvironmentMatrix>
-            {selectedTargets
-              .filter((target) => target.serverConfig.environment.capabilities.teams === true)
-              .map((target) => (
-                <TeamsSection
-                  key={target.environmentId}
-                  target={target}
-                  title={(title) =>
-                    selectedTargets.length > 1
-                      ? gt`${{ title }} · ${{ label: target.label }}`
-                      : title
-                  }
-                  projectScoped={projectSelected}
-                />
-              ))}
+            {(() => {
+              const teamsTargets = selectedTargets.filter(
+                (target) => target.serverConfig.environment.capabilities.teams === true,
+              );
+              return teamsTargets.length > 0 ? (
+                <TeamsSection targets={teamsTargets} projectScoped={projectSelected} />
+              ) : null;
+            })()}
           </>
         )}
       </ScrollView>

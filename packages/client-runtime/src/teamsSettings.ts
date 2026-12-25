@@ -1,7 +1,12 @@
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import { isManagedSettingPath } from "@t3tools/contracts/managedPolicy";
 import type { ServerConfig } from "@t3tools/contracts/server";
-import type { TeamsAccount, TeamsSignInPrompt, TeamsStatus } from "@t3tools/contracts/teams";
+import type {
+  TeamsAccount,
+  TeamsSettings,
+  TeamsSignInPrompt,
+  TeamsStatus,
+} from "@t3tools/contracts/teams";
 import { mSource, msg, type M } from "gt-i18n";
 
 import type { EnvironmentPresentation } from "./connection/presentation.ts";
@@ -23,85 +28,181 @@ export const tagsTeamsChats = (
 ): boolean =>
   config?.environment.capabilities.teams === true && config.settings.teams.sendFrom !== null;
 
+export interface TeamsScopeEnvironment {
+  readonly environmentId: EnvironmentId;
+  readonly label: string;
+  readonly settings: TeamsSettings;
+  readonly managedPolicy: ServerConfig["managedPolicy"];
+}
+
 export interface TeamsSender {
   /** Null turns Teams off. */
   readonly id: EnvironmentId | null;
   readonly label: string;
 }
 
-/** What an environment's agents can send from: nothing, itself, or a machine it links to. */
-export function teamsSenders(
+export interface TeamsScopeSummary {
+  readonly sendFromMixed: boolean;
+  /** The shared sender across every environment in scope, or null when off or mixed. */
+  readonly sendFrom: EnvironmentId | null;
+  readonly anyEnabled: boolean;
+  readonly sendWithoutReview: boolean;
+}
+
+/** Summarizes the Teams settings of the environments currently selected in the settings top bar. */
+export function teamsScopeSummary(
+  environments: ReadonlyArray<TeamsScopeEnvironment>,
+): TeamsScopeSummary {
+  const first = environments[0];
+  if (first === undefined) {
+    return { sendFromMixed: false, sendFrom: null, anyEnabled: false, sendWithoutReview: false };
+  }
+  const sendFromMixed = environments.some(
+    (environment) => environment.settings.sendFrom !== first.settings.sendFrom,
+  );
+  const enabled = environments.filter((environment) => environment.settings.sendFrom !== null);
+  return {
+    sendFromMixed,
+    sendFrom: sendFromMixed ? null : first.settings.sendFrom,
+    anyEnabled: enabled.length > 0,
+    sendWithoutReview:
+      enabled.length > 0 &&
+      enabled.every((environment) => environment.settings.sendWithoutReview === true),
+  };
+}
+
+/**
+ * Candidate senders for the currently scoped environments: Off, every environment in scope, any
+ * linked environments, and a fallback entry if the current value isn't in those lists.
+ */
+export function teamsScopeSenders(
   input: {
-    readonly environmentId: EnvironmentId;
+    readonly environments: ReadonlyArray<TeamsScopeEnvironment>;
     readonly sendFrom: EnvironmentId | null;
-    readonly linkedEnvironments: ReadonlyMap<EnvironmentId, string>;
+    readonly sendFromMixed: boolean;
+    readonly linkedEnvironments?: ReadonlyMap<EnvironmentId, string>;
     readonly connectedEnvironments?: ReadonlyMap<EnvironmentId, string>;
   },
   resolve: M = mSource,
 ): ReadonlyArray<TeamsSender> {
-  const senders: ReadonlyArray<TeamsSender> = [
-    { id: null, label: resolve(msg("Off")) },
-    { id: input.environmentId, label: resolve(msg("This machine")) },
-    ...Array.from(input.linkedEnvironments, ([id, label]) => ({ id, label })),
-  ];
-  // Its link was removed, or the links are still loading.
-  return senders.some(({ id }) => id === input.sendFrom)
-    ? senders
-    : [
-        ...senders,
-        {
-          id: input.sendFrom,
-          label:
-            (input.sendFrom === null
-              ? undefined
-              : input.connectedEnvironments?.get(input.sendFrom)) ??
-            resolve(msg("Another machine")),
-        },
-      ];
+  const single = input.environments.length === 1 ? input.environments[0] : undefined;
+  const seen = new Set<EnvironmentId>();
+  const senders: Array<TeamsSender> = [{ id: null, label: resolve(msg("Off")) }];
+  const add = (id: EnvironmentId, label: string) => {
+    if (seen.has(id)) return;
+    seen.add(id);
+    senders.push({ id, label });
+  };
+  if (single !== undefined) {
+    add(single.environmentId, resolve(msg("This machine")));
+  } else {
+    for (const environment of input.environments) {
+      add(environment.environmentId, environment.label);
+    }
+  }
+  if (input.linkedEnvironments !== undefined) {
+    for (const [id, label] of input.linkedEnvironments) add(id, label);
+  }
+  if (!input.sendFromMixed && input.sendFrom !== null && !seen.has(input.sendFrom)) {
+    add(
+      input.sendFrom,
+      input.connectedEnvironments?.get(input.sendFrom) ?? resolve(msg("Another machine")),
+    );
+  }
+  return senders;
 }
 
 /**
- * Connected environments that receive a Teams setting change: always the edited environment, plus
- * every other connected Teams-capable environment this client can update.
+ * Environments in the current top-bar scope that can receive a Teams setting change, optionally
+ * also including a chosen sender machine (e.g. when signing in turns sending on for it too).
  */
-export function teamsPatchTargets(input: {
-  readonly environmentId: EnvironmentId;
+export function teamsScopePatchTargets(input: {
+  readonly environments: ReadonlyArray<TeamsScopeEnvironment>;
   readonly path: "teams.sendFrom" | "teams.sendWithoutReview";
-  readonly presentations: ReadonlyMap<
-    EnvironmentId,
-    Pick<EnvironmentPresentation, "connection" | "serverConfig">
-  >;
   readonly canWrite: (environmentId: EnvironmentId) => boolean;
+  readonly alsoInclude?: EnvironmentId | undefined;
 }): ReadonlyArray<EnvironmentId> {
-  const targets = new Set<EnvironmentId>([input.environmentId]);
-  for (const [id, presentation] of input.presentations) {
-    if (id === input.environmentId) continue;
-    const config = presentation.connection.phase === "connected" ? presentation.serverConfig : null;
-    if (config?.environment.capabilities.teams !== true) continue;
-    if (!input.canWrite(id)) continue;
-    if (isManagedSettingPath(config.managedPolicy, input.path)) continue;
-    targets.add(id);
+  const targets = new Set<EnvironmentId>();
+  for (const environment of input.environments) {
+    if (!input.canWrite(environment.environmentId)) continue;
+    if (isManagedSettingPath(environment.managedPolicy, input.path)) continue;
+    targets.add(environment.environmentId);
+  }
+  if (input.alsoInclude !== undefined && input.canWrite(input.alsoInclude)) {
+    targets.add(input.alsoInclude);
   }
   return [...targets];
 }
 
 export function teamsSenderNote(
-  sender: TeamsSender,
-  environmentId: EnvironmentId,
+  input: {
+    readonly sender: TeamsSender | undefined;
+    readonly sendFromMixed: boolean;
+    readonly environments: ReadonlyArray<TeamsScopeEnvironment>;
+  },
   resolve: M = mSource,
 ): string {
-  if (sender.id === null) {
-    return resolve(msg("Agents on your connected machines can't use Teams."));
+  if (input.sendFromMixed) {
+    return resolve(
+      msg("Different machines send from different accounts. Pick one to apply it to this scope."),
+    );
   }
-  return sender.id === environmentId
+  const single = input.environments.length === 1 ? input.environments[0] : undefined;
+  if (input.sender === undefined || input.sender.id === null) {
+    return single !== undefined
+      ? resolve(msg("Agents here can't use Teams."))
+      : resolve(msg("Agents on these machines can't use Teams."));
+  }
+  if (single !== undefined && input.sender.id === single.environmentId) {
+    return resolve(msg("Machines linked to this one with full access can send from it too."));
+  }
+  return single !== undefined
     ? resolve(
-        msg(
-          "Applies to all connected machines. Linked machines with full access can send from this one too.",
-        ),
+        msg`Needs a Teams sign-in on ${{ machine: input.sender.label }} and a full-access link to it from this machine.`,
       )
     : resolve(
-        msg`Applies to all connected machines. Needs a Teams sign-in on ${{ machine: sender.label }} and a full-access link to it.`,
+        msg`Needs a Teams sign-in on ${{ machine: input.sender.label }} and a full-access link to it from each other machine.`,
       );
+}
+
+/** Machines whose Microsoft account and alerts rows should be rendered for this scope. */
+export function teamsAccountMachines(input: {
+  readonly environments: ReadonlyArray<TeamsScopeEnvironment>;
+  readonly sendFrom: EnvironmentId | null;
+  readonly sendFromMixed: boolean;
+  readonly senderLabel: string | undefined;
+}): ReadonlyArray<{
+  readonly environmentId: EnvironmentId;
+  readonly machine: string | null;
+  readonly chosen: boolean;
+}> {
+  const single = input.environments.length === 1 ? input.environments[0] : undefined;
+  const rows: Array<{
+    readonly environmentId: EnvironmentId;
+    readonly machine: string | null;
+    readonly chosen: boolean;
+  }> = [];
+  const seen = new Set<EnvironmentId>();
+  if (!input.sendFromMixed && input.sendFrom !== null) {
+    seen.add(input.sendFrom);
+    const isSelf = single !== undefined && single.environmentId === input.sendFrom;
+    const inScope = input.environments.find((env) => env.environmentId === input.sendFrom);
+    rows.push({
+      environmentId: input.sendFrom,
+      machine: isSelf ? null : (inScope?.label ?? input.senderLabel ?? null),
+      chosen: true,
+    });
+  }
+  for (const environment of input.environments) {
+    if (seen.has(environment.environmentId)) continue;
+    seen.add(environment.environmentId);
+    rows.push({
+      environmentId: environment.environmentId,
+      machine: single !== undefined ? null : environment.label,
+      chosen: false,
+    });
+  }
+  return rows;
 }
 
 export type TeamsSignInState =
@@ -138,7 +239,7 @@ export function teamsAccountAction(input: {
   return input.chosen && input.reach === "off" && !waiting ? "turn-on" : "sign-out";
 }
 
-/** `machine` names a linked machine; null is the one these settings are for. */
+/** `machine` names a specific machine; null is the single machine these settings are for. */
 export function teamsAccountTitle(
   input: { readonly machine: string | null; readonly chosen: boolean },
   resolve: M = mSource,
