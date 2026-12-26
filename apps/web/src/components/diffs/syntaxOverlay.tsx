@@ -1,5 +1,5 @@
 import { useAtomValue } from "@effect/atom-react";
-import type { FileDiffMetadata } from "@pierre/diffs";
+import type { CodeViewItem, FileDiffMetadata, PostRenderPhase } from "@pierre/diffs";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type { PullRequestRef } from "@t3tools/contracts/pullRequest";
@@ -9,10 +9,12 @@ import type {
   ReviewSyntaxOverlay,
 } from "@t3tools/contracts/review";
 import * as Cause from "effect/Cause";
+import type * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Atom from "effect/reactivity/Atom";
 import { useGT, useMessages } from "gt-react";
 import { InfoIcon, TriangleAlertIcon } from "lucide-react";
 
+import { useStableCallback } from "~/hooks/useStableCallback";
 import { resolveFileDiffPath } from "~/lib/diffRendering";
 import { pullRequestEnvironment } from "~/state/pullRequests";
 import { reviewEnvironment } from "~/state/review";
@@ -45,9 +47,33 @@ const overlaysAtom = Atom.family((key: string) => {
   );
 });
 
-/** Syntax overlays by file path. */
 export function useSyntaxOverlays(queries: ReadonlyArray<readonly [string, SyntaxOverlayQuery]>) {
-  return useAtomValue(overlaysAtom(JSON.stringify(queries)));
+  const overlays = useAtomValue(overlaysAtom(JSON.stringify(queries)));
+  const onPostRender = useStableCallback(
+    (container: HTMLElement, phase: PostRenderPhase, item: CodeViewItem<unknown>) => {
+      const result =
+        phase !== "unmount" && item.type === "diff"
+          ? overlays.get(resolveFileDiffPath(item.fileDiff))
+          : undefined;
+      applySyntaxOverlay(
+        container,
+        result?._tag === "Success" && result.value._tag === "ready" ? result.value : undefined,
+      );
+    },
+  );
+  return {
+    onPostRender,
+    css: SYNTAX_OVERLAY_CSS,
+    renderBadge: (file: FileDiffMetadata) => (
+      <SyntaxOverlayBadge result={overlays.get(resolveFileDiffPath(file))} />
+    ),
+    // Redraw a file already on screen when its overlay arrives.
+    key: (path: string) => {
+      const result = overlays.get(path);
+      if (result === undefined || result._tag === "Initial") return "";
+      return result._tag === "Failure" ? "failure" : result.value._tag;
+    },
+  };
 }
 
 /** The paths a syntax diff compares, or null when one side is missing or has no patch yet. */
@@ -124,26 +150,11 @@ export function pullRequestSyntaxOverlayQueries({
 
 export type SyntaxOverlays = ReturnType<typeof useSyntaxOverlays>;
 
-export function readySyntaxOverlay(
-  overlays: SyntaxOverlays,
-  path: string,
-): ReadyOverlay | undefined {
-  const result = overlays.get(path);
-  return result?._tag === "Success" && result.value._tag === "ready" ? result.value : undefined;
-}
-
-/** Changes to it redraw the file, so the overlay reaches files already on screen. */
-export function syntaxOverlayKey(overlays: SyntaxOverlays, path: string): string {
-  const result = overlays.get(path);
-  if (result === undefined || result._tag === "Initial") return "";
-  return result._tag === "Failure" ? "failure" : result.value._tag;
-}
-
 const HIGHLIGHT_NAMES = { old: "t3-syntax-deletion", new: "t3-syntax-addition" } as const;
 const ROW_TYPES = { old: "change-deletion", new: "change-addition" } as const;
 
 /** Goes in the diff's shadow root, where the highlighted text lives. */
-export const SYNTAX_OVERLAY_CSS = `
+const SYNTAX_OVERLAY_CSS = `
 ::highlight(${HIGHLIGHT_NAMES.new}) {
   background-color: var(--diffs-bg-addition-emphasis);
 }
@@ -188,7 +199,7 @@ function textRange(row: Element, start: number, end: number): Range | null {
  * Marks only the tokens that changed and dims lines that only moved. Containers are reused across
  * files, so every render first clears what the last file left.
  */
-export function applySyntaxOverlay(fileContainer: HTMLElement, overlay: ReadyOverlay | undefined) {
+function applySyntaxOverlay(fileContainer: HTMLElement, overlay: ReadyOverlay | undefined) {
   fileContainer.toggleAttribute("data-syntax-overlay", overlay !== undefined);
   const root = fileContainer.shadowRoot;
   if (root === null) return;
@@ -236,7 +247,11 @@ export function applySyntaxOverlay(fileContainer: HTMLElement, overlay: ReadyOve
   appliedRanges.set(fileContainer, ranges);
 }
 
-export function SyntaxOverlayBadge({ result }: { result: ReturnType<SyntaxOverlays["get"]> }) {
+function SyntaxOverlayBadge({
+  result,
+}: {
+  result: AsyncResult.AsyncResult<ReviewSyntaxOverlay, unknown> | undefined;
+}) {
   const gt = useGT();
   const m = useMessages();
   if (result === undefined || result._tag === "Initial") return null;

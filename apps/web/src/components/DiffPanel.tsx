@@ -1,12 +1,7 @@
 import { T, useGT, useMessages, Var, plural, part } from "gt-react";
 import { RefreshIcon } from "~/components/ui/refresh-icon";
 import { RegistryContext, useAtomValue } from "@effect/atom-react";
-import type {
-  CodeViewItem,
-  FileDiffContentsLoader,
-  FileDiffMetadata,
-  PostRenderPhase,
-} from "@pierre/diffs";
+import type { FileDiffContentsLoader, FileDiffMetadata } from "@pierre/diffs";
 import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
@@ -164,15 +159,7 @@ import {
 } from "@t3tools/client-runtime/state/thread-repositories";
 import { useOpenLink } from "../browser/useOpenLink";
 
-import {
-  applySyntaxOverlay,
-  readySyntaxOverlay,
-  reviewSyntaxOverlayQueries,
-  SYNTAX_OVERLAY_CSS,
-  SyntaxOverlayBadge,
-  syntaxOverlayKey,
-  useSyntaxOverlays,
-} from "./diffs/syntaxOverlay";
+import { reviewSyntaxOverlayQueries, useSyntaxOverlays } from "./diffs/syntaxOverlay";
 import { useBranchCommits } from "./diffs/useBranchCommits";
 
 type DiffThemeType = "light" | "dark";
@@ -1169,7 +1156,6 @@ export default function DiffPanel({
     fileVersion,
     collapsed:
       collapsedDiffFileKeys.has(fileKey) || fileDiff.cacheKey?.endsWith(":pending") === true,
-    decorationKey: syntaxOverlayKey(syntaxOverlays, resolveFileDiffPath(fileDiff)),
   }));
   const pendingFiles = renderableFiles.filter(
     (file) => file.cacheKey?.endsWith(":pending") && isFileShown(file),
@@ -1201,22 +1187,6 @@ export default function DiffPanel({
     codeViewScroll.flushAfterRender();
     codeViewReveal.flush();
   });
-  const postRenderCodeView = useStableCallback(
-    (
-      fileContainer: HTMLElement,
-      _instance: object,
-      phase: PostRenderPhase,
-      { item }: { item: CodeViewItem<unknown> },
-    ) => {
-      flushCodeView();
-      applySyntaxOverlay(
-        fileContainer,
-        phase !== "unmount" && item.type === "diff"
-          ? readySyntaxOverlay(syntaxOverlays, resolveFileDiffPath(item.fileDiff))
-          : undefined,
-      );
-    },
-  );
   const revealDiffFile = (filePath: string) => {
     const index = renderableFileEntries.findIndex(
       (candidate) => resolveFileDiffPath(candidate.fileDiff) === filePath,
@@ -2319,6 +2289,7 @@ export default function DiffPanel({
                   }}
                 >
                   <AnnotatableCodeView
+                    syntaxOverlays={syntaxOverlays}
                     key={collapseScopeKey ?? reviewSectionId}
                     environmentId={activeThread?.environmentId}
                     projectId={activeThread?.projectId}
@@ -2336,26 +2307,20 @@ export default function DiffPanel({
                       const path = resolveFileDiffPath(fileDiff);
                       const state = fileStates.get(path);
                       return (
-                        <>
-                          <DiffFileHeaderSuffix
-                            filePath={path}
-                            workspaceRoot={activeCwd}
-                            hasStat={fileStats.has(path)}
-                            error={state?.error ?? false}
-                            truncated={state?.truncated ?? false}
-                            onRetry={retry}
-                          />
-                          <SyntaxOverlayBadge result={syntaxOverlays.get(path)} />
-                        </>
+                        <DiffFileHeaderSuffix
+                          filePath={path}
+                          workspaceRoot={activeCwd}
+                          hasStat={fileStats.has(path)}
+                          error={state?.error ?? false}
+                          truncated={state?.truncated ?? false}
+                          onRetry={retry}
+                        />
                       );
                     }}
-                    unsafeCSSExtra={
-                      lazySource
-                        ? `[data-additions-count], [data-deletions-count] { display: none; }${SYNTAX_OVERLAY_CSS}`
-                        : SYNTAX_OVERLAY_CSS
-                    }
                     {...(lazySource
                       ? {
+                          unsafeCSSExtra:
+                            "[data-additions-count], [data-deletions-count] { display: none; }",
                           renderHeaderMetadata: (fileDiff: FileDiffMetadata) => {
                             const path = resolveFileDiffPath(fileDiff);
                             const stat = repeatedStatPaths.has(path)
@@ -2395,7 +2360,7 @@ export default function DiffPanel({
                       preferredHighlighter: PREFERRED_HIGHLIGHTER,
                       themeType: resolvedTheme as DiffThemeType,
                       stickyHeaders: true,
-                      onPostRender: postRenderCodeView,
+                      onPostRender: flushCodeView,
                       ...(currentLoadDiffFiles ? { loadDiffFiles } : {}),
                     }}
                   />

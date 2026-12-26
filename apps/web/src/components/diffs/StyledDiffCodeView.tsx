@@ -18,6 +18,9 @@ import { DiffWorkerPoolProvider } from "../DiffWorkerPoolProvider";
 import { isScopedSelectAllEvent } from "../files/fileSurfaceChrome";
 import { isEditableOrSearchTarget } from "../files/sourceSelection";
 
+import type { CodeViewItem } from "@pierre/diffs";
+import type { SyntaxOverlays } from "./syntaxOverlay";
+
 export const DIFF_VIEW_UNSAFE_CSS = diffThemeCss + "\n" + styledDiffCodeViewCss;
 
 const codeViewCss = DIFF_VIEW_UNSAFE_CSS + "\n" + diffLineLabelsCss;
@@ -64,6 +67,7 @@ type StyledDiffCodeViewProps<LAnnotation> = (
   readonly options?: StyledDiffCodeViewOptions<LAnnotation>;
   readonly viewerRef?: Ref<CodeViewHandle<LAnnotation, undefined>>;
   readonly unsafeCSSExtra?: string;
+  readonly syntaxOverlays?: SyntaxOverlays | undefined;
 };
 
 export function StyledDiffCodeView<LAnnotation = undefined>({
@@ -71,8 +75,13 @@ export function StyledDiffCodeView<LAnnotation = undefined>({
   viewerRef,
   className,
   unsafeCSSExtra,
+  syntaxOverlays,
   ...props
 }: StyledDiffCodeViewProps<LAnnotation>) {
+  const applyOverlay = syntaxOverlays?.onPostRender;
+  const extraCSS = syntaxOverlays
+    ? (unsafeCSSExtra ?? "") + "\n" + syntaxOverlays.css
+    : unsafeCSSExtra;
   const gt = useGT();
   const removed = gt({ context: "diff line, read by screen readers" })`Removed`;
   const added = gt({ context: "diff line, read by screen readers" })`Added`;
@@ -94,6 +103,14 @@ export function StyledDiffCodeView<LAnnotation = undefined>({
       <DiffWorkerPoolProvider>
         <CodeView<LAnnotation>
           {...props}
+          {...(syntaxOverlays && {
+            renderHeaderFilenameSuffix: (item: CodeViewItem<LAnnotation>) => (
+              <>
+                {props.renderHeaderFilenameSuffix?.(item)}
+                {item.type === "diff" && syntaxOverlays.renderBadge(item.fileDiff)}
+              </>
+            ),
+          })}
           style={{
             ...props.style,
             ["--diff-removed-label" as string]: JSON.stringify(removed),
@@ -107,12 +124,14 @@ export function StyledDiffCodeView<LAnnotation = undefined>({
           }
           options={{
             ...options,
-            onPostRender: (container, instance, phase, ...rest) => {
+            onPostRender: (container, instance, phase, context) => {
               noteLongLines(container);
               if ("fileDiff" in instance) selection.onPostRender(container, instance, phase);
-              return onPostRender?.(container, instance, phase, ...rest);
+              const result = onPostRender?.(container, instance, phase, context);
+              applyOverlay?.(container, phase, context.item);
+              return result;
             },
-            unsafeCSS: unsafeCSSExtra ? codeViewCss + "\n" + unsafeCSSExtra : codeViewCss,
+            unsafeCSS: extraCSS ? codeViewCss + "\n" + extraCSS : codeViewCss,
             itemMetrics: {
               diffHeaderHeight: 32,
               hunkSeparatorHeight: 24,

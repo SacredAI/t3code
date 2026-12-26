@@ -19,7 +19,6 @@ import type {
   CodeViewItem,
   DiffLineAnnotation,
   FileDiffMetadata,
-  PostRenderPhase,
   SelectedLineRange,
 } from "@pierre/diffs";
 import type { CodeViewAnnotationArgs, CodeViewDiffItem, CodeViewHandle } from "@pierre/diffs/react";
@@ -172,15 +171,7 @@ import { changeRequestTermKind } from "./changeRequestTerm";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 import { TooltipPath } from "../ui/tooltip";
 
-import {
-  applySyntaxOverlay,
-  pullRequestSyntaxOverlayQueries,
-  readySyntaxOverlay,
-  SYNTAX_OVERLAY_CSS,
-  SyntaxOverlayBadge,
-  syntaxOverlayKey,
-  useSyntaxOverlays,
-} from "../diffs/syntaxOverlay";
+import { pullRequestSyntaxOverlayQueries, useSyntaxOverlays } from "../diffs/syntaxOverlay";
 
 interface ReviewAnnotationGroup {
   readonly threads: ReadonlyArray<PullRequestReviewThread>;
@@ -1117,7 +1108,7 @@ function PullRequestCodeTab({
         deletions,
         // The overlay key redraws a file on screen when its overlay arrives.
         version: fnv1a32(
-          `${collapsed ? "1" : "0"}:${viewedMark}:${additions}:${deletions}:${annotationsVersion}:${syntaxOverlayKey(syntaxOverlays, path)}`,
+          `${collapsed ? "1" : "0"}:${viewedMark}:${additions}:${deletions}:${annotationsVersion}:${syntaxOverlays.key(path)}`,
         ),
       };
     },
@@ -1346,29 +1337,16 @@ function PullRequestCodeTab({
       (range: SelectedLineRange | null, context: { item: CodeViewItem<ReviewAnnotationGroup> }) =>
         beginComment(range, context, true),
     ),
-    onPostRender: useStableCallback(
-      (
-        fileContainer: HTMLElement,
-        instance: object,
-        phase: PostRenderPhase,
-        { item }: { item: CodeViewItem<ReviewAnnotationGroup> },
-      ) => {
-        codeViewScroll.flushAfterRender();
-        codeViewReveal.flush();
-        // Containers are reused across files, so the flag is set or cleared on every render.
-        fileContainer.toggleAttribute(
-          "data-cut-lines",
-          "fileDiff" in instance && cutFiles.has(instance.fileDiff),
-        );
-        if (withheldFiles.size > 0) markCutLineNotes(fileContainer);
-        applySyntaxOverlay(
-          fileContainer,
-          phase !== "unmount" && item.type === "diff"
-            ? readySyntaxOverlay(syntaxOverlays, resolveFileDiffPath(item.fileDiff))
-            : undefined,
-        );
-      },
-    ),
+    onPostRender: useStableCallback((fileContainer: HTMLElement, instance: object) => {
+      codeViewScroll.flushAfterRender();
+      codeViewReveal.flush();
+      // Containers are reused across files, so the flag is set or cleared on every render.
+      fileContainer.toggleAttribute(
+        "data-cut-lines",
+        "fileDiff" in instance && cutFiles.has(instance.fileDiff),
+      );
+      if (withheldFiles.size > 0) markCutLineNotes(fileContainer);
+    }),
     onItemCollapsedChange: useStableCallback(
       (
         _item: CodeViewItem<ReviewAnnotationGroup>,
@@ -2255,6 +2233,7 @@ function PullRequestCodeTab({
         >
           {/* The viewer must own its scroll element to position virtual rows within it. */}
           <StyledDiffCodeView<ReviewAnnotationGroup>
+            syntaxOverlays={syntaxOverlays}
             className="@container h-full overflow-auto [scrollbar-gutter:stable]"
             containerRef={(node) => {
               // Pierre sets tabIndex -1 on this root and forwards no data attributes.
@@ -2270,15 +2249,8 @@ function PullRequestCodeTab({
             renderCodeViewFooter={renderCodeViewFooter}
             renderHeaderPrefix={renderHeaderPrefix}
             renderHeaderMetadata={renderHeaderMetadata}
-            renderHeaderFilenameSuffix={(item) =>
-              item.type === "diff" ? (
-                <SyntaxOverlayBadge
-                  result={syntaxOverlays.get(resolveFileDiffPath(item.fileDiff))}
-                />
-              ) : null
-            }
             renderAnnotation={renderAnnotation}
-            unsafeCSSExtra={`${pullRequestCodeTabCss}\n${SYNTAX_OVERLAY_CSS}`}
+            unsafeCSSExtra={pullRequestCodeTabCss}
           />
         </div>
         {fileTreeOpen ? (
