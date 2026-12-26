@@ -13,7 +13,7 @@ import * as SqlClient from "effect/sql/SqlClient";
 import { commandHash, failed } from "./LayoutCommandApprovals.ts";
 
 /**
- * Records and withdraws approvals of a project's `worktreeLayout` commands. An approval lets the
+ * Records and withdraws approvals of a project's layout commands and agent hooks. An approval lets the
  * server run that text, so only a person may give one: nothing an agent can call imports this.
  */
 export class LayoutCommandApprovalWrites extends Context.Service<
@@ -22,7 +22,7 @@ export class LayoutCommandApprovalWrites extends Context.Service<
     /** `command` is the text the person was shown; null withdraws the approval. */
     readonly set: (input: {
       readonly projectId: ProjectId;
-      readonly kind: WorktreeLayoutCommandKind;
+      readonly kind: WorktreeLayoutCommandKind | "agentHooks";
       readonly command: string | null;
     }) => Effect.Effect<void, TaskFolderError>;
   }

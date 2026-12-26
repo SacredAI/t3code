@@ -26,6 +26,7 @@ export interface CapturedTurn {
   readonly threadId: ThreadId;
   readonly providerThreadId: ProviderThreadId;
   readonly text: string;
+  readonly afterToolUse?: Effect.Effect<string>;
 }
 
 const driver = ProviderDriverKind.make("codex");
@@ -188,6 +189,7 @@ export const makeCapturingCodexAdapter = (
                   threadId: turnInput.threadId,
                   providerThreadId: turnInput.providerThread.id,
                   text: turnInput.message.text,
+                  ...(turnInput.afterToolUse ? { afterToolUse: turnInput.afterToolUse } : {}),
                 },
               ]);
               if (options.holdTurn !== undefined) {

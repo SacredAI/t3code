@@ -105,6 +105,7 @@ import { canSuggestPrompt } from "@t3tools/provider-core/server/promptSuggestion
 import * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
 import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
 import { restartSteerPrompt } from "./restartSteerPrompt.ts";
+import { ProjectAgentHooks } from "./ProjectAgentHooks.ts";
 import * as ProjectStore from "./ProjectStore.ts";
 import * as ProjectionStore from "./ProjectionStore.ts";
 import { unsentManualContinuationSource } from "@t3tools/shared/orchestrationV2ManualContinuation";
@@ -258,6 +259,7 @@ export const findBaselineSourceOrdinal = Effect.fn("findBaselineSourceOrdinal")(
   return undefined;
 });
 
+const BACKGROUND_COMPACTION_SIGNAL = "background-compaction";
 const CUT_TURN_SETTLED = "cut-turn-settled";
 const RETRY_ADMISSION = "retry-admission";
 
@@ -476,6 +478,7 @@ export const layer: Layer.Layer<
   | GitWorkflowService.GitWorkflowService
   | ProjectService.ProjectService
   | ProjectStore.ProjectStoreV2
+  | ProjectAgentHooks
   | ProjectSetupScriptRunner.ProjectSetupScriptRunner
   | ProviderAuthService.ProviderAuthService
   | ProjectionStore.ProjectionStoreV2
@@ -497,6 +500,7 @@ export const layer: Layer.Layer<
     const gitWorkflow = yield* GitWorkflowService.GitWorkflowService;
     const path = yield* Path.Path;
     const projects = yield* ProjectStore.ProjectStoreV2;
+    const agentHooks = yield* ProjectAgentHooks;
     const setupScripts = yield* ProjectSetupScriptRunner.ProjectSetupScriptRunner;
     // Optional so the orchestration core keeps running without the provider registry in tests.
     const providerRegistry = yield* Effect.serviceOption(ProviderRegistry.ProviderRegistry);
@@ -943,7 +947,7 @@ export const layer: Layer.Layer<
           driver: input.driver,
           ...backgroundCompactionTokenCounts(compaction, usageByRun.at(-1)),
         };
-        const signal = "background-compaction";
+        const signal = BACKGROUND_COMPACTION_SIGNAL;
         // The copy holds everything the source session did, so history delivered to the source
         // stays delivered; otherwise a missed run's retry would be sent into the copy again.
         const copyNativeThreadId = applied.nativeThreadRef.nativeId;
@@ -2117,7 +2121,58 @@ export const layer: Layer.Layer<
             pullRequests: projection.thread.pullRequests,
             compactionMessageIds: compactionMessageIds(),
           });
+      const hooks =
+        slashCommand ||
+        goalCommand ||
+        isProviderCommand(providerMessage) ||
+        (manualResume && unsentResumeMessage === undefined) ||
+        run.restartContinuationOfRunId !== undefined ||
+        attempt.reason === "steering_restart"
+          ? undefined
+          : yield* agentHooks.prepare(
+              projection.thread,
+              Effect.gen(function* () {
+                if (run.freshContext || opensThread || !providerThread.nativeThreadRef) return true;
+                const lastPrompt = projection.runs.findLast(
+                  (source) =>
+                    source.ordinal < followUp.ordinal &&
+                    source.providerThreadId === providerThread.id &&
+                    source.status !== "rolled_back" &&
+                    deliveredRunIds().has(source.id) &&
+                    !slashCommandMessageIds.has(source.userMessageId),
+                );
+                if (!lastPrompt) return true;
+                const { turnItems } = yield* projectionStore.getThreadRecords(
+                  run.threadId,
+                  ["turnItems"],
+                  {
+                    turnItemTypes: ["compaction"],
+                    turnItemStatuses: ["completed"],
+                    turnItemRunIds: projection.runs
+                      .filter(
+                        (source) =>
+                          source.ordinal >= lastPrompt.ordinal &&
+                          source.ordinal <= run.ordinal &&
+                          source.providerThreadId === providerThread.id &&
+                          source.status !== "rolled_back",
+                      )
+                      .map((source) => source.id),
+                  },
+                );
+                // A background compaction attached to the previous prompt happened before it.
+                const alreadyBriefed = idAllocator.derive.runSignalTurnItem({
+                  runId: lastPrompt.id,
+                  signal: BACKGROUND_COMPACTION_SIGNAL,
+                });
+                return turnItems.some(
+                  (item) =>
+                    item.id !== alreadyBriefed &&
+                    (item.providerThreadId === null || item.providerThreadId === providerThread.id),
+                );
+              }),
+            );
       const turnContext = [
+        hooks?.context ?? "",
         !compactionMessageIds().has(run.userMessageId) &&
         previousTurnInterruptedOnFailure({ run, runs: projection.runs, providerTurns })
           ? SERVER_FAILURE_INTERRUPT_NOTE
@@ -3533,6 +3588,7 @@ export const layer: Layer.Layer<
                     ? {}
                     : { inlineContextLength: text.length - userText.length }),
                   ...(delivery.inlineHandoffs.length === 0 ? {} : { onPromptOffer }),
+                  ...(hooks?.afterToolUse ? { afterToolUse: hooks.afterToolUse } : {}),
                 });
           yield* operation.pipe(
             // Clear pending handoff markers for refused prompts so the next turn retains the native session.

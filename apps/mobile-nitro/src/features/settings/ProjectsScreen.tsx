@@ -1,3 +1,5 @@
+import { agentHookCopy } from "@t3tools/client-runtime/state/filesystem";
+import { filesystemEnvironment } from "../../state/filesystem.ts";
 import { useAtomValue } from "@effect/atom-react";
 import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
 import {
@@ -273,6 +275,22 @@ function ProjectOverview(props: { readonly group: ProjectGroup<EnvironmentProjec
   const labelOf = (project: EnvironmentProject) =>
     presentations.get(project.environmentId)?.entry.target.label ?? null;
   const connected = (project: EnvironmentProject) => isConnected(presentations, project);
+  const [savingHooks, setSavingHooks] = useState(false);
+  const [hookError, setHookError] = useState("");
+  const hookGroups = useAtomValue(
+    filesystemEnvironment.agentHookGroups(
+      members.filter(connected).map((member) => ({
+        ...member,
+        environmentLabel: labelOf(member),
+      })),
+    ),
+  );
+  const saveHooks = async (group: (typeof hookGroups)[number]) => {
+    setSavingHooks(true);
+    setHookError(await filesystemEnvironment.setAgentHooks(appAtomRegistry, group));
+    setSavingHooks(false);
+  };
+
   const canOrganize = members.every(
     (member) =>
       connected(member) &&
@@ -402,6 +420,18 @@ function ProjectOverview(props: { readonly group: ProjectGroup<EnvironmentProjec
           }
         />
       ))}
+      {hookGroups.map((hooks) => (
+        <GroupedSection key={hooks.key} title={m(agentHookCopy.title)}>
+          <TextBlock lines={[m(agentHookCopy.explanation), hooks.checkouts, hooks.preview]} />
+          <ActionRow
+            icon={hooks.approved ? "xmark.circle" : "checkmark.circle"}
+            title={m(hooks.approved ? agentHookCopy.revoke : agentHookCopy.approve)}
+            disabled={!hooks.permitted || savingHooks}
+            onPress={() => void saveHooks(hooks)}
+          />
+        </GroupedSection>
+      ))}
+      {hookError ? <Note tone="danger">{`${m(agentHookCopy.failed)}\n${hookError}`}</Note> : null}
       <GroupedSection>
         <ConfirmRow
           icon="trash"

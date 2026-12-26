@@ -1,3 +1,7 @@
+import { agentHookCopy } from "@t3tools/client-runtime/state/filesystem";
+import { useAtomValue } from "@effect/atom-react";
+import { appAtomRegistry } from "../../rpc/atomRegistry";
+import { filesystemEnvironment } from "../../state/filesystem";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { useComposerMenuState } from "../chat/useComposerMenuState";
 
@@ -268,6 +272,23 @@ function ProjectDetail({
   const environmentById = new Map(
     environments.map((environment) => [environment.environmentId, environment]),
   );
+  const m = useMessages();
+  const [savingHooks, setSavingHooks] = useState(false);
+  const [hookError, setHookError] = useState("");
+  const hookGroups = useAtomValue(
+    filesystemEnvironment.agentHookGroups(
+      group.memberProjects.filter(
+        (member) =>
+          !member.isScratch &&
+          environmentById.get(member.environmentId)?.connection.phase === "connected",
+      ),
+    ),
+  );
+  const saveHooks = async (group: (typeof hookGroups)[number]) => {
+    setSavingHooks(true);
+    setHookError(await filesystemEnvironment.setAgentHooks(appAtomRegistry, group));
+    setSavingHooks(false);
+  };
   const editableIds = useEnvironmentsWithScope(allMembers, AuthOrchestrationOperateScope);
   const canEditGroup = group.memberProjects.every((member) =>
     editableIds.has(member.environmentId),
@@ -623,6 +644,49 @@ function ProjectDetail({
         <ProjectActionsSettings />
         <ProjectRepositoriesSettings members={group.memberProjects} />
         <ProjectWorktreeLayoutSettings members={group.memberProjects} />
+        {hookGroups.length > 0 || hookError ? (
+          <SettingsSection
+            title={m(agentHookCopy.title)}
+            description={m(agentHookCopy.explanation)}
+          >
+            {hookGroups.map((hooks) => (
+              <SettingsRow
+                key={hooks.key}
+                title={
+                  <span dir="ltr" className="whitespace-pre-wrap wrap-anywhere">
+                    {hooks.checkouts}
+                  </span>
+                }
+                description={hooks.approved ? gt`Approved` : gt`Needs approval`}
+                control={
+                  <Button
+                    size="xs"
+                    variant={hooks.approved ? "ghost" : "outline"}
+                    disabled={!hooks.permitted || savingHooks}
+                    onClick={() => void saveHooks(hooks)}
+                  >
+                    {m(hooks.approved ? agentHookCopy.revoke : agentHookCopy.approve)}
+                  </Button>
+                }
+              >
+                <pre
+                  dir="ltr"
+                  className="mb-2 whitespace-pre-wrap wrap-anywhere rounded-md border bg-muted/40 px-3 py-2 font-mono text-xs"
+                >
+                  {hooks.preview}
+                </pre>
+              </SettingsRow>
+            ))}
+            {hookError ? (
+              <p
+                role="alert"
+                className="whitespace-pre-wrap px-3 py-2 text-xs text-warning-foreground"
+              >
+                {`${m(agentHookCopy.failed)}\n${hookError}`}
+              </p>
+            ) : null}
+          </SettingsSection>
+        ) : null}
         {checkoutChoices}
         <SettingsSection title={gt`Danger`}>
           <SettingsRow

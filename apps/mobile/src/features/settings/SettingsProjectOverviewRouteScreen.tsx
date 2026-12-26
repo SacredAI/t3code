@@ -1,3 +1,6 @@
+import { agentHookCopy } from "@t3tools/client-runtime/state/filesystem";
+import { useAtomValue } from "@effect/atom-react";
+import { filesystemEnvironment } from "../../state/filesystem";
 import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
 import { useMessages, T, useGT, plural, part } from "gt-react-native";
 import { ScreenScrollView as ScrollView } from "../../components/ui/ScreenScrollView";
@@ -150,6 +153,23 @@ function ProjectOverviewContent(props: {
   const m = useMessages();
   const gt = useGT();
   const { isRemoving, setIsRemoving, startRemoval, finishRemoval } = props;
+  const [savingHooks, setSavingHooks] = useState(false);
+  const [hookError, setHookError] = useState("");
+  const hookGroups = useAtomValue(
+    filesystemEnvironment.agentHookGroups(
+      props.members.map((member) => ({
+        ...member,
+        environmentLabel:
+          props.environments.find((entry) => entry.environmentId === member.environmentId)?.label ??
+          null,
+      })),
+    ),
+  );
+  const saveHooks = async (group: (typeof hookGroups)[number]) => {
+    setSavingHooks(true);
+    setHookError(await filesystemEnvironment.setAgentHooks(appAtomRegistry, group));
+    setSavingHooks(false);
+  };
   const representative = props.members[0]!;
   const displayName = deriveProjectGroupLabel({
     groupKey: props.group.key,
@@ -468,6 +488,27 @@ function ProjectOverviewContent(props: {
           />
         );
       })}
+      {hookGroups.map((hooks) => (
+        <SettingsSection key={hooks.key} title={m(agentHookCopy.title)}>
+          <View className="gap-2 px-4 py-3">
+            <Text textRole="footnote">{m(agentHookCopy.explanation)}</Text>
+            <Text>{hooks.checkouts}</Text>
+            <Text textRole="footnote" className="font-mono">
+              {hooks.preview}
+            </Text>
+          </View>
+          <SettingsActionRow
+            label={m(hooks.approved ? agentHookCopy.revoke : agentHookCopy.approve)}
+            disabled={!hooks.permitted || savingHooks}
+            onPress={() => void saveHooks(hooks)}
+          />
+        </SettingsSection>
+      ))}
+      {hookError ? (
+        <Text textRole="footnote" className="text-danger-foreground">
+          {`${m(agentHookCopy.failed)}\n${hookError}`}
+        </Text>
+      ) : null}
       <SettingsSection title={gt({ context: "section heading for destructive actions" })`Danger`}>
         <SettingsActionRow
           icon="trash"

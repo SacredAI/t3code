@@ -690,6 +690,8 @@ export interface ProviderAdapterTurnInput {
   readonly message: ProviderAdapterTurnMessage;
   /** Leading characters of `message.text` that are inline handoff context, not the user's words. */
   readonly inlineContextLength?: number;
+  /** Providers with a native post-tool context channel may request updates for the active turn. */
+  readonly afterToolUse?: Effect.Effect<string>;
   /**
    * Run right before the prompt can first reach the provider, after every wait that sends nothing.
    * A start interrupted before this delivered nothing, so the native session stays usable. If it

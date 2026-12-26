@@ -76,7 +76,40 @@ export const T3ProjectFileScript = Schema.Struct({
 });
 export type T3ProjectFileScript = typeof T3ProjectFileScript.Type;
 
+const AgentHookCommand = Schema.NonEmptyArray(
+  Schema.String.check(Schema.isMaxLength(T3_PROJECT_FILE_COMMAND_MAX_LENGTH)),
+)
+  .check(Schema.isMaxLength(32))
+  .annotate({
+    description:
+      "An absolute or ~/ executable path followed by literal arguments. Runs without a shell after approval in project settings.",
+  });
+
+export const AgentHooks = Schema.Struct({
+  sessionStart: Schema.optionalKey(
+    AgentHookCommand.annotate({
+      description: "Provide context on a session's first prompt and after compaction.",
+    }),
+  ),
+  beforePrompt: Schema.optionalKey(
+    AgentHookCommand.annotate({
+      description: "Provide updates before subsequent prompts.",
+    }),
+  ),
+  afterToolUse: Schema.optionalKey(
+    AgentHookCommand.annotate({
+      description: "Provide updates after successful tools on providers with native hook support.",
+    }),
+  ),
+});
+export type AgentHooks = typeof AgentHooks.Type;
+
+/** Bind approval to the event names and literal argument boundaries, independent of file key order. */
+export const agentHookCommands = ({ sessionStart, beforePrompt, afterToolUse }: AgentHooks) =>
+  JSON.stringify({ sessionStart, beforePrompt, afterToolUse });
+
 export const T3ProjectFile = Schema.Struct({
+  agentHooks: Schema.optionalKey(AgentHooks),
   $schema: Schema.optionalKey(
     Schema.String.annotate({
       description: `URL of the JSON Schema for this file, typically "${T3_PROJECT_FILE_SCHEMA_URL}".`,

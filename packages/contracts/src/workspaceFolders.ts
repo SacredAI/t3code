@@ -1,4 +1,5 @@
 import * as Schema from "effect/Schema";
+import { AgentHooks } from "./t3ProjectFile.ts";
 
 import {
   GitRefName,
@@ -132,11 +133,13 @@ export type WorkspaceLayoutCommandsInput = typeof WorkspaceLayoutCommandsInput.T
 export const WorkspaceLayoutCommandsResult = Schema.Struct({
   /** Empty for a project that declares no `worktreeLayout`. */
   commands: Schema.Array(WorktreeLayoutCommand),
+  agentHooks: Schema.optionalKey(Schema.Struct({ commands: AgentHooks, approved: Schema.Boolean })),
 });
 export type WorkspaceLayoutCommandsResult = typeof WorkspaceLayoutCommandsResult.Type;
 
 export const WorkspaceApproveLayoutCommandsInput = Schema.Struct({
   projectId: ProjectId,
+  agentHooks: Schema.optionalKey(Schema.NullOr(AgentHooks)),
   approvals: Schema.Array(
     Schema.Struct({
       kind: WorktreeLayoutCommandKind,

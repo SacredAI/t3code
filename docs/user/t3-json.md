@@ -1,6 +1,6 @@
 # Project configuration (`t3.json`) and actions
 
-Check a `t3.json` file into your repository root to share project actions (setup, dev, test, and cleanup scripts), worktree defaults, icons, and multi-repo settings with everyone opening the repo in T3 Code.
+Check a `t3.json` file into your repository root to share agent hooks, project actions (setup, dev, test, and cleanup scripts), worktree defaults, icons, and multi-repo settings with everyone opening the repo in T3 Code.
 
 ## Inheritance order
 
@@ -59,7 +59,31 @@ Add `"$schema": "https://t3.codes/schema/t3.json"` for editor autocomplete and v
 | `worktreeSparsePatternsPath` | Repo-relative path to a Git sparse-checkout pattern file (non-cone syntax; Git 2.35+).                                                                                                        |
 | `ignoreRepositories`         | Repo-relative paths to exclude in [multi-repo projects](./multi-repo-projects.md).                                                                                                            |
 | `worktreeLayout`             | Custom `{ "create": "...", "remove": "..." }` commands for multi-repo or custom worktrees (requires approval; see [Custom worktree layout](./multi-repo-projects.md#custom-worktree-layout)). |
+| `agentHooks`                 | Commands that give agents project context after you approve them.                                                                                                                             |
 | `scripts`                    | Up to 50 project actions (see below).                                                                                                                                                         |
+
+## Agent hooks
+
+To give agents a project briefing, install a trusted command on each machine and check its arguments into the project root’s `t3.json`. For example, with Agent Board installed you can use these commands.
+
+```json
+{
+  "agentHooks": {
+    "sessionStart": ["~/.local/bin/board", "brief"],
+    "beforePrompt": ["~/.local/bin/board", "news"]
+  }
+}
+```
+
+Open **Settings → Projects → your project → Agent hooks**. Review the commands and machines, then choose **Approve**. One approval covers the listed connected checkouts with matching commands. A new machine or a changed command needs approval. Use **Revoke** here to stop future calls, including updates during a turn.
+
+- `sessionStart` runs before the first ordinary prompt in a session, including T3 delegates, and before the next ordinary prompt after compaction.
+- `beforePrompt` runs before subsequent ordinary prompts. Slash commands, steers and automatic resumes skip these hooks.
+- Optional `afterToolUse` runs after successful tools in the main Claude Agent SDK session. For long turns, use a command that checks for updates and prints nothing when there’s no news. Other providers receive updates at prompt boundaries.
+
+Each array starts with an absolute executable path or a path under `~/` (an `.exe` on Windows), followed by literal arguments. Commands run from your home directory with your OS permissions, even for restricted threads. Only approve programs you trust. Approval covers the command and arguments. Someone who can change the program or a script it loads can change what runs.
+
+Commands receive `T3CODE_THREAD_ID`, `T3CODE_PROJECT_ROOT`, `T3CODE_WORKTREE_PATH` and `T3CODE_HOOK_EVENT`. The agent gets nonempty standard output as quoted context. Leave secrets out. T3 skips failed commands, output over 8 KiB and commands that take over five seconds.
 
 ## Project actions (`scripts`)
 

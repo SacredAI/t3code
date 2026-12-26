@@ -1,3 +1,12 @@
+import * as FileSystem from "effect/FileSystem";
+import * as Path from "effect/Path";
+import * as Ref from "effect/Ref";
+import {
+  makeCapturingCodexAdapter,
+  type CapturedTurn,
+} from "../../testkit/CapturingCodexAdapter.ts";
+import { setAgentHookApproval } from "../workspace/TaskFolders.testkit.ts";
+import * as ProjectStore from "./ProjectStore.ts";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { expect, it, vi } from "@effect/vitest";
@@ -385,6 +394,134 @@ it.effect.each([
     }
   }).pipe(Effect.provide(layer));
 });
+
+it.live(
+  "only approved project hooks reach provider prompts, and live updates stop on edit or revocation",
+  () =>
+    Effect.gen(function* () {
+      const captured = yield* Ref.make<ReadonlyArray<CapturedTurn>>([]);
+      const adapter = makeCapturingCodexAdapter(captured, { modelSelection, response: "ok" });
+      const layer = ProjectStore.layer.pipe(
+        Layer.provideMerge(makeLayer({ adapters: [adapter], runEffectWorker: true })),
+        Layer.provideMerge(NodeServices.layer),
+      );
+      yield* Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const root = yield* fs.makeTempDirectoryScoped({ prefix: "agent-hooks-" });
+        const file = (yield* Path.Path).join(root, "t3.json");
+        const projectId = ProjectId.make("project:agent-hooks");
+        const threadId = ThreadId.make("thread:agent-hooks");
+        const at = "2026-03-24T00:00:00.000Z";
+        yield* (yield* ProjectStore.ProjectStoreV2).apply({
+          aggregateKind: "project",
+          aggregateId: projectId,
+          sequence: 1,
+          occurredAt: at,
+          eventId: EventId.make("project:agent-hooks"),
+          commandId: null,
+          causationEventId: null,
+          correlationId: null,
+          metadata: {},
+          type: "project.created",
+          payload: {
+            projectId,
+            title: "Hooks",
+            workspaceRoot: root,
+            defaultModelSelection: null,
+            scripts: [],
+            createdAt: at,
+            updatedAt: at,
+          },
+        });
+        const orchestrator = yield* Orchestrator.OrchestratorV2;
+        const threads = yield* ThreadManagementService.ThreadManagementService;
+        const command = [
+          process.execPath,
+          "-e",
+          "console.log(process.env.T3CODE_HOOK_EVENT,process.env.T3CODE_THREAD_ID)",
+        ] as const;
+        const hooks = { sessionStart: command, beforePrompt: command, afterToolUse: command };
+        const config = JSON.stringify({ agentHooks: hooks });
+        yield* fs.writeFileString(file, config);
+        const send = (text: string) =>
+          Effect.gen(function* () {
+            const { run } = yield* threads.sendToThread({
+              projectId,
+              threadId,
+              commandId: CommandId.make("send:" + text),
+              messageId: MessageId.make("message:" + text),
+              text,
+              attachments: [],
+              mode: "auto",
+              createdBy: "user",
+              creationSource: "web",
+            });
+            const done = yield* threads.waitForThread({
+              projectId,
+              threadId,
+              runId: run.id,
+              timeoutMs: 3000,
+            });
+            expect(done.run?.status).toBe("completed");
+            return (yield* Ref.get(captured)).at(-1)!;
+          });
+        yield* orchestrator.dispatch({
+          type: "thread.create",
+          commandId: CommandId.make("create:hooks"),
+          threadId,
+          projectId,
+          title: "Hooks",
+          modelSelection,
+          runtimeMode: "full-access",
+          interactionMode: "default",
+          branch: null,
+          worktreePath: null,
+          createdBy: "user",
+          creationSource: "web",
+        });
+        yield* setAgentHookApproval(projectId, hooks);
+        const first = yield* send("Start");
+        expect(first.text).toContain('"sessionStart thread:agent-hooks"');
+        expect(first.text).toMatch(/User message:\nStart$/);
+        expect(yield* first.afterToolUse!).toContain('"afterToolUse thread:agent-hooks"');
+        const next = yield* send("Continue");
+        expect(next.text).toContain('"beforePrompt thread:agent-hooks"');
+        const compacted = (yield* orchestrator.getThreadProjection(threadId)).runs.at(-1)!;
+        yield* (yield* EventSink.EventSinkV2).write({
+          events: [
+            turnItemUpdatedEvent(
+              "compacted",
+              makeTurnItem(threadId, TurnItemId.make("compaction"), yield* DateTime.now, {
+                type: "compaction",
+                driver,
+                runId: compacted.id,
+                providerThreadId: next.providerThreadId,
+                ordinal: 10,
+              }),
+            ),
+          ],
+        });
+        expect((yield* send("Refresh")).text).toContain('"sessionStart thread:agent-hooks"');
+        expect((yield* send("Later")).text).toContain('"beforePrompt thread:agent-hooks"');
+        yield* fs.writeFileString(
+          file,
+          JSON.stringify({ agentHooks: { ...hooks, beforePrompt: [...command, "changed"] } }),
+        );
+        expect(yield* next.afterToolUse!).toBe("");
+        expect((yield* send("Changed")).text).toBe("Changed");
+        yield* fs.writeFileString(file, config);
+        yield* setAgentHookApproval(projectId, null);
+        expect(yield* next.afterToolUse!).toBe("");
+        expect((yield* send("Revoked")).text).toBe("Revoked");
+        const projection = yield* orchestrator.getThreadProjection(threadId);
+        expect(
+          projection.messages
+            .filter((message) => message.role === "user")
+            .map((message) => message.text),
+        ).toEqual(["Start", "Continue", "Refresh", "Later", "Changed", "Revoked"]);
+      }).pipe(Effect.provide(layer));
+    }),
+);
 
 it.effect("sendToThread steer starts one turn when no turn is running", () => {
   const projectId = ProjectId.make("project:steer-idle");

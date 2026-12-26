@@ -1,3 +1,4 @@
+import { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
 import { describe, expect, it } from "vite-plus/test";
 import { AuthFilesystemReadScope, AuthOrchestrationReadScope } from "@t3tools/contracts/auth";
 
@@ -5,6 +6,7 @@ import {
   createBrowseNavigationCoordinator,
   filterFilesystemBrowseEntries,
   getFilesystemBrowsePath,
+  groupAgentHooks,
   getFilesystemBrowseTabCompletion,
   resolveFilesystemReadAccess,
 } from "./filesystem.ts";
@@ -223,4 +225,28 @@ describe("browse entry filtering", () => {
     );
     expect(filterFilesystemBrowseEntries(composed, "cafe\u0301").visibleEntries).toEqual(composed);
   });
+});
+
+it("shows only matching unapproved checkouts together, preserving literal hook arguments", () => {
+  const copy = (name: string, args: readonly string[], approved = false) => ({
+    project: {
+      environmentLabel: name,
+      environmentId: EnvironmentId.make(name),
+      id: ProjectId.make("project"),
+      workspaceRoot: "/app",
+    },
+    hooks: { approved, commands: { sessionStart: ["~/bin/board", ...args] as const } },
+    permitted: true,
+  });
+  const groups = groupAgentHooks([
+    copy("Mac", ["brief", "extra"]),
+    copy("PC", ["brief extra"]),
+    copy("Lab", ["brief", "extra"], true),
+    copy("Mini", ["brief", "extra"]),
+  ]);
+  expect(groups.map(({ checkouts, approved, preview }) => [checkouts, approved, preview])).toEqual([
+    ["Mac · /app\nMini · /app", false, 'sessionStart  ["~/bin/board","brief","extra"]'],
+    ["PC · /app", false, 'sessionStart  ["~/bin/board","brief extra"]'],
+    ["Lab · /app", true, 'sessionStart  ["~/bin/board","brief","extra"]'],
+  ]);
 });

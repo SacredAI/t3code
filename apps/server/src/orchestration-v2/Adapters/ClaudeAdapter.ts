@@ -3047,6 +3047,7 @@ export function makeClaudeQueryOptions(input: {
   readonly onUserDialog?: ClaudeQueryOptions["onUserDialog"];
   readonly onElicitation?: ClaudeQueryOptions["onElicitation"];
   readonly onStop?: HookCallback;
+  readonly onPostToolUse?: HookCallback;
   readonly supportedDialogKinds?: ClaudeQueryOptions["supportedDialogKinds"];
   readonly allowDangerouslySkipPermissions?: boolean;
   readonly appendSystemPromptFileText?: string;
@@ -3227,7 +3228,10 @@ export function makeClaudeQueryOptions(input: {
         ...launchAppendSystemPrompt,
       ].join("\n\n"),
     },
-    ...(deviceInstructions || browserInstructions || input.onStop !== undefined
+    ...(deviceInstructions ||
+    browserInstructions ||
+    input.onStop !== undefined ||
+    input.onPostToolUse !== undefined
       ? {
           hooks: {
             ...(deviceInstructions || browserInstructions
@@ -3249,6 +3253,9 @@ export function makeClaudeQueryOptions(input: {
                 }
               : {}),
             ...(input.onStop === undefined ? {} : { Stop: [{ hooks: [input.onStop] }] }),
+            ...(input.onPostToolUse === undefined
+              ? {}
+              : { PostToolUse: [{ hooks: [input.onPostToolUse] }] }),
           },
         }
       : {}),
@@ -4662,6 +4669,7 @@ export function claudeEffectiveQueryPolicyKey(
     readonly allowedTools?: ReadonlyArray<string>;
     readonly mcpServers?: ClaudeQueryOptions["mcpServers"];
     readonly sdkSettings?: ClaudeSdkSettings;
+    readonly postToolUse?: boolean;
     /** Identifies the workspace variables: a process keeps the ones it started with. */
     readonly environmentKey?: string;
   },
@@ -4671,6 +4679,7 @@ export function claudeEffectiveQueryPolicyKey(
   return JSON.stringify({
     workspace,
     environment: mcpOverrides.environmentKey ?? "[]",
+    postToolUse: mcpOverrides.postToolUse,
     runtimePolicy: claudeRuntimeQueryPolicyKey({
       ...queryPolicy,
       ...(mcpOverrides.allowedTools === undefined
@@ -16573,6 +16582,15 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
                 return pendingWake !== undefined && (yield* pendingWake) ? { continue: false } : {};
               }),
             );
+          const onPostToolUse: HookCallback = async (event, _id, { signal }) => {
+            if (event.hook_event_name !== "PostToolUse" || event.agent_id !== undefined) return {};
+            const active = Ref.getUnsafe(activeTurn);
+            const update = active?.input.afterToolUse;
+            if (!update || active?.nativeThreadId !== event.session_id) return {};
+            const additionalContext = await runPromise(update, { signal });
+            if (!additionalContext || active !== Ref.getUnsafe(activeTurn)) return {};
+            return { hookSpecificOutput: { hookEventName: "PostToolUse", additionalContext } };
+          };
           const mcpOverrides = claudeMcpQueryOverrides({
             mcpSession,
             readOnlySandbox:
@@ -16586,7 +16604,7 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
           );
           const openedQueryPolicyKey = claudeEffectiveQueryPolicyKey(
             queryPolicy,
-            { ...mcpOverrides, environmentKey },
+            { ...mcpOverrides, environmentKey, postToolUse: turnInput.afterToolUse !== undefined },
             turnInput.runtimePolicy.workspace,
           );
           const backgroundWorkPolicyKey = claudeEffectiveQueryPolicyKey(queryPolicy, {
@@ -16915,6 +16933,7 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
             onUserDialog,
             onElicitation,
             onStop,
+            ...(turnInput.afterToolUse ? { onPostToolUse } : {}),
             supportedDialogKinds: ["resume_return"],
             ...(appendSystemPromptFileText === undefined ? {} : { appendSystemPromptFileText }),
             ...(toolSearchOverride === undefined ? {} : { toolSearchOverride }),

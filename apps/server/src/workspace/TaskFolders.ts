@@ -18,7 +18,7 @@ import {
   type ProviderInteractionMode,
   type RuntimeMode,
 } from "@t3tools/contracts/providerPolicy";
-import { T3_PROJECT_FILE_NAME } from "@t3tools/contracts/t3ProjectFile";
+import { agentHookCommands, T3_PROJECT_FILE_NAME } from "@t3tools/contracts/t3ProjectFile";
 import {
   TASK_FOLDER_DEFAULT_REPOSITORIES_MAX,
   TaskFolderError,
@@ -2213,12 +2213,26 @@ const make = Effect.gen(function* () {
     "TaskFolders.layoutCommands",
   )(function* (projectId) {
     const project = yield* readProject("read", projectId);
-    const layout = yield* worktreeLayout(path.resolve(project.workspaceRoot));
+    const config = yield* projectFile(path.resolve(project.workspaceRoot));
+    const layout = config?.worktreeLayout;
+    const hooks = config?.agentHooks;
     const declared = (["create", "remove"] as const).flatMap((kind) => {
       const command = layout?.[kind];
       return command === undefined ? [] : [{ kind, command }];
     });
     return {
+      ...(hooks === undefined || Object.keys(hooks).length === 0
+        ? {}
+        : {
+            agentHooks: {
+              commands: hooks,
+              approved: yield* approvals.isApproved({
+                projectId,
+                kind: "agentHooks",
+                command: agentHookCommands(hooks),
+              }),
+            },
+          }),
       commands: yield* Effect.forEach(declared, ({ kind, command }) =>
         approvals
           .isApproved({ projectId, kind, command })

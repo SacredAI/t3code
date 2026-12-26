@@ -13,7 +13,7 @@ import * as SqlClient from "effect/sql/SqlClient";
 import * as SqlSchema from "effect/sql/SqlSchema";
 
 /**
- * Which of a project's `worktreeLayout` commands a person approved, by the hash of the exact
+ * Which of a project's layout commands and agent hooks a person approved, by the hash of the exact
  * text. This side only reads. Recording an approval is `LayoutCommandApprovalWrites`, which only
  * the client RPC that a person's session calls may import
  * (t3code/no-layout-command-approval-writes).
@@ -23,7 +23,7 @@ export class LayoutCommandApprovals extends Context.Service<
   {
     readonly isApproved: (input: {
       readonly projectId: ProjectId;
-      readonly kind: WorktreeLayoutCommandKind;
+      readonly kind: WorktreeLayoutCommandKind | "agentHooks";
       readonly command: string;
     }) => Effect.Effect<boolean, TaskFolderError>;
   }
@@ -32,7 +32,7 @@ export class LayoutCommandApprovals extends Context.Service<
 export const failed = (cause: unknown) =>
   new TaskFolderError({
     operation: "approve",
-    detail: "Could not read the worktree layout command approvals.",
+    detail: "Could not read the project command approvals.",
     cause,
   });
 

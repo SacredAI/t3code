@@ -3,6 +3,11 @@ import {
   sessionGrantsScope,
   type SessionGrantInput,
 } from "@t3tools/contracts/auth";
+import type { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
+import { agentHookCommands, type AgentHooks } from "@t3tools/contracts/t3ProjectFile";
+import type { WorkspaceLayoutCommandsResult } from "@t3tools/contracts/workspaceFolders";
+import type * as AtomRegistry from "effect/reactivity/AtomRegistry";
+import { createEnvironmentSessionAtoms } from "./session.ts";
 import type { FilesystemBrowseEntry } from "@t3tools/contracts/filesystem";
 import { WS_METHODS } from "@t3tools/contracts/rpc";
 import { request } from "../rpc/client.ts";
@@ -30,6 +35,7 @@ import {
   isFilesystemBrowseQuery,
 } from "./projects.ts";
 import {
+  runAtomCommand,
   createEnvironmentQueryAtomFamily,
   createEnvironmentRpcCommand,
   createEnvironmentRpcQueryAtomFamily,
@@ -272,9 +278,102 @@ export function canPreloadBrowsePath(
   return connectionPhase === "connected";
 }
 
+export const agentHookCopy = {
+  title: msg("Agent hooks"),
+  explanation: msg(
+    "These commands run with your permissions on the listed machines. Their output goes to the agent.",
+  ),
+  failed: msg("Could not update agent hooks"),
+  approve: msg("Approve"),
+  revoke: msg("Revoke"),
+};
+
+interface HookProject {
+  readonly id: ProjectId;
+  readonly environmentId: EnvironmentId;
+  readonly workspaceRoot: string;
+  readonly environmentLabel: string | null;
+}
+
+interface HookGroup {
+  readonly key: string;
+  readonly commands: AgentHooks;
+  readonly approved: boolean;
+  readonly permitted: boolean;
+  readonly projects: HookProject[];
+  readonly preview: string;
+}
+
+const checkoutLabel = (project: HookProject) =>
+  `${project.environmentLabel ?? project.environmentId} · ${project.workspaceRoot}`;
+
+// Keep directional controls and invisible characters from disguising the approved arguments.
+const displayLiteral = (value: string) =>
+  value.replace(
+    /[\p{Cf}\p{Zl}\p{Zp}]/gu,
+    (character) => `\\u{${character.codePointAt(0)?.toString(16)}}`,
+  );
+
+export function groupAgentHooks(
+  copies: ReadonlyArray<{
+    project: HookProject;
+    hooks: NonNullable<WorkspaceLayoutCommandsResult["agentHooks"]>;
+    permitted: boolean;
+  }>,
+) {
+  const groups = new Map<string, HookGroup>();
+  for (const {
+    project,
+    hooks: { commands, approved },
+    permitted,
+  } of copies) {
+    const key = `${approved}:${permitted}:${agentHookCommands(commands)}`;
+    const current = groups.get(key);
+    if (current) {
+      current.projects.push(project);
+    } else {
+      const preview = Object.entries(commands)
+        .map(([event, argv]) => `${event}  ${displayLiteral(JSON.stringify(argv))}`)
+        .join("\n");
+      groups.set(key, { key, commands, approved, permitted, projects: [project], preview });
+    }
+  }
+  return Array.from(groups.values(), (group) => ({
+    ...group,
+    checkouts: group.projects.map(checkoutLabel).join("\n"),
+  }));
+}
+
 export function createFilesystemEnvironmentAtoms<R, E>(
   runtime: Atom.AtomRuntime<EnvironmentRegistry | R, E>,
 ) {
+  const sessions = createEnvironmentSessionAtoms(runtime);
+  const layoutCommands = createEnvironmentRpcQueryAtomFamily(runtime, {
+    label: "environment-data:workspace:layout-commands",
+    tag: WS_METHODS.workspaceLayoutCommands,
+    staleTimeMs: 0,
+  });
+  const approveLayoutCommands = createEnvironmentRpcCommand(runtime, {
+    label: "environment-data:workspace:approve-layout-commands",
+    tag: WS_METHODS.workspaceApproveLayoutCommands,
+  });
+  const hookGroups = Atom.family((key: string) => {
+    const members = JSON.parse(key) as HookProject[];
+    return Atom.make((get) =>
+      groupAgentHooks(
+        members.flatMap((project) => {
+          const { environmentId, id: projectId } = project;
+          const session = get(sessions.sessionStateValueAtom(environmentId));
+          if (!session || !sessionGrantsScope(session, AuthFilesystemReadScope)) return [];
+          const result = get(layoutCommands({ environmentId, input: { projectId } }));
+          if (result._tag !== "Success" || !result.value.agentHooks) return [];
+          const permitted =
+            get(approveLayoutCommands.permissionAtom(environmentId)) && !result.waiting;
+          return [{ project, hooks: result.value.agentHooks, permitted }];
+        }),
+      ),
+    ).pipe(Atom.withLabel("environment-data:workspace:agent-hooks"));
+  });
   return {
     getMetadata: createEnvironmentRpcQueryAtomFamily(runtime, {
       label: "environment-data:filesystem:get-metadata",
@@ -315,20 +414,42 @@ export function createFilesystemEnvironmentAtoms<R, E>(
       label: "environment-data:workspace:add-task-folder-repository",
       tag: WS_METHODS.workspaceAddTaskFolderRepository,
     }),
-    /** A project's `worktreeLayout` commands as its `t3.json` holds them now, and whether each is approved. */
-    layoutCommands: createEnvironmentRpcQueryAtomFamily(runtime, {
-      label: "environment-data:workspace:layout-commands",
-      tag: WS_METHODS.workspaceLayoutCommands,
-      staleTimeMs: 0,
-    }),
+    layoutCommands,
     /** The same read as a one-off, for a check made as a worktree thread is about to start. */
     readLayoutCommands: createEnvironmentRpcCommand(runtime, {
       label: "environment-data:workspace:read-layout-commands",
       tag: WS_METHODS.workspaceLayoutCommands,
     }),
-    approveLayoutCommands: createEnvironmentRpcCommand(runtime, {
-      label: "environment-data:workspace:approve-layout-commands",
-      tag: WS_METHODS.workspaceApproveLayoutCommands,
-    }),
+    approveLayoutCommands,
+    agentHookGroups: (members: readonly HookProject[]) =>
+      hookGroups(
+        JSON.stringify(
+          members.map(({ id, environmentId, workspaceRoot, environmentLabel }) => ({
+            id,
+            environmentId,
+            workspaceRoot,
+            environmentLabel,
+          })),
+        ),
+      ),
+    setAgentHooks: async (registry: AtomRegistry.AtomRegistry, group: HookGroup) => {
+      const failures = await Promise.all(
+        group.projects.map(async (project) => {
+          const { environmentId, id: projectId } = project;
+          const result = await runAtomCommand(registry, approveLayoutCommands, {
+            environmentId,
+            input: { projectId, approvals: [], agentHooks: group.approved ? null : group.commands },
+          });
+          registry.refresh(layoutCommands({ environmentId, input: { projectId } }));
+          const hooks = result._tag === "Success" ? result.value.agentHooks : undefined;
+          return hooks &&
+            hooks.approved !== group.approved &&
+            agentHookCommands(hooks.commands) === agentHookCommands(group.commands)
+            ? []
+            : [checkoutLabel(project)];
+        }),
+      );
+      return failures.flat().join("\n");
+    },
   };
 }

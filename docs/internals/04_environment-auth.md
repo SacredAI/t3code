@@ -71,6 +71,11 @@ model.
 - **Local MCP commands belong to one provider session.** Only its current credential can use its
   gateway routes. Worktrees of the same project share discovery replies on disk. Keep credentials,
   command arguments and environment settings out of those files.
+- **Project agent hooks share the client-only command approval boundary.** Each server matches
+  the complete event and argument list in the project root against its own approval. A grouped
+  approval names only the connected copies the person reviewed. Unlike an agent-requested shell
+  command, a hook takes no model-selected arguments, prompt or tool payload. Its output is
+  untrusted context and grants no permissions.
 - **A project's worktree layout commands run only as a person approved them.** The commands come
   from the project folder's `t3.json` and run as the server's OS user, so each runs only after a
   client session holding `terminal:operate` approved its exact text for that project.

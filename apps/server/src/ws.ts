@@ -124,6 +124,7 @@ import {
   encodeSparseServerSettings,
   type ServerSettings as ContractServerSettings,
 } from "@t3tools/contracts/settings";
+import { agentHookCommands } from "@t3tools/contracts/t3ProjectFile";
 import type { TerminalMetadataStreamEvent } from "@t3tools/contracts/terminal";
 import { OrchestrationSearchThreadsError } from "@t3tools/contracts/threadSearch";
 import { WorkflowRequestError } from "@t3tools/contracts/workflow";
@@ -4817,13 +4818,21 @@ const layerWsRpc = (
           [WS_METHODS.workspaceLayoutCommands]: (input) =>
             taskFolders.layoutCommands(input.projectId),
           // The one place an approval is recorded: a person's client session, behind the scope.
-          [WS_METHODS.workspaceApproveLayoutCommands]: (input) =>
-            Effect.forEach(
-              input.approvals,
-              (approval) =>
-                layoutCommandApprovalWrites.set({ projectId: input.projectId, ...approval }),
-              { discard: true },
-            ).pipe(Effect.andThen(taskFolders.layoutCommands(input.projectId))),
+          [WS_METHODS.workspaceApproveLayoutCommands]: Effect.fn("workspace.approveLayoutCommands")(
+            function* (input) {
+              for (const approval of input.approvals) {
+                yield* layoutCommandApprovalWrites.set({ projectId: input.projectId, ...approval });
+              }
+              if (input.agentHooks !== undefined) {
+                yield* layoutCommandApprovalWrites.set({
+                  projectId: input.projectId,
+                  kind: "agentHooks",
+                  command: input.agentHooks === null ? null : agentHookCommands(input.agentHooks),
+                });
+              }
+              return yield* taskFolders.layoutCommands(input.projectId);
+            },
+          ),
           [WS_METHODS.attachmentsCreateUploadUrl]: (input) => issueAttachmentUploadUrl(input),
           [WS_METHODS.attachmentsDelete]: (input) => deletePendingAttachment(input.attachmentId),
           [WS_METHODS.agentSessionsScan]: () => agentSessionScanner.scan,

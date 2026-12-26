@@ -220,6 +220,7 @@ interface ClaudeTurnOptions {
   readonly appThread?: Partial<OrchestrationV2AppThread>;
   readonly appContext?: ProviderAdapter.ProviderAdapterTurnInput["appContext"];
   readonly inlineContextLength?: number;
+  readonly afterToolUse?: Effect.Effect<string>;
   readonly createdBy?: ProviderAdapter.ProviderAdapterTurnMessage["createdBy"];
   readonly creationSource?: ProviderAdapter.ProviderAdapterTurnMessage["creationSource"];
 }
@@ -352,6 +353,7 @@ const makeClaudeHarness = Effect.fn("ClaudeAdapter.test.makeHarness")(function* 
           ? {}
           : { nativeThreadHasTurns: opts.nativeThreadHasTurns }),
         ...(opts.appContext === undefined ? {} : { appContext: opts.appContext }),
+        ...(opts.afterToolUse ? { afterToolUse: opts.afterToolUse } : {}),
         ...(opts.inlineContextLength === undefined
           ? {}
           : { inlineContextLength: opts.inlineContextLength }),
@@ -9319,6 +9321,44 @@ describe("ClaudeAdapter background tasks, wakes, ScheduleWakeup, Monitor, Stop &
         assert.lengthOf(h.continuationRequests, 2);
         assert.deepInclude(h.publishedRoster()[0], { taskId, kind: "monitor", awaited: true });
       }).pipe(Effect.provide(layerAdapterTest)),
+  );
+
+  it.effect("delivers tool updates only to the active main turn on a reused Claude query", () =>
+    Effect.gen(function* () {
+      const h = yield* makeClaudeHarness();
+      yield* h.startTurn("First", { afterToolUse: Effect.succeed("first update") });
+      const hook = h.claude.latestOptions()?.hooks?.PostToolUse?.[0]?.hooks[0];
+      assert.isDefined(hook);
+      const update = (agentId?: string) =>
+        Effect.promise((signal) =>
+          hook(
+            {
+              hook_event_name: "PostToolUse",
+              session_id: NATIVE_SESSION,
+              transcript_path: "/tmp/transcript.jsonl",
+              cwd: "/tmp",
+              tool_name: "Read",
+              tool_input: {},
+              tool_response: {},
+              tool_use_id: "read",
+              ...(agentId ? { agent_id: agentId } : {}),
+            },
+            "read",
+            { signal },
+          ),
+        );
+      assert.deepEqual(yield* update("nested"), {});
+      assert.deepEqual(yield* update(), {
+        hookSpecificOutput: { hookEventName: "PostToolUse", additionalContext: "first update" },
+      });
+      yield* h.finishTurn();
+      assert.deepEqual(yield* update(), {});
+      yield* h.startTurn("Next", { afterToolUse: Effect.succeed("second update") });
+      assert.deepEqual(yield* update(), {
+        hookSpecificOutput: { hookEventName: "PostToolUse", additionalContext: "second update" },
+      });
+      yield* h.finishTurn();
+    }).pipe(Effect.provide(layerAdapterTest)),
   );
 
   it.effect.each([{ exitsDuringTurn: false }, { exitsDuringTurn: true }] as const)(

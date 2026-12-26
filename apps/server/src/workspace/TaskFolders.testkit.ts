@@ -1,3 +1,4 @@
+import { agentHookCommands, type AgentHooks } from "@t3tools/contracts/t3ProjectFile";
 import { ProjectId } from "@t3tools/contracts/baseSchemas";
 import type { ManagedPolicyDocument } from "@t3tools/contracts/managedPolicy";
 import type { OrchestrationV2ThreadShell } from "@t3tools/contracts/orchestrationV2";
@@ -226,3 +227,8 @@ export const revokeCreateCommand = Effect.flatMap(
   LayoutCommandApprovalWrites.LayoutCommandApprovalWrites,
   (writes) => writes.set({ projectId: taskFoldersTestProjectId, kind: "create", command: null }),
 );
+
+export const setAgentHookApproval = (projectId: ProjectId, hooks: AgentHooks | null) =>
+  LayoutCommandApprovalWrites.LayoutCommandApprovalWrites.use((writes) =>
+    writes.set({ projectId, kind: "agentHooks", command: hooks && agentHookCommands(hooks) }),
+  ).pipe(Effect.provide(LayoutCommandApprovalWrites.layer));
