@@ -163,7 +163,7 @@ const TeamsSendTool = Tool.make("teams_send", {
     HtmlRender.HtmlRender,
   ],
   description:
-    "Send a Microsoft Teams message as the user, or edit one, only when they ask for it. They see it with its pictures and approve it in a card first, so don't ask in chat. If they said to just send it, set `skipReview`. If several chats match, ask which. Never resend after an unknown outcome. Never send with another Teams tool instead: those skip the user's review and the AI label.",
+    "Send, reply or edit on Microsoft Teams as the user only when asked. They see it with its pictures and approve it in a card first, so don't ask in chat. If they said to just send it, set `skipReview`. If several chats match, ask which. Never resend after an unknown outcome. Never send with another Teams tool instead: those skip the user's review and the AI label.",
   parameters: Schema.Struct({
     chatId: Id.annotate({
       description:
@@ -181,6 +181,10 @@ const TeamsSendTool = Tool.make("teams_send", {
     }),
     messageId: Schema.optional(Id).annotate({
       description: "The user's own message to replace. An edit cannot add pictures.",
+    }),
+    replyToMessageId: Schema.optional(Id).annotate({
+      description:
+        "When answering a specific message, quote its id from `teams_messages` in this chat. Omit `messageId`.",
     }),
     skipReview: Schema.optional(Schema.Boolean).annotate({
       description:
@@ -214,7 +218,7 @@ const TeamsKnownChatsTool = Tool.make("teams_known_chats", {
 const TeamsChatTool = Tool.make("teams_chat", {
   ...shared,
   description: "Read who is in one of the user's Microsoft Teams chats.",
-  parameters: Schema.Struct({ chatId: Id }),
+  parameters: Schema.Struct({ chatId: Id, replyToMessageId: Schema.optional(Id) }),
   success: TeamsRecipient,
 })
   .annotate(Tool.Readonly, true)

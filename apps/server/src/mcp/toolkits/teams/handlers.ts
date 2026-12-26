@@ -223,6 +223,7 @@ const approvalPage = Effect.fn("TeamsToolkit.approvalPage")(function* (
   chat: TeamsChat,
   sender: string,
   { title: heading, message: markdown, pictures }: TeamsOutgoingMessage,
+  quote: string | undefined,
 ) {
   const scope = yield* McpInvocationContext.McpInvocationContext;
   const { thread } = yield* McpInvocationContext.requireThreadScope(scope, "teams_send");
@@ -236,6 +237,7 @@ const approvalPage = Effect.fn("TeamsToolkit.approvalPage")(function* (
         { markdown, title: heading, sender },
         {
           recipients: teamsRecipients(chat.members),
+          quote,
           pictures: pictures.map(({ mimeType, base64 }) => `data:${mimeType};base64,${base64}`),
         },
       ),
@@ -337,13 +339,24 @@ export const layer = McpToolAccess.toLayer(TeamsToolkit, {
     }),
   ),
   teams_send: McpToolAccess.writes(
-    ({ chatId, title, message, plain, messageId, skipReview }) =>
+    ({ chatId, title, message, plain, messageId, replyToMessageId, skipReview }) =>
       Effect.gen(function* () {
         const target = yield* route;
         const teams = yield* Teams.Teams;
+        if (messageId !== undefined && replyToMessageId !== undefined) {
+          return yield* invalid("An edit cannot also be a reply.");
+        }
         const pictures = yield* picturesOf(message);
         if (messageId !== undefined && pictures.length > 0) {
           return yield* invalid("An edit cannot add pictures. Send a new message.");
+        }
+        const { chat, sender, replyTo } = yield* target === undefined
+          ? teams.recipient(chatId, replyToMessageId).pipe(Effect.mapError(failure))
+          : forwarded("teams_chat", target, { chatId, replyToMessageId });
+        if (replyTo?.id !== replyToMessageId) {
+          return yield* refuse(
+            "The sending machine did not return the requested Teams message. Nothing was sent.",
+          );
         }
         const outgoing: TeamsOutgoingMessage = {
           chatId,
@@ -351,25 +364,30 @@ export const layer = McpToolAccess.toLayer(TeamsToolkit, {
           message,
           plain,
           messageId,
+          replyTo,
           pictures,
         };
-        const { chat, sender } = yield* target === undefined
-          ? teams.recipient(chatId).pipe(Effect.mapError(failure))
-          : forwarded("teams_chat", target, { chatId });
         const others = chat.members.length === 1 ? "" : ` (${chat.members.length} other people)`;
         if (skipReview !== true || !(yield* maySkipReview(chatId))) {
           const digest = yield* (yield* Digest.Digest)
             .digest(Digest.sha256, new TextEncoder().encode(encodeOutgoing(outgoing)))
             .pipe(Effect.orDie);
-          const question =
-            messageId === undefined
-              ? `Send this Teams message to ${chat.name}${others}, labelled as written by your AI assistant?`
-              : `Replace your Teams message to ${chat.name}${others} with this one, labelled as written by your AI assistant?`;
+          const quote =
+            replyTo === undefined
+              ? undefined
+              : `${replyTo.from ?? "Unknown sender"} · ${replyTo.sentAt}\n${replyTo.text || "[No text]"}`;
+          const action =
+            messageId !== undefined
+              ? `Replace your Teams message to ${chat.name}${others} with this one`
+              : `Send this Teams ${quote === undefined ? "message" : "reply"} to ${chat.name}${others}`;
+          const question = `${action}, labelled as written by your AI assistant?`;
           const answer = yield* McpClientInput.askApproval({
             key: "teams-send",
             state: `teams-send ${Hex.encode(digest)}`,
-            message: `${question}\n\n${title ? `${title}\n\n` : ""}${message}`,
-            page: approvalPage(question, chat, sender, outgoing),
+            message: [question, quote?.replace(/^/gm, "> "), title, message]
+              .filter(Boolean)
+              .join("\n\n"),
+            page: approvalPage(question, chat, sender, outgoing, quote),
           });
           if (answer !== "accepted") return yield* refuse(NOT_SENT[answer]);
         }
@@ -387,11 +405,11 @@ export const layer = McpToolAccess.toLayer(TeamsToolkit, {
       return { chats: yield* teams.knownChats(query).pipe(Effect.mapError(failure)) };
     }),
   ),
-  teams_chat: McpToolAccess.reads(({ chatId }) =>
+  teams_chat: McpToolAccess.reads(({ chatId, replyToMessageId }) =>
     Effect.gen(function* () {
       yield* linkedOnly;
       const teams = yield* Teams.Teams;
-      return yield* teams.recipient(chatId).pipe(Effect.mapError(failure));
+      return yield* teams.recipient(chatId, replyToMessageId).pipe(Effect.mapError(failure));
     }),
   ),
   teams_graph_page: McpToolAccess.reads(({ path }) =>

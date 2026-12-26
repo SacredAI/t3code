@@ -102,8 +102,24 @@ export type TeamsChatsInput = typeof TeamsChatsInput.Type;
 export const TeamsChatsResult = Schema.Struct({ chats: Schema.Array(TeamsChat) });
 export type TeamsChatsResult = typeof TeamsChatsResult.Type;
 
-/** A chat a message can go to, and the first name it goes out under. */
-export const TeamsRecipient = Schema.Struct({ chat: TeamsChat, sender: Schema.String });
+export const TeamsMessage = Schema.Struct({
+  id: Schema.String,
+  from: Schema.optional(Schema.String),
+  sentAt: Schema.String,
+  editedAt: Schema.optional(Schema.String),
+  subject: Schema.optional(Schema.String),
+  importance: Schema.optional(Schema.String),
+  text: Schema.String,
+  /** Ids of the pictures in it, in the order its text numbers them. */
+  images: Schema.optional(Schema.Array(Schema.String)),
+});
+export type TeamsMessage = typeof TeamsMessage.Type;
+
+export const TeamsRecipient = Schema.Struct({
+  chat: TeamsChat,
+  sender: Schema.String,
+  replyTo: Schema.optional(TeamsMessage),
+});
 export type TeamsRecipient = typeof TeamsRecipient.Type;
 
 export const TeamsPicture = Schema.Struct({
@@ -121,6 +137,8 @@ export const TeamsOutgoingMessage = Schema.Struct({
   plain: Schema.optional(Schema.Boolean),
   /** The user's own message to replace, instead of sending a new one. */
   messageId: Schema.optional(Schema.String),
+  /** The chat message to quote in a new reply. */
+  replyTo: Schema.optional(TeamsMessage),
   pictures: Schema.Array(TeamsPicture),
 });
 export type TeamsOutgoingMessage = typeof TeamsOutgoingMessage.Type;
@@ -130,18 +148,6 @@ export const TeamsSentMessage = Schema.Struct({
   webUrl: Schema.optional(Schema.String),
 });
 export type TeamsSentMessage = typeof TeamsSentMessage.Type;
-
-export const TeamsMessage = Schema.Struct({
-  id: Schema.String,
-  from: Schema.optional(Schema.String),
-  sentAt: Schema.String,
-  subject: Schema.optional(Schema.String),
-  importance: Schema.optional(Schema.String),
-  text: Schema.String,
-  /** Ids of the pictures in it, in the order its text numbers them. */
-  images: Schema.optional(Schema.Array(Schema.String)),
-});
-export type TeamsMessage = typeof TeamsMessage.Type;
 
 export const TeamsMessagesResult = Schema.Struct({
   /** Oldest message first in each. */

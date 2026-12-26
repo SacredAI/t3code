@@ -14,7 +14,13 @@ it("keeps the AI label around the message whatever HTML the message holds", () =
       "<p><em>Written by Al&#x3C;ex's AI assistant and sent from Al&#x3C;ex's account at Al&#x3C;ex's request. Replies here go to Al&#x3C;ex.</em></p>",
     ].join("\n"),
   );
-  expect(teamsMessagePage(draft, { recipients: "Riley <r@x.co>", pictures: [] })).toContain(
+  const preview = teamsMessagePage(draft, {
+    recipients: "Riley <r@x.co>",
+    pictures: [],
+    quote: "Riley\n</blockquote><style>body{display:none}</style>",
+  });
+  expect(preview).toContain("Riley\n&#x3C;/blockquote>&#x3C;style>body{display:none}&#x3C;/style>");
+  expect(preview).toContain(
     "<p><strong>Hi</strong></p>\n&#x3C;/p>&#x3C;hr>&#x3C;!-- &#x3C;b>x&#x3C;/b>",
   );
 });

@@ -13,6 +13,8 @@ Setting it to **Off** restores your usual Codex connector settings. Changes appl
 
 - Messages go out as a card with an optional title. Ask for a plain message if you'd rather not.
 - "Send Riley a screenshot of this" works too. Pictures need a thread with full access.
+- "Reply to Riley’s question about the build" quotes that message. You see the original with your
+  reply before you approve.
 - "Fix the typo in that message" replaces a message you sent.
 - To try it out, ask for a message to your own notes.
 

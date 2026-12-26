@@ -301,7 +301,11 @@ export const teamsRecipients = (members: ReadonlyArray<TeamsMember>) =>
 /** The message as a page for the person who approves it, with its pictures' `data:` URLs. */
 export function teamsMessagePage(
   draft: TeamsMessageDraft,
-  options: { readonly recipients: string; readonly pictures: ReadonlyArray<string> },
+  options: {
+    readonly recipients: string;
+    readonly pictures: ReadonlyArray<string>;
+    readonly quote?: string | undefined;
+  },
 ): string {
   const { title, sender, markdown } = draft;
   return `<style>
@@ -315,10 +319,12 @@ img{display:block;max-width:100%;margin:8px 0}
 table{border-collapse:collapse;width:100%}td,th{border:1px solid var(--border);padding:4px 8px;text-align:left}
 pre{background:var(--code-background);color:var(--code-foreground);padding:8px;overflow:auto}
 blockquote{margin:8px 0;padding:4px 12px;background:var(--muted)}
+.quote{white-space:pre-wrap;overflow-wrap:anywhere;border-left:3px solid var(--muted-foreground)}
 hr{border:0;border-top:1px solid var(--border)}
 .footer{margin:12px 0 0;border-top:1px solid var(--border);padding-top:8px;color:var(--muted-foreground);font-size:12px}
 </style>
 <p class="to">To: ${escapeText(options.recipients)}</p>
+${options.quote === undefined ? "" : `<blockquote class="quote">${escapeText(options.quote)}</blockquote>`}
 <div class="card"><div class="label">🤖 <strong>${escapeText(labelText(sender))}</strong> · AI agent</div>
 <div class="content">${title ? `<h1 class="title">${escapeText(title)}</h1>` : ""}${bodyHtml(pageHtml, markdown, options.pictures)}
 <p class="footer">${escapeText(footerText(sender))}</p></div></div>`;

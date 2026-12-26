@@ -70,7 +70,10 @@ const said = (id: string, sentAt: string, content: string) => ({
   from: { user: { displayName: "Riley" } },
   body: { contentType: "html", content },
 });
-const messages: Record<string, ReadonlyArray<unknown>> = {
+const messages: Record<
+  string,
+  ReadonlyArray<{ readonly id: string; readonly messageType?: string }>
+> = {
   [riley.id]: [
     said("r2", "2026-01-02T09:00:00Z", "<p>Deploy is <b>done</b></p>"),
     { ...said("joined", "2026-01-02T08:59:00Z", ""), messageType: "systemEventMessage" },
@@ -96,7 +99,11 @@ const historyPath = (page: number) => `/chats/19:history/messages?page=${page}`;
 
 /** Microsoft's sign-in service and Graph, which keep what was posted to them. */
 const makeMicrosoft = () => {
-  const sent: Array<{ readonly authorization: string | undefined; readonly body: unknown }> = [];
+  const sent: Array<{
+    readonly path: string;
+    readonly authorization: string | undefined;
+    readonly body: unknown;
+  }> = [];
   const state = {
     refresh: { status: 200, body: grant("second") as object },
     chats: [riley, standup, blocked, quiet] as ReadonlyArray<object>,
@@ -124,11 +131,11 @@ const makeMicrosoft = () => {
             ? json(state.refresh.body, state.refresh.status)
             : json(grant("first"));
         }
+        const path = decodeURIComponent(new URL(request.url).pathname);
         if (request.method === "POST") {
-          sent.push({ authorization: request.headers.authorization, body: decodeJson(text) });
+          sent.push({ path, authorization: request.headers.authorization, body: decodeJson(text) });
           return json({ id: "message-1" }, 201);
         }
-        const path = decodeURIComponent(new URL(request.url).pathname);
         if (path.endsWith("/19:history/messages")) {
           const page = new URL(request.url).searchParams.get("page") ?? "1";
           const answer = state.history[page]?.shift() ?? { status: 500 };
@@ -144,6 +151,11 @@ const makeMicrosoft = () => {
         if (path.endsWith("/messages")) {
           const found = messages[path.split("/").at(-2) ?? ""];
           return found === undefined ? json({}, 403) : json({ value: found });
+        }
+        const match = /^\/v1\.0\/chats\/([^/]+)\/messages\/([^/]+)$/.exec(path);
+        if (match !== null) {
+          const found = messages[match[1]!]?.find(({ id }) => id === match[2]);
+          return found === undefined ? json({}, 404) : json(found);
         }
         return json(riley);
       };
@@ -289,6 +301,7 @@ it.effect("sends only the exact text and pictures the user approved", () => {
     expect(approved.result).toEqual({ sentTo: "Riley", messageId: "message-1" });
     expect(microsoft.sent).toEqual([
       {
+        path: `/v1.0/chats/${riley.id}/messages`,
         authorization: "Bearer first",
         body: {
           ...teamsMessageBody({ markdown: message, sender: "Alex" }, false),
@@ -306,6 +319,69 @@ it.effect("sends only the exact text and pictures the user approved", () => {
 });
 
 const outgoing = { chatId: riley.id, message: "Hello", pictures: [] };
+const original = {
+  id: "r2",
+  from: "Riley",
+  sentAt: "2026-01-02T09:00:00Z",
+  text: "Deploy is done",
+};
+
+it.effect("quotes only the approved Teams message and keeps the AI label on the reply", () => {
+  const microsoft = makeMicrosoft();
+  return Effect.gen(function* () {
+    yield* signIn;
+    const input = {
+      chatId: riley.id,
+      replyToMessageId: original.id,
+      message: "Thanks!",
+      plain: true,
+    };
+    const first = yield* call("teams_send", input);
+    expect(questionOf(first.asked)).toContain(
+      "> Riley · 2026-01-02T09:00:00Z\n> Deploy is done\n\nThanks!",
+    );
+    const reply = { action: "accept", state: first.asked?.requestState ?? "" };
+    const changed = yield* call("teams_send", { ...input, replyToMessageId: "r1" }, { reply });
+    expect(questionOf(changed.asked)).toContain("> Deploy yesterday");
+    const otherChat = yield* call("teams_send", { ...input, chatId: standup.id }, { reply });
+    expect(otherChat.result).toMatchObject({
+      message: expect.stringContaining("no such chat, channel or message"),
+    });
+    const edit = yield* call("teams_send", { ...input, messageId: "r1" }, { reply });
+    expect(edit.result).toMatchObject({ code: "invalid_request" });
+    expect(microsoft.sent).toEqual([]);
+
+    const approved = yield* call("teams_send", input, { reply });
+    expect(approved.result).toEqual({ sentTo: "Riley", messageId: "message-1" });
+    expect(microsoft.sent).toEqual([
+      {
+        path: `/v1.0/chats/${riley.id}/messages/replyWithQuote`,
+        authorization: "Bearer first",
+        body: {
+          messageIds: [original.id],
+          replyMessage: teamsMessageBody({ markdown: input.message, sender: "Alex" }, true),
+        },
+      },
+    ]);
+  }).pipe(Effect.provide(harnessLayer(microsoft)));
+});
+
+it.effect("refuses delivery if the quoted message changed during approval", () => {
+  const microsoft = makeMicrosoft();
+  return Effect.gen(function* () {
+    yield* signIn;
+    const { result } = yield* call(
+      "teams_deliver",
+      {
+        ...outgoing,
+        replyTo: { ...original, text: "Deploy failed" },
+      },
+      { client: { access: "full-access", linked: true } },
+    );
+    expect(result).toMatchObject({ message: expect.stringContaining("changed during review") });
+    expect(microsoft.sent).toEqual([]);
+  }).pipe(Effect.provide(harnessLayer(microsoft)));
+});
 
 it.effect.each<{
   readonly name: string;
@@ -404,6 +480,7 @@ it.effect("asks here, then sends over the link to the machine that is signed in"
         : {
             chat: { id: riley.id, type: "oneOnOne", name: "Riley", members: [{ name: "Riley" }] },
             sender: "Alex",
+            replyTo: original,
           },
     );
   }) as PeerForwarding.PeerForwarding["Service"]["call"];
@@ -413,14 +490,17 @@ it.effect("asks here, then sends over the link to the machine that is signed in"
       PeerForwarding.PeerForwarding,
       PeerForwarding.PeerForwarding.of({ ...real, call: forward }),
     );
-    const first = yield* send("Hello").pipe(linked);
-    expect(questionOf(first.asked)).toContain("Hello");
-    expect(calls.map(([tool]) => tool)).toEqual(["teams_chat"]);
+    const input = { chatId: riley.id, message: "Hello", replyToMessageId: original.id };
+    const first = yield* call("teams_send", input).pipe(linked);
+    expect(questionOf(first.asked)).toContain("> Deploy is done\n\nHello");
+    expect(calls).toEqual([
+      ["teams_chat", mini, { chatId: riley.id, replyToMessageId: original.id }],
+    ]);
 
-    yield* send("Hello", {
+    yield* call("teams_send", input, {
       reply: { action: "accept", state: first.asked?.requestState ?? "" },
     }).pipe(linked);
-    expect(calls.at(-1)).toEqual(["teams_deliver", mini, outgoing]);
+    expect(calls.at(-1)).toEqual(["teams_deliver", mini, { ...outgoing, replyTo: original }]);
     expect(microsoft.sent).toEqual([]);
   }).pipe(Effect.provide(harnessLayer(microsoft, mini)));
 });

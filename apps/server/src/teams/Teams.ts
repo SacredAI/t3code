@@ -3,7 +3,7 @@ import {
   TeamsError,
   type TeamsChannelsResult,
   type TeamsGraphPage,
-  type TeamsMessage,
+  TeamsMessage,
   type TeamsMessagesResult,
   type TeamsOutgoingMessage,
   type TeamsPicture,
@@ -73,6 +73,7 @@ const GraphMessage = Schema.Struct({
   messageType: Schema.optional(Schema.String),
   createdDateTime: Schema.String,
   deletedDateTime: Nullable(Schema.String),
+  lastEditedDateTime: Nullable(Schema.String),
   subject: Nullable(Schema.String),
   importance: Nullable(Schema.String),
   from: Nullable(
@@ -136,6 +137,7 @@ const messageOf = (message: typeof GraphMessage.Type): TeamsMessage | undefined 
     id: message.id,
     ...(name ? { from: name } : {}),
     sentAt: message.createdDateTime,
+    ...(message.lastEditedDateTime ? { editedAt: message.lastEditedDateTime } : {}),
     ...(subject ? { subject } : {}),
     ...(importance && importance !== "normal" ? { importance } : {}),
     text:
@@ -145,6 +147,8 @@ const messageOf = (message: typeof GraphMessage.Type): TeamsMessage | undefined 
     ...(images.length > 0 ? { images } : {}),
   };
 };
+
+const sameMessage = Schema.toEquivalence(TeamsMessage);
 
 const unreachable = (cause: unknown) =>
   new TeamsError({ reason: "unreachable", detail: "Could not reach Microsoft Teams.", cause });
@@ -247,8 +251,11 @@ export class Teams extends Context.Service<
      * old, and reads a new one behind it. Only the first call waits for Graph.
      */
     readonly knownChats: (query: string) => Effect.Effect<ReadonlyArray<TeamsChat>, TeamsError>;
-    /** A chat with everyone in it. */
-    readonly recipient: (chatId: string) => Effect.Effect<TeamsRecipient, TeamsError>;
+    /** A chat with everyone in it and the original message for a reply. */
+    readonly recipient: (
+      chatId: string,
+      replyToMessageId?: string,
+    ) => Effect.Effect<TeamsRecipient, TeamsError>;
     readonly channels: (query: string) => Effect.Effect<TeamsChannelsResult, TeamsError>;
     readonly messages: (
       query: TeamsMessagesQuery,
@@ -375,6 +382,25 @@ const make = Effect.gen(function* () {
     return EMAIL.test(email) && !found.some(({ type }) => type === "oneOnOne")
       ? [...(yield* chatWith(email, userId)), ...found]
       : found;
+  });
+
+  const readOriginal = Effect.fn("Teams.readOriginal")(function* (
+    chatId: string,
+    messageId: string,
+  ) {
+    const original = messageOf(
+      yield* read(
+        `${placePath({ chatId })}/messages/${encodeURIComponent(messageId)}`,
+        GraphMessage,
+      ),
+    );
+    if (original === undefined || original.id !== messageId) {
+      return yield* new TeamsError({
+        reason: "refused",
+        detail: "Cannot quote this Teams message. It may have been deleted or be a chat event.",
+      });
+    }
+    return original;
   });
 
   const recipient = Effect.fn("Teams.recipient")(function* (chatId: string) {
@@ -567,7 +593,14 @@ const make = Effect.gen(function* () {
       const chats = last?.userId === userId ? last.chats : yield* Fiber.join(reading);
       return yield* findChats(chats, query, userId);
     }),
-    recipient,
+    recipient: Effect.fn("Teams.recipientWithQuote")(function* (chatId, replyToMessageId) {
+      if (replyToMessageId === undefined) return yield* recipient(chatId);
+      const [target, replyTo] = yield* Effect.all(
+        [recipient(chatId), readOriginal(chatId, replyToMessageId)],
+        { concurrency: 2 },
+      );
+      return { ...target, replyTo };
+    }),
     channels,
     messages: Effect.fn("Teams.messages")(function* ({ place, ...query }) {
       if (place === undefined) return yield* recentMessages(query);
@@ -613,42 +646,62 @@ const make = Effect.gen(function* () {
       return { body, ...(next === undefined ? {} : { next }) };
     }),
     send: Effect.fn("Teams.send")(function* (message) {
+      const { messageId: editId, replyTo } = message;
+      if (replyTo !== undefined) {
+        if (editId !== undefined) {
+          return yield* new TeamsError({
+            reason: "refused",
+            detail: "An edit cannot also be a reply.",
+          });
+        }
+        const current = yield* readOriginal(message.chatId, replyTo.id);
+        if (!sameMessage(current, replyTo)) {
+          return yield* new TeamsError({
+            reason: "refused",
+            detail:
+              "The quoted message changed during review. Nothing was sent. Read it again before replying.",
+          });
+        }
+      }
       const { accessToken, account } = yield* signIn.access;
       const [sender = account.name] = account.name.split(" ");
       const url = `${GRAPH}${placePath(message)}/messages`;
       const request =
-        message.messageId === undefined
-          ? HttpClientRequest.post(url)
-          : HttpClientRequest.patch(`${url}/${encodeURIComponent(message.messageId)}`);
+        editId !== undefined
+          ? HttpClientRequest.patch(`${url}/${encodeURIComponent(editId)}`)
+          : HttpClientRequest.post(replyTo === undefined ? url : `${url}/replyWithQuote`);
+      const body = {
+        ...teamsMessageBody(
+          { markdown: message.message, title: message.title, sender },
+          message.plain === true,
+        ),
+        ...(message.pictures.length > 0
+          ? {
+              hostedContents: message.pictures.map(({ mimeType, base64 }, index) => ({
+                "@microsoft.graph.temporaryId": String(index + 1),
+                contentBytes: base64,
+                contentType: mimeType,
+              })),
+            }
+          : {}),
+      };
       // Never retried: Graph has no idempotency key, so a second try could send it twice.
       const response = yield* httpClient
         .execute(
           request.pipe(
             HttpClientRequest.bearerToken(accessToken),
-            HttpClientRequest.bodyJsonUnsafe({
-              ...teamsMessageBody(
-                { markdown: message.message, title: message.title, sender },
-                message.plain === true,
-              ),
-              ...(message.pictures.length > 0
-                ? {
-                    hostedContents: message.pictures.map(({ mimeType, base64 }, index) => ({
-                      "@microsoft.graph.temporaryId": String(index + 1),
-                      contentBytes: base64,
-                      contentType: mimeType,
-                    })),
-                  }
-                : {}),
-            }),
+            HttpClientRequest.bodyJsonUnsafe(
+              replyTo === undefined ? body : { messageIds: [replyTo.id], replyMessage: body },
+            ),
           ),
         )
         .pipe(Effect.timeout(SEND_TIMEOUT), Effect.mapError(unknownOutcome));
       if (response.status >= 500) return yield* unknownOutcome(`HTTP ${response.status}`);
-      if (response.status !== (message.messageId === undefined ? 201 : 204)) {
+      if (response.status !== (editId === undefined ? 201 : 204)) {
         return yield* refused(response.status, response.headers["retry-after"]);
       }
       const messageId =
-        message.messageId ??
+        editId ??
         (yield* HttpClientResponse.schemaBodyJson(GraphSent)(response).pipe(
           Effect.mapError(unknownOutcome),
         )).id;
