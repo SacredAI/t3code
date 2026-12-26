@@ -23,12 +23,13 @@ import { McpSignInSheet, type McpSignInTarget } from "../threads/McpSignInSheet"
 import { EnvironmentMatrix } from "./components/EnvironmentMatrix";
 import { useSettingsEnvironmentMenu } from "./components/SettingsEnvironmentFilterHeader";
 import { SettingsScreen } from "./components/SettingsScreen";
-import { TeamsSection } from "./components/TeamsSection";
 import { type McpServerForm, McpServerSheet } from "./McpServerSheet";
 import { useSettingsEnvironmentFilter } from "./settings-environment-filter";
 import { pushSettingsPage } from "./settings-navigation";
 import { useTools, useToolsEnvironment } from "./tools";
 import { UnreadToolsSection } from "./UnreadToolsSection";
+
+import { TeamsSection } from "./components/TeamsSection";
 
 /**
  * Settings → Tools: every MCP server once, with its state on each environment. A server's page

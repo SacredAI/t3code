@@ -121,6 +121,7 @@ import * as PullRequestReadCache from "./PullRequestReadCache.ts";
 import * as PullRequestProviderRegistry from "./PullRequestProviderRegistry.ts";
 import * as ViewedFiles from "./pullRequestViewedFiles.ts";
 import { toChangeBreakdown } from "./pullRequestChangeBreakdown.ts";
+
 import * as SyntaxDiff from "../review/SyntaxDiff.ts";
 
 export interface PullRequestMergeEvent extends PullRequestRef {

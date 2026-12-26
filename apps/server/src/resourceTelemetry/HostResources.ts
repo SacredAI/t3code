@@ -34,10 +34,11 @@ import * as ChildProcess from "effect/process/ChildProcess";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 
 import * as Config from "../config.ts";
-import { makeReadNetwork, networkBetween, type NetworkReading } from "./hostNetwork.ts";
 import { macAgentUsage } from "./Model.ts";
 import * as NativeTelemetryClient from "./NativeTelemetryClient.ts";
 import { readWindowsFixedDrivesNative, type WindowsFixedDrive } from "./windowsFixedDrives.ts";
+
+import { makeReadNetwork, networkBetween, type NetworkReading } from "./hostNetwork.ts";
 
 export class HostResources extends Context.Service<
   HostResources,

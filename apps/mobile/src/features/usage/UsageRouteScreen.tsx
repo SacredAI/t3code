@@ -61,7 +61,6 @@ import type { MessageResolver } from "../../i18n/messages";
 import { SettingsScreen } from "../settings/components/SettingsScreen";
 import { NativeWorkspaceTabActivityContext } from "../../native/v5-workspace-context";
 import { appAtomRegistry } from "../../state/atom-registry";
-import { machineLoads } from "../../state/machineLoad";
 import { useUsage, type EnvironmentUsageStatus } from "../../state/usage";
 import { useWrappedUnopened } from "../../state/wrapped-notice";
 import { SettingsSection } from "../settings/components/SettingsSection";
@@ -72,7 +71,6 @@ import { UsageDailyChart } from "./UsageDailyChart";
 import { toggleUsageEnvironment } from "./usageEnvironmentSelection";
 import { useRefreshLimits } from "./UsageLimitsSection";
 import { UsageLimitsSection } from "./UsageLimitsPooled";
-import { UsageMachines } from "./UsageMachines";
 import type { UsageChartMetric } from "./usageChartData";
 import {
   PROVIDER_LABEL,
@@ -80,6 +78,9 @@ import {
   useProviderColors,
   useUsageMixColors,
 } from "./usageProviders";
+
+import { machineLoads } from "../../state/machineLoad";
+import { UsageMachines } from "./UsageMachines";
 
 type UsageView = UsageChartMetric | "limits" | "machines";
 const VIEW_OPTIONS = [

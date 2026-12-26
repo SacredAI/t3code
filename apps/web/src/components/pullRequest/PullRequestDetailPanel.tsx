@@ -119,7 +119,6 @@ import {
   usePullRequestDetail,
 } from "./usePullRequestDetail";
 import { PullRequestActionsMenu } from "./PullRequestActionsMenu";
-import { PullRequestChecklistActions } from "./checklist/PullRequestChecklistActions";
 import {
   PullRequestApproveWorkflowsButton,
   PullRequestCheckoutMenu,
@@ -205,6 +204,8 @@ import { guideRunKey, useGuideRunStore } from "./guide/guideRunStore";
 import { useReviewGuideWriter } from "./guide/useReviewGuideWriter";
 
 import { changeRequestTermKind, type ChangeRequestTermKind } from "./changeRequestTerm";
+
+import { PullRequestChecklistActions } from "./checklist/PullRequestChecklistActions";
 
 const actionFailureLabels = (
   term: ChangeRequestTermKind,

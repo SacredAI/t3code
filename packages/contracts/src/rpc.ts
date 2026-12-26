@@ -201,13 +201,6 @@ import {
   ReviewDiffPreviewInput,
   ReviewDiffPreviewResult,
 } from "./review.ts";
-import {
-  TypstDocument,
-  TypstLocateInput,
-  TypstPreviewError,
-  TypstPreviewState,
-  TypstSource,
-} from "./typst.ts";
 import { KeybindingsConfigError } from "./keybindings.ts";
 import { OrchestrationSearchThreadsError } from "./threadSearch.ts";
 import {
@@ -523,15 +516,6 @@ import {
 } from "./secretRequest.ts";
 import { AgentFeedbackAnswerInput, AgentFeedbackRequestError } from "./agentFeedback.ts";
 import {
-  TeamsAccount,
-  TeamsAlertsInput,
-  TeamsChatsInput,
-  TeamsChatsResult,
-  TeamsError,
-  TeamsSignInPrompt,
-  TeamsStatus,
-} from "./teams.ts";
-import {
   ProjectCloneActionInput,
   ProjectCloneActionResult,
   ProjectCloneListEvent,
@@ -560,6 +544,23 @@ import {
 } from "./sourceControl.ts";
 import { VcsError } from "./vcs.ts";
 import { Project, ProjectMutation, ProjectMutationError } from "./project.ts";
+
+import {
+  TypstDocument,
+  TypstLocateInput,
+  TypstPreviewError,
+  TypstPreviewState,
+  TypstSource,
+} from "./typst.ts";
+import {
+  TeamsAccount,
+  TeamsAlertsInput,
+  TeamsChatsInput,
+  TeamsChatsResult,
+  TeamsError,
+  TeamsSignInPrompt,
+  TeamsStatus,
+} from "./teams.ts";
 
 export const WS_METHODS = {
   projectsListEntries: "projects.listEntries",

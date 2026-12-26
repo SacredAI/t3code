@@ -2,6 +2,7 @@ import { collectComposerContextReferences } from "./composerContextReferences.ts
 import { composerFileLinkPath } from "./composerTrigger.ts";
 import { SCRIPT_PUNCTUATION } from "./markdownLinks.ts";
 import { fileBasename } from "./path.ts";
+
 import { isTeamsChatUrl } from "./teamsChats.ts";
 
 // A transcript can shift an open chip. Only follow it if exactly one side still anchors it.

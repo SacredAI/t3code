@@ -22,6 +22,7 @@ import * as ServerConfig from "../config.ts";
 import * as GitVcsDriver from "../vcs/GitVcsDriver.ts";
 import * as VcsDriverRegistry from "../vcs/VcsDriverRegistry.ts";
 import * as KnownWorkspaces from "../workspace/KnownWorkspaces.ts";
+
 import * as SyntaxDiff from "./SyntaxDiff.ts";
 
 const WORKSPACE_BOUND_SUBJECTS = {

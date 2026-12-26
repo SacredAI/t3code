@@ -6,7 +6,6 @@ import {
   type ReviewCommentContextRecord,
   type ReviewCommentPassage,
 } from "@t3tools/contracts/composerContext";
-import type { TypstSource } from "@t3tools/contracts/typst";
 
 import { sanitizeComposerContextLabel } from "./composerContextReferences.ts";
 import {
@@ -16,6 +15,8 @@ import {
   formatDiffExcerpt,
   type DiffExcerptLine,
 } from "./diffExcerpt.ts";
+
+import type { TypstSource } from "@t3tools/contracts/typst";
 
 /** One diff line a review comment can cover. */
 export type ReviewCommentLine = DiffExcerptLine;

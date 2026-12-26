@@ -102,6 +102,8 @@ import {
 } from "./providerRuntime.ts";
 import { ThreadTokenUsageSnapshot } from "./providerRuntime.ts";
 
+import { OrchestrationV2UserInputQuestion } from "./userInputQuestion.ts";
+
 export const OrchestrationV2Actor = Schema.Literals(["user", "agent", "system"]);
 export type OrchestrationV2Actor = typeof OrchestrationV2Actor.Type;
 
@@ -1840,7 +1842,6 @@ export const OrchestrationV2PlanStep = Schema.Struct({
 });
 export type OrchestrationV2PlanStep = typeof OrchestrationV2PlanStep.Type;
 
-import { OrchestrationV2UserInputQuestion } from "./userInputQuestion.ts";
 export { OrchestrationV2UserInputQuestion };
 
 const OrchestrationV2PlanArtifactBaseFields = {

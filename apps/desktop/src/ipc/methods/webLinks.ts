@@ -4,10 +4,11 @@ import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
 import * as DesktopWebLinks from "../../app/DesktopWebLinks.ts";
-import { listMacBrowsers } from "../../electron/MacBrowsers.ts";
-import { listWindowsBrowsers } from "../../electron/WindowsBrowsers.ts";
 import * as IpcChannels from "../channels.ts";
 import * as DesktopIpc from "../DesktopIpc.ts";
+
+import { listMacBrowsers } from "../../electron/MacBrowsers.ts";
+import { listWindowsBrowsers } from "../../electron/WindowsBrowsers.ts";
 
 export const setReady = DesktopIpc.makeIpcMethod({
   channel: IpcChannels.WEB_LINK_READY_CHANNEL,

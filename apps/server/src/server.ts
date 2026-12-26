@@ -149,10 +149,6 @@ import * as ProcessRunner from "./processRunner.ts";
 import * as GitManager from "./git/GitManager.ts";
 import * as EnvironmentTheme from "./environmentTheme.ts";
 import * as HomeWidgets from "./homeWidgets.ts";
-import * as Teams from "./teams/Teams.ts";
-import * as TeamsAlerts from "./teams/TeamsAlerts.ts";
-import * as TeamsSignIn from "./teams/TeamsSignIn.ts";
-import * as ThreadAlerts from "./teams/ThreadAlerts.ts";
 import * as Keybindings from "./keybindings.ts";
 import * as ServerRuntimeStartup from "./serverRuntimeStartup.ts";
 import * as ServerOwnership from "./serverOwnership.ts";
@@ -195,7 +191,6 @@ import * as VcsStatusBroadcaster from "./vcs/VcsStatusBroadcaster.ts";
 import * as ProjectCloneTracker from "./project/ProjectCloneTracker.ts";
 import * as GitWorkflowService from "./git/GitWorkflowService.ts";
 import * as ReviewService from "./review/ReviewService.ts";
-import * as TypstPreview from "./typst/TypstPreview.ts";
 import * as SourceControlProviderRegistry from "./sourceControl/SourceControlProviderRegistry.ts";
 import * as PullRequestReadCache from "./pullRequest/PullRequestReadCache.ts";
 import * as SourceControlRateLimit from "@t3tools/source-control-core/server/SourceControlRateLimit";
@@ -295,6 +290,12 @@ import * as NetService from "@t3tools/shared/Net";
 import * as RelayClient from "@t3tools/shared/relayClient";
 import { manageTailscaleServe } from "@t3tools/tailscale";
 import * as ServerActivation from "./serverActivation.ts";
+
+import * as Teams from "./teams/Teams.ts";
+import * as TeamsAlerts from "./teams/TeamsAlerts.ts";
+import * as TeamsSignIn from "./teams/TeamsSignIn.ts";
+import * as ThreadAlerts from "./teams/ThreadAlerts.ts";
+import * as TypstPreview from "./typst/TypstPreview.ts";
 
 // Escaped MCP handoff provenance can exceed find-my-way's 100-character segment default.
 const HTTP_ROUTER_CONFIG = {

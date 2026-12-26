@@ -14,7 +14,6 @@ import {
   matchComposerThreadItems,
 } from "@t3tools/client-runtime/composerThreadItems";
 import { offersLinkedEnvironments } from "@t3tools/client-runtime/link-request";
-import { tagsTeamsChats } from "@t3tools/client-runtime/teams-settings";
 import { projectPanelPath } from "@t3tools/client-runtime/project-entry-path";
 import { pullRequestComposerContext } from "@t3tools/client-runtime/pull-request-agent-tasks";
 import { threadPullRequestKeyOf } from "@t3tools/client-runtime/thread-pull-requests";
@@ -51,7 +50,6 @@ import {
   type ServerProviderSlashCommand,
 } from "@t3tools/contracts/server";
 import type { ThreadPullRequestLink } from "@t3tools/contracts/threadPullRequest";
-import type { TeamsChatsResult } from "@t3tools/contracts/teams";
 import {
   composerPullRequestsFromLinks,
   filterComposerPullRequestMatches,
@@ -107,7 +105,6 @@ import { projectEnvironment } from "../../state/projects.ts";
 import { providerWorkspaceSnapshotRefresh } from "../../state/providerWorkspace.ts";
 import { appAtomRegistry } from "../../state/registry.ts";
 import { useEnvironmentScope } from "../../state/server.ts";
-import { teamsEnvironment } from "../../state/teams.ts";
 import {
   environmentProjects,
   environmentThreadDetails,
@@ -118,6 +115,10 @@ import { Pressable } from "../../ui/Pressable.tsx";
 import { type Theme, useTheme } from "../../ui/theme.ts";
 import { showAlert } from "../../ui/uikit.ts";
 import { useComposerLocalCommands } from "./composerLocalCommands.ts";
+
+import { tagsTeamsChats } from "@t3tools/client-runtime/teams-settings";
+import type { TeamsChatsResult } from "@t3tools/contracts/teams";
+import { teamsEnvironment } from "../../state/teams.ts";
 
 // apps/mobile's useComposerPathSearch.
 const PATH_SEARCH_DEBOUNCE_MS = 200;

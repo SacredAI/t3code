@@ -32,7 +32,6 @@ import { readBoundedDocument } from "./readBoundedDocument";
 import { previewErrorText } from "./previewFailureMessages";
 import { previewDownloadFailure, type PreviewFailure } from "./previewFailure";
 import { openPdf } from "./pdfDocument";
-import { followPdfText } from "./pdfText";
 import {
   currentPdfPage,
   foldPdfPageText,
@@ -50,6 +49,9 @@ import {
   stepPdfZoom,
   visiblePdfPages,
 } from "./pdfLayout";
+
+import { followPdfText } from "./pdfText";
+
 import "./pdfViewer.css";
 
 const MAX_PAGES = 2000;

@@ -20,8 +20,9 @@ import { sourceControlEnvironment } from "../../state/sourceControl";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { Button, InlineButton } from "../ui/button";
 import { Spinner } from "../ui/spinner";
-import { DeviceCodePrompt } from "./DeviceCodePrompt";
 import { RedactedSensitiveText } from "./RedactedSensitiveText";
+
+import { DeviceCodePrompt } from "./DeviceCodePrompt";
 
 type SignInState =
   | { readonly status: "idle" }

@@ -129,15 +129,6 @@ import { useCodeViewScrollRestore } from "../diffs/useCodeViewScrollRestore";
 import { useHideTestFiles } from "../diffs/useHideTestFiles";
 import { diffFileTreeEntries } from "../diffs/diffFileTree.logic";
 import { StyledDiffCodeView } from "../diffs/StyledDiffCodeView";
-import {
-  applySyntaxOverlay,
-  pullRequestSyntaxOverlayQueries,
-  readySyntaxOverlay,
-  SYNTAX_OVERLAY_CSS,
-  SyntaxOverlayBadge,
-  syntaxOverlayKey,
-  useSyntaxOverlays,
-} from "../diffs/syntaxOverlay";
 import { Button, InlineButton } from "../ui/button";
 import { Checkbox } from "../ui/checkbox";
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "../ui/collapsible";
@@ -180,6 +171,16 @@ import {
 import { changeRequestTermKind } from "./changeRequestTerm";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 import { TooltipPath } from "../ui/tooltip";
+
+import {
+  applySyntaxOverlay,
+  pullRequestSyntaxOverlayQueries,
+  readySyntaxOverlay,
+  SYNTAX_OVERLAY_CSS,
+  SyntaxOverlayBadge,
+  syntaxOverlayKey,
+  useSyntaxOverlays,
+} from "../diffs/syntaxOverlay";
 
 interface ReviewAnnotationGroup {
   readonly threads: ReadonlyArray<PullRequestReviewThread>;

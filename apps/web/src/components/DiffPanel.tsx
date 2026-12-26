@@ -112,15 +112,6 @@ import { useDiffWorkerPool, useDiffWorkerPoolReady } from "./DiffWorkerPoolProvi
 import { DiffStatLabel } from "./chat/DiffStatLabel";
 import { AnnotatableCodeView, type AnnotatableCodeViewHandle } from "./diffs/AnnotatableCodeView";
 import { DiffFileTree } from "./diffs/DiffFileTree";
-import {
-  applySyntaxOverlay,
-  readySyntaxOverlay,
-  reviewSyntaxOverlayQueries,
-  SYNTAX_OVERLAY_CSS,
-  SyntaxOverlayBadge,
-  syntaxOverlayKey,
-  useSyntaxOverlays,
-} from "./diffs/syntaxOverlay";
 import { FileExplorerPane } from "./files/FileExplorerPane";
 import { diffFileTreeEntries } from "./diffs/diffFileTree.logic";
 import { getDiffHeaderClickAction, getDiffHeaderTitle } from "./diffs/diffHeaderClick";
@@ -160,7 +151,6 @@ import { createGitDiffFileContentsLoader } from "../lib/diffFileContents";
 
 import { observeIntersection } from "~/lib/observeIntersection";
 import { useReviewFilePatches } from "./diffs/useReviewFilePatches";
-import { useBranchCommits } from "./diffs/useBranchCommits";
 import { DiffFileLoadingBoundary } from "./diffs/DiffFileLoadingBoundary";
 import { DiffFileStatus } from "./diffs/DiffFileStatus";
 import { projectCommitUrl } from "@t3tools/client-runtime/change-request-links";
@@ -173,6 +163,17 @@ import {
   type TurnDiffSection,
 } from "@t3tools/client-runtime/state/thread-repositories";
 import { useOpenLink } from "../browser/useOpenLink";
+
+import {
+  applySyntaxOverlay,
+  readySyntaxOverlay,
+  reviewSyntaxOverlayQueries,
+  SYNTAX_OVERLAY_CSS,
+  SyntaxOverlayBadge,
+  syntaxOverlayKey,
+  useSyntaxOverlays,
+} from "./diffs/syntaxOverlay";
+import { useBranchCommits } from "./diffs/useBranchCommits";
 
 type DiffThemeType = "light" | "dark";
 const AUTOMATIC_BASE_REF = "__automatic_base_ref__";

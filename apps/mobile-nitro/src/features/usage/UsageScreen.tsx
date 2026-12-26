@@ -1,5 +1,4 @@
 import { useAtomValue } from "@effect/atom-react";
-import { selectMachines, type MachineLoad } from "@t3tools/client-runtime/state/machine-load";
 import { toggleUsageProvider } from "@t3tools/client-runtime/state/usage";
 import { usageProgress } from "@t3tools/client-runtime/state/usage-progress";
 import type { UsageAccessPrompt } from "@t3tools/client-runtime/state/usage-access";
@@ -25,7 +24,6 @@ import {
   type DailyTotals,
   type MergedUsage,
 } from "@t3tools/shared/usageMerge";
-import * as Atom from "effect/reactivity/Atom";
 import { msg, part, plural, type Msg } from "gt-i18n";
 import {
   type ReactNode,
@@ -43,10 +41,7 @@ import { ListDataSource, List, type ListRenderers, Text, View } from "nitro-ui-r
 import { type MessageResolver, useFormattingLocale, useMessages } from "../../i18n/messages.ts";
 import { useEnvironmentSymbol } from "../../state/environmentSymbol.ts";
 import { environmentPresentations } from "../../state/environments.ts";
-import { machineLoads } from "../../state/machineLoad.ts";
-import { appAtomRegistry } from "../../state/registry.ts";
 import { usageAccessPendingAtom, useUsage } from "../../state/usage.ts";
-import { useAppForeground } from "../../lib/screenState.ts";
 import { useWrappedUnopened } from "../../state/wrappedNotice.ts";
 import { SegmentedControl } from "../../ui/SegmentedControl.tsx";
 import { filterMenu, NavigationBar } from "../../ui/NavigationBar.tsx";
@@ -63,12 +58,18 @@ import {
 import { UsageAccessCard } from "./UsageAccessCard.tsx";
 import { buildChartDays, type UsageChartMetric } from "./usageChartData.ts";
 import { UsageDailyChart } from "./UsageDailyChart.tsx";
-import { MachineCard } from "./UsageMachines.tsx";
 import { useProviderColors, useUsageMixColors } from "./usageColors.ts";
 import { toggleUsageEnvironment } from "./usageEnvironmentSelection.ts";
 import { PROVIDER_LABEL, PROVIDER_ORDER } from "./usageProviders.ts";
 import { useListBottomPadding } from "../../ui/bottomInsets.ts";
 import { useSafeArea } from "../../ui/safeArea.ts";
+
+import { selectMachines, type MachineLoad } from "@t3tools/client-runtime/state/machine-load";
+import * as Atom from "effect/reactivity/Atom";
+import { machineLoads } from "../../state/machineLoad.ts";
+import { appAtomRegistry } from "../../state/registry.ts";
+import { useAppForeground } from "../../lib/screenState.ts";
+import { MachineCard } from "./UsageMachines.tsx";
 
 type UsageView = UsageChartMetric | "limits" | "machines";
 const TOKENS_LABEL = msg({ context: "usage view tab" })`Tokens`;

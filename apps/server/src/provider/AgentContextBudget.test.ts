@@ -88,9 +88,6 @@ import * as ServerSourceControlHost from "../sourceControl/ServerSourceControlHo
 import * as SourceControlProviderRegistry from "../sourceControl/SourceControlProviderRegistry.ts";
 import * as SourceControlRepositoryService from "../sourceControl/SourceControlRepositoryService.ts";
 import * as AnalyticsService from "../telemetry/AnalyticsService.ts";
-import * as Teams from "../teams/Teams.ts";
-import * as TeamsAlerts from "../teams/TeamsAlerts.ts";
-import * as TeamsSignIn from "../teams/TeamsSignIn.ts";
 import * as TerminalManager from "../terminal/Manager.ts";
 import * as TextGeneration from "../textGeneration/TextGeneration.ts";
 import * as GitVcsDriver from "../vcs/GitVcsDriver.ts";
@@ -111,6 +108,10 @@ import * as ProviderInstallationGate from "./ProviderInstallationGate.ts";
 import * as ProviderInstanceRegistry from "./ProviderInstanceRegistry.ts";
 import * as ProviderRegistry from "./ProviderRegistry.ts";
 import budget from "./agentContextBudget.json" with { type: "json" };
+
+import * as Teams from "../teams/Teams.ts";
+import * as TeamsAlerts from "../teams/TeamsAlerts.ts";
+import * as TeamsSignIn from "../teams/TeamsSignIn.ts";
 import fork from "./forkAgentContextBudget.json" with { type: "json" };
 
 const layerOfflineHttpClient = Layer.succeed(

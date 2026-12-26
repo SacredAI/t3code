@@ -76,11 +76,12 @@ import {
   splitSourceFileLines,
 } from "./SourceView.tsx";
 import { SvgFilePreview } from "./SvgFilePreview.tsx";
-import { TypstFilePreview } from "./TypstFilePreview.tsx";
 import { useThreadWorkspace } from "./threadWorkspace.ts";
 import { VideoFilePreview } from "./VideoFilePreview.tsx";
 import { ZipArchiveView } from "./ZipArchiveView.tsx";
 import { isZipFile } from "./zipFile.ts";
+
+import { TypstFilePreview } from "./TypstFilePreview.tsx";
 
 const isProjectReadFileError = Schema.is(ProjectReadFileError);
 

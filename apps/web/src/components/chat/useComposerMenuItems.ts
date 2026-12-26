@@ -10,7 +10,6 @@ import {
   matchComposerTeamsChatItems,
   matchComposerThreadItems,
 } from "@t3tools/client-runtime/composerThreadItems";
-import { tagsTeamsChats } from "@t3tools/client-runtime/teams-settings";
 import {
   composerSearchQuery,
   settleComposerSearch,
@@ -52,7 +51,6 @@ import { useEnvironmentQuery } from "~/state/query";
 import { useComposerPathSearch, useDebouncedValue, useThreadSearch } from "~/state/queries";
 import { serverEnvironment } from "~/state/server";
 import { useEnvironmentScope } from "~/state/session";
-import { teamsEnvironment } from "~/state/teams";
 import { rankPullRequestMatches } from "../pullRequest/pullRequestList.logic";
 import type { ComposerCommandItem } from "./ComposerCommandMenu";
 import { matchComposerModelItems } from "./composerModelMentions";
@@ -63,6 +61,9 @@ import {
   slashCommandItemsForPromptPosition,
 } from "./composerSlashCommandSearch";
 import { threadOpens } from "~/state/threadOpens";
+
+import { tagsTeamsChats } from "@t3tools/client-runtime/teams-settings";
+import { teamsEnvironment } from "~/state/teams";
 
 const COMPOSER_PULL_REQUEST_LIST_LIMIT = 99;
 const COMPOSER_PULL_REQUEST_RESULT_LIMIT = 12;

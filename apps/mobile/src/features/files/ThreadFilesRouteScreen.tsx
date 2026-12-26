@@ -76,7 +76,6 @@ import { ThreadFileNavigatorPane } from "./thread-file-navigator-pane";
 import { AppBar } from "../../components/ui/AppBar";
 import { Toast } from "../../components/ui/Toast";
 import { useContentTopInset, useUnadjustedBottomInset } from "../../components/ui/useBarInset";
-import { TypstFilePreview } from "./TypstFilePreview";
 import { WorkspaceFileImagePreview } from "./WorkspaceFileImagePreview";
 import { WorkspaceFilePreviewError } from "./WorkspaceFilePreviewError";
 import { WorkspaceFileVideoPreview } from "./WorkspaceFileVideoPreview";
@@ -95,6 +94,8 @@ import {
 } from "./filePath";
 import { useWorkspaceFileAssetUrlState } from "./workspaceFileAssetUrl";
 import { MOBILE_FULL_FILE_MAX_BYTES, useFullFileText } from "./useFullFileText";
+
+import { TypstFilePreview } from "./TypstFilePreview";
 
 function FilesBrowserHeader(props: {
   readonly projectName: string;

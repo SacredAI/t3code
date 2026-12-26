@@ -88,7 +88,6 @@ import {
   useComposerPullRequestSearch,
   useThreadSearch,
 } from "../../state/queries";
-import { useComposerTeamsChats } from "../../state/teams";
 import { threadOpens } from "../../state/threadOpens";
 import type { ModelOption } from "../../lib/modelOptions";
 import type { MessageResolver } from "../../i18n/messages";
@@ -100,6 +99,8 @@ import { appAtomRegistry } from "../../state/atom-registry";
 import { projectEnvironment } from "../../state/projects";
 import { useStableCallback } from "../../lib/useStableCallback";
 import { startComposerDraftOperation } from "../../state/composerDraftOperations";
+
+import { useComposerTeamsChats } from "../../state/teams";
 
 const idleWorkspaceSnapshotRefreshAtom: Atom.Atom<unknown> = Atom.make<void>(undefined).pipe(
   Atom.withLabel("mobile:provider-workspace-snapshot-refresh:idle"),

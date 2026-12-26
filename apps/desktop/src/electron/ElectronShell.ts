@@ -19,6 +19,7 @@ import * as Electron from "electron";
 import { m } from "../i18n/messages.ts";
 import * as DesktopClientSettings from "../settings/DesktopClientSettings.ts";
 import * as ElectronDialog from "./ElectronDialog.ts";
+
 import { openInMacBrowser } from "./MacBrowsers.ts";
 import { openInWindowsBrowser } from "./WindowsBrowsers.ts";
 
