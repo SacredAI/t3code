@@ -103,6 +103,9 @@ revocation and ceilings hold, not what a full-scope session can do once issued.
 - A full-access agent can do whatever the user can. Prompt injection that stays
   within the agent's mode is the provider's concern; one that lets it act above
   that mode is in scope (see 3).
+- For Teams media, an agent below full access can ask for review of a file
+  in its current workspace or its own thread attachments. Reading beyond
+  those locations or sending those files without review crosses its boundary.
 - A compromised relay signing key can mint for linked environments. That is
   the stated trust assumption; device approval is the mitigation. An
   environment trusts the key it pinned at link time, then the keys in the

@@ -23,6 +23,7 @@ import * as Digest from "effect/crypto/Digest";
 import * as HttpClient from "effect/http/HttpClient";
 
 import * as PendingUploadOwners from "../../../assets/PendingUploadOwners.ts";
+import * as ProjectService from "../../../project/ProjectService.ts";
 import * as ServerConfig from "../../../config.ts";
 import * as HtmlRender from "../../../htmlRender/HtmlRender.ts";
 import * as ThreadManagementService from "../../../orchestration-v2/ThreadManagementService.ts";
@@ -163,8 +164,10 @@ const TeamsSendTool = Tool.make("teams_send", {
     Digest.Digest,
     FileSystem.FileSystem,
     HtmlRender.HtmlRender,
+    ProjectService.ProjectService,
     HttpClient.HttpClient,
     Path.Path,
+    ServerConfig.ServerConfig,
   ],
   description:
     "Send, reply or edit on Microsoft Teams as the user only when asked. They approve the card first, so don't ask in chat. If they said to just send it, set `skipReview`. If several chats match, ask which. Never resend after an unknown outcome. Never send with another Teams tool instead: those skip the user's review and the AI label.",
@@ -178,7 +181,7 @@ const TeamsSendTool = Tool.make("teams_send", {
     }),
     message: Id.check(Schema.isMaxLength(10_000)).annotate({
       description:
-        "Markdown. Put each local PNG, JPEG, GIF or MP4 in its own paragraph, e.g. `![Demo](/absolute/demo.mp4)`. MP4s (50 MiB total) require a new card and review. Anyone in the organisation with the OneDrive link can view them. T3 adds the AI label and footer.",
+        "Markdown. Put each local PNG, JPEG, GIF or MP4 in its own paragraph, e.g. `![Demo](/absolute/demo.mp4)`. MP4s (50 MiB total) require a new card and review. Anyone in the organisation with the OneDrive link can view them. Below full access, media must be in this workspace or attached to this thread and always needs review. T3 adds the AI label and footer.",
     }),
     plain: Schema.optional(Schema.Boolean).annotate({
       description: "Send an ordinary chat message instead of a card. Use it for a line or two.",

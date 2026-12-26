@@ -5,6 +5,7 @@ import { imageMimeTypeFromBytes } from "@t3tools/shared/image";
 import { teamsMessagePictures } from "@t3tools/shared/teamsMessage";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
+import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as Result from "effect/Result";
 import * as Digest from "effect/crypto/Digest";
@@ -12,12 +13,76 @@ import * as Base64 from "effect/encoding/Base64";
 import * as Hex from "effect/encoding/Hex";
 
 import { openMediaFile } from "../../../assets/MediaFile.ts";
-import { loadCaller } from "../../threadAccess.ts";
+import { attachmentRelativePath, threadHtmlRenderAttachmentIds } from "../../../attachmentStore.ts";
+import * as ProjectService from "../../../project/ProjectService.ts";
+import * as ServerConfig from "../../../config.ts";
+import { isWithinRoot } from "../../../workspace/KnownWorkspaces.ts";
+import { fencingLinkOrigin } from "../../linkOrigin.ts";
+import { loadCaller, unavailable } from "../../threadAccess.ts";
 
 // Graph takes up to 4 MB including base64, but videos go to OneDrive separately.
 const MAX_PICTURE_BYTES = 2_900_000;
 const invalid = (message: string) =>
   new OrchestratorMcpFailure({ code: "invalid_request", message });
+const restricted = new OrchestratorMcpFailure({
+  code: "capability_denied",
+  message: "Choose media from this thread's workspace or its T3 attachments for review.",
+});
+
+const mediaAccess = Effect.fn("TeamsToolkit.mediaAccess")(function* () {
+  const context = yield* loadCaller();
+  const { caller, threads, limits, scope } = context;
+  if (
+    limits.runtimeMode === "full-access" &&
+    (scope.runtimeModeCeiling ?? "full-access") === "full-access" &&
+    fencingLinkOrigin(context) === undefined
+  )
+    return undefined;
+  if (caller === undefined) return yield* restricted;
+  const fs = yield* FileSystem.FileSystem;
+  const config = yield* ServerConfig.ServerConfig;
+  const projects = yield* ProjectService.ProjectService;
+  const workspace =
+    caller.worktreePath ??
+    Option.getOrUndefined(
+      yield* projects.getById(caller.projectId).pipe(Effect.mapError(unavailable)),
+    )?.workspaceRoot;
+  const root = workspace && (yield* fs.realPath(workspace).pipe(Effect.mapError(unavailable)));
+  const attachments = (yield* fs.exists(config.attachmentsDir).pipe(Effect.mapError(unavailable)))
+    ? yield* fs.realPath(config.attachmentsDir).pipe(Effect.mapError(unavailable))
+    : undefined;
+  const owned = yield* Effect.cached(
+    Effect.gen(function* () {
+      const { messages, turnItems } = yield* threads
+        .getThreadRecords(caller.id, ["messages", "turnItems"], { turnItemTypes: ["dynamic_tool"] })
+        .pipe(Effect.mapError(unavailable));
+      return {
+        files: new Set(
+          messages.flatMap(({ attachments }) => (attachments ?? []).map(attachmentRelativePath)),
+        ),
+        recordings: new Set(
+          threadHtmlRenderAttachmentIds(
+            caller.id,
+            turnItems.filter((item) => item.type === "dynamic_tool"),
+          ),
+        ),
+      };
+    }),
+  );
+  return Effect.fn("TeamsToolkit.canReadMedia")(function* (file: string) {
+    const path = yield* Path.Path;
+    if (attachments && isWithinRoot(path, file, attachments)) {
+      const relative = path.relative(attachments, file);
+      const { files, recordings } = yield* owned;
+      return (
+        files.has(relative) ||
+        (path.basename(relative) === relative && recordings.has(path.parse(relative).name))
+      );
+    }
+    return !!root && isWithinRoot(path, file, root);
+  });
+});
+
 export const videoDigest = Effect.fn("TeamsToolkit.videoDigest")(function* (bytes: Uint8Array) {
   const digest = yield* Digest.Digest;
   return Hex.encode(yield* digest.digest(Digest.sha256, bytes).pipe(Effect.orDie));
@@ -29,12 +94,7 @@ export const mediaOf = Effect.fn("TeamsToolkit.mediaOf")(function* (markdown: st
   const pictures: Array<TeamsPicture> = [];
   const videos: Array<NonNullable<TeamsOutgoingMessage["videos"]>[number]> = [];
   const contents: Array<Uint8Array> = [];
-  if (found.paths.length && (yield* loadCaller()).limits.runtimeMode !== "full-access") {
-    return yield* new OrchestratorMcpFailure({
-      code: "capability_denied",
-      message: "Only full-access threads can send media.",
-    });
-  }
+  const allowed = found.paths.length === 0 ? undefined : yield* mediaAccess();
   const path = yield* Path.Path;
   const fs = yield* FileSystem.FileSystem;
   let pictureBytes = 0;
@@ -50,7 +110,10 @@ export const mediaOf = Effect.fn("TeamsToolkit.mediaOf")(function* (markdown: st
           `Use an absolute path to a readable PNG, JPEG, GIF or MP4 file: ${requested}`,
         );
         if (!path.isAbsolute(requested)) return yield* unreadable;
-        const file = yield* fs.realPath(requested).pipe(Effect.mapError(() => unreadable));
+        const file = yield* fs
+          .realPath(requested)
+          .pipe(Effect.mapError(() => (allowed ? restricted : unreadable)));
+        if (allowed && !(yield* allowed(file))) return yield* restricted;
         const opened = yield* openMediaFile(file).pipe(Effect.mapError(() => unreadable));
         if (!opened) return yield* unreadable;
         const size = Number(opened.info.size);
@@ -91,5 +154,5 @@ export const mediaOf = Effect.fn("TeamsToolkit.mediaOf")(function* (markdown: st
       }),
     ),
   );
-  return { pictures, videos, contents, needsReview: videos.length > 0 };
+  return { pictures, videos, contents, needsReview: allowed !== undefined || videos.length > 0 };
 });

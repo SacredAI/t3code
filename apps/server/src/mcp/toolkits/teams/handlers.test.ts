@@ -554,6 +554,78 @@ it.effect("reviews the exact video before sharing it, even for a tagged chat", (
   }).pipe(Effect.provide(harnessLayer(microsoft, environmentId, true)));
 });
 
+it.effect("restricts reviewed pictures to this worktree and this thread's attachments", () => {
+  const microsoft = makeMicrosoft();
+  return Effect.gen(function* () {
+    yield* signIn;
+    const fs = yield* FileSystem.FileSystem;
+    const path = yield* Path.Path;
+    const root = yield* fs.makeTempDirectoryScoped();
+    const { attachmentsDir } = yield* ServerConfig.ServerConfig;
+    yield* fs.makeDirectory(attachmentsDir, { recursive: true });
+    const png = Uint8Array.of(0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a);
+    const image = path.join(root, "screen.png");
+    const attachment = path.join(attachmentsDir, "mine.png");
+    const other = path.join(attachmentsDir, "other.png");
+    for (const file of [image, attachment, other]) yield* fs.writeFile(file, png);
+    const real = yield* ThreadManagement.ThreadManagementService;
+    const limited = Effect.provideService(
+      ThreadManagement.ThreadManagementService,
+      ThreadManagement.ThreadManagementService.of({
+        ...real,
+        getThreadShell: (id) =>
+          Effect.succeed({
+            ...McpToolAccessTestkit.liveThreadShell(id, { runtimeMode: "approval-required" }),
+            worktreePath: root,
+          }),
+        getThreadRecords: (() =>
+          Effect.succeed({
+            messages: [
+              {
+                role: "user",
+                createdBy: "user",
+                text: tag,
+                attachments: [
+                  {
+                    type: "image",
+                    id: "mine",
+                    name: "mine.png",
+                    mimeType: "image/png",
+                    sizeBytes: png.length,
+                  },
+                ],
+              },
+            ],
+            turnItems: [],
+          })) as unknown as (typeof real)["getThreadRecords"],
+      }),
+    );
+    const input = {
+      chatId: riley.id,
+      message: `![Here](${image})\n\n![Mine](${attachment})`,
+      skipReview: true,
+    };
+    const first = yield* call("teams_send", input).pipe(limited);
+    expect(questionOf(first.asked)).toContain("screen.png");
+    expect(microsoft.sent).toEqual([]);
+    const approved = yield* call("teams_send", input, {
+      reply: { action: "accept", state: first.asked?.requestState ?? "" },
+    }).pipe(limited);
+    expect(approved.result).toEqual({ sentTo: "Riley", messageId: "message-1" });
+    const forbidden = yield* send(`![Theirs](${other})`).pipe(limited);
+    expect(forbidden.result).toMatchObject({ code: "capability_denied" });
+    const outside = yield* fs.makeTempFileScoped({ suffix: ".png" });
+    yield* fs.writeFile(outside, png);
+    yield* fs.remove(image);
+    yield* fs.symlink(outside, image);
+    const escaped = yield* call("teams_send", input, {
+      reply: { action: "accept", state: first.asked?.requestState ?? "" },
+    }).pipe(limited);
+    expect(escaped.result).toMatchObject({ code: "capability_denied" });
+    expect(microsoft.sent).toHaveLength(1);
+  }).pipe(Effect.provide(harnessLayer(microsoft, environmentId, true)));
+});
+
 it.effect.each<{
   readonly name: string;
   readonly allowed?: boolean;

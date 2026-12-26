@@ -167,6 +167,11 @@ any file the server's OS user can read (for example, artifacts an agent writes i
 or a folder a worktree links in from outside it). Writes stay inside the workspace root, symlinks
 included; see [`WorkspaceFileSystem.ts`](../../apps/server/src/workspace/WorkspaceFileSystem.ts).
 
+Teams previews read local media before approval. Below full access, resolve the file inside the
+current worktree (or project root) or verify that the thread owns the attachment. Approval covers
+the actual bytes. Only after approval may the server forward them to the sending machine or share
+a video through OneDrive.
+
 Signed asset URLs are bearer credentials for a single canonical file, rechecked by device/inode
 identity on serve ([`AssetAccess.ts`](../../apps/server/src/assets/AssetAccess.ts)). They never
 grant access to sibling files, with one exception: the URL of an HTML page opened from a workspace

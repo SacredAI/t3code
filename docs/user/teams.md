@@ -23,7 +23,7 @@ Agents can't start new chats or post in channels.
 
 ### Pictures and videos
 
-Pictures and videos need a thread with full access.
+A restricted thread can send media from its workspace or its own T3 attachments after your review.
 You always review videos, even with **Send without review** on.
 
 The preview shows the video filename and size. After approval, the sending machine uploads the MP4
