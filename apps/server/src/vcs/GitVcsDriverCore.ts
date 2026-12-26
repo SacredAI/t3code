@@ -41,15 +41,14 @@ import {
   type VcsCreateWorktreeInput,
   type VcsRef,
 } from "@t3tools/contracts/git";
-import {
-  REVIEW_BRANCH_COMMITS_PAGE_SIZE,
-  type ReviewBranchCommitsInput,
-  type ReviewDiffChangeType,
-  type ReviewDiffFileContentsInput,
-  type ReviewDiffFileInput,
-  type ReviewDiffPreviewInput,
-  type ReviewDiffFileStat,
-  type ReviewDiffPreviewSource,
+import type {
+  ReviewBranchCommitsInput,
+  ReviewDiffChangeType,
+  ReviewDiffFileContentsInput,
+  ReviewDiffFileInput,
+  ReviewDiffPreviewInput,
+  ReviewDiffFileStat,
+  ReviewDiffPreviewSource,
 } from "@t3tools/contracts/review";
 import { T3_PROJECT_FILE_NAME } from "@t3tools/contracts/t3ProjectFile";
 import { createLegacyTextEncodingDetector } from "@t3tools/shared/filePreview";
@@ -90,6 +89,8 @@ import { makeIsServerInternalPath } from "../auth/serverInternalPaths.ts";
 import * as ServerConfig from "../config.ts";
 import { sourceControlDefinitions } from "../sourceControl/sourceControlDefinitions.ts";
 import { windowsMountFor } from "../workspace/windowsDriveMount.ts";
+
+import { reviewCommitPage, reviewCommitRange } from "./reviewCommits.ts";
 
 const CHECKPOINT_REFS_PREFIX_SLASH = `${CHECKPOINT_REFS_PREFIX}/`;
 
@@ -189,7 +190,6 @@ const GIT_IDENT_KEYWORD = /\$Id:[^$\n]*\$/g;
 const REVIEW_BRANCH_SUBJECT_LIMIT = 300;
 const truncateReviewSubject = (subject: string) =>
   graphemePrefix(subject, REVIEW_BRANCH_SUBJECT_LIMIT);
-const REVIEW_BRANCH_COMMIT_MAX_OUTPUT_BYTES_PER_PAGE = 128 * 1024;
 // Client patch parsers require a/ and b/ prefixes; override user diff prefix settings.
 // Histogram anchors hunks on rare lines, not on stray braces, and overrides the user's diff.algorithm.
 export const PATCH_RENDER_ARGS = [
@@ -8167,7 +8167,7 @@ export const makeGitVcsDriverCore = Effect.fn("makeGitVcsDriverCore")(function* 
   const getReviewBranchCommits = Effect.fn("getReviewBranchCommits")(function* (
     input: ReviewBranchCommitsInput,
   ) {
-    const limit = input.limit ?? REVIEW_BRANCH_COMMITS_PAGE_SIZE;
+    const { limit, maxOutputBytes } = reviewCommitPage(input.limit);
     const repository = yield* resolveReviewRepository(input.cwd, true);
     if (!repository?.worktreeRoot) return { commits: [], truncated: false };
     const cwd = repository.worktreeRoot;
@@ -8202,9 +8202,7 @@ export const makeGitVcsDriverCore = Effect.fn("makeGitVcsDriverCore")(function* 
         `${mergeBase}..HEAD`,
       ],
       {
-        maxOutputBytes:
-          Math.ceil(limit / REVIEW_BRANCH_COMMITS_PAGE_SIZE) *
-          REVIEW_BRANCH_COMMIT_MAX_OUTPUT_BYTES_PER_PAGE,
+        maxOutputBytes,
         appendTruncationMarker: true,
       },
     );
@@ -9274,11 +9272,13 @@ export const makeGitVcsDriverCore = Effect.fn("makeGitVcsDriverCore")(function* 
         return yield* reviewCommitError(cwd, "Selected commit request is invalid.");
       }
       const commit = yield* resolveReviewCommit(cwd, input.commitSha);
-      const first =
+      const { isRange, ...comparison } = reviewCommitRange(
+        commit,
         input.fromCommitSha === undefined
-          ? commit
-          : yield* resolveReviewCommit(cwd, input.fromCommitSha);
-      const isRange = first.sha !== commit.sha;
+          ? undefined
+          : yield* resolveReviewCommit(cwd, input.fromCommitSha),
+      );
+      const targets = [comparison.baseRef, comparison.headRef, "--", ...pathArgs];
       const message = yield* Effect.forkChild(
         isRange ? Effect.succeed({ subject: "" }) : readReviewCommitMessage(cwd, commit.sha),
       );
@@ -9290,17 +9290,7 @@ export const makeGitVcsDriverCore = Effect.fn("makeGitVcsDriverCore")(function* 
       const readCommitStats = executeGit(
         "GitVcsDriver.getReviewDiffPreview.commitStat",
         cwd,
-        [
-          ...diffArgs,
-          "--raw",
-          "--no-abbrev",
-          "--numstat",
-          "-z",
-          first.parent,
-          commit.sha,
-          "--",
-          ...pathArgs,
-        ],
+        [...diffArgs, "--raw", "--no-abbrev", "--numstat", "-z", ...targets],
         { maxOutputBytes: REVIEW_METADATA_MAX_OUTPUT_BYTES },
       ).pipe(
         Effect.flatMap((stat) =>
@@ -9316,7 +9306,7 @@ export const makeGitVcsDriverCore = Effect.fn("makeGitVcsDriverCore")(function* 
           : yield* executeGit(
               "GitVcsDriver.getReviewDiffPreview.commitPatch",
               cwd,
-              [...diffArgs, ...patchArgs, first.parent, commit.sha, "--", ...pathArgs],
+              [...diffArgs, ...patchArgs, ...targets],
               { maxOutputBytes: patchLimit, appendTruncationMarker: true },
             ).pipe(Effect.map(finishPatch));
       // Attributes and config can still change what Git diffs between two fixed commits.
@@ -9331,14 +9321,8 @@ export const makeGitVcsDriverCore = Effect.fn("makeGitVcsDriverCore")(function* 
         generatedAt: yield* DateTime.now,
         sources: [
           {
-            id: isRange ? `${first.sha}..${commit.sha}` : commit.sha,
-            kind: "commit" as const,
-            title: isRange
-              ? `Commits ${first.sha.slice(0, 7)}..${commit.sha.slice(0, 7)}`
-              : `Commit ${commit.sha.slice(0, 7)}`,
+            ...comparison,
             ...(subject.trim() ? { commitSubject: subject.trim() } : {}),
-            baseRef: first.parent,
-            headRef: commit.sha,
             diff: patch.stdout,
             files,
             diffHash,
