@@ -158,3 +158,9 @@ Read the matching doc before changing code in that area; code review enforces th
 - No continuously repainting animations; they peg the GPU on high-refresh displays.
 - Security matters, but do not over-index on dev-mode or maintainer-only features. Read [SECURITY.md](SECURITY.md) before auditing or triaging reports.
 - If a rule here fights the task in front of you, say so loudly and get a human sign-off before breaking it.
+
+## SacredAI fork
+
+- Merge a fetched upstream nightly locally with `.github/scripts/fork-merge.sh --into-fork <ref>`. This uses the release workflow's three-way catalog merge. After resolving conflicts, regenerate and format web, mobile and desktop catalogs.
+- Group imports of fork-only modules after upstream imports. Keep fork-specific logic in those modules.
+- Record extra MCP tool bytes in `forkAgentContextBudget.json`. Leave `agentContextBudget.json` at upstream's values.
