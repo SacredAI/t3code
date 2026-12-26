@@ -190,7 +190,9 @@ jobs:
 
       - name: Generate the translation catalogs
         run: |
-          (cd apps/web && vp run i18n:generate)
+          for app in web mobile desktop; do
+            (cd "apps/$app" && vp run i18n:generate)
+          done
           node scripts/i18n-check.ts
 
       # The public T3 Connect identifiers, as upstream preview builds use them.
