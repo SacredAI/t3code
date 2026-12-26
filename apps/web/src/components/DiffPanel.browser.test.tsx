@@ -974,9 +974,9 @@ it("preserves unsaved annotation drafts across hide and reopen without reading w
 });
 
 it.each([
-  { step: "Older commit", sha: "sha-4" },
-  { step: "Newer commit", sha: "sha-0" },
-])("$step leaves a commit range for the single commit next to it", async ({ step, sha }) => {
+  { step: "Older commit", start: 1, end: 3, sha: "sha-4" },
+  { step: "Newer commit", start: 3, end: 1, sha: "sha-0" },
+])("$step leaves a Shift-click range", async ({ step, start, end, sha }) => {
   using context = setup(null);
   state.commits = Atom.make(
     AsyncResult.success({
@@ -988,7 +988,7 @@ it.each([
       truncated: false,
     }),
   );
-  useDiffPanelStore.getState().selectCommit(context.threadRef, "sha-1", null, "sha-3");
+  useDiffPanelStore.getState().selectCommit(context.threadRef, `sha-${start}`, null);
   await using screen = await render(
     <RegistryContext.Provider value={context.registry}>
       <div style={{ width: 720, height: 600, display: "flex", flexDirection: "column" }}>
@@ -1001,6 +1001,10 @@ it.each([
       </div>
     </RegistryContext.Provider>,
   );
+  await userEvent.click(screen.getByRole("button", { name: /^Diff scope:/ }));
+  await userEvent.click(page.getByRole("menuitem", { name: "Commits", exact: true }));
+  await userEvent.click(page.getByText(`Commit ${end}`, { exact: true }), { modifiers: ["Shift"] });
+  await expect.element(screen.getByRole("button", { name: "Diff scope: 3 commits" })).toBeVisible();
   await userEvent.click(screen.getByRole("button", { name: step }));
   expect(useDiffPanelStore.getState().byThreadKey[scopedThreadKey(context.threadRef)]).toEqual({
     kind: "commit",

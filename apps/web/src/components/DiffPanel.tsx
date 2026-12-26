@@ -23,21 +23,12 @@ import {
   PilcrowIcon,
   Rows3Icon,
   TextWrapIcon,
-  ChevronLeftIcon,
   ChevronRightIcon,
   ChevronsDownUpIcon,
   ChevronsUpDownIcon,
 } from "lucide-react";
 import * as Schema from "effect/Schema";
-import {
-  memo,
-  type MouseEvent,
-  type ReactNode,
-  useContext,
-  useEffect,
-  useRef,
-  useState,
-} from "react";
+import { memo, useContext, useEffect, useRef, useState } from "react";
 import { useCodeViewFileReveal } from "./diffs/useCodeViewFileReveal";
 import { useCodeViewScrollRestore } from "./diffs/useCodeViewScrollRestore";
 import { useFilesystemReadAccess } from "~/state/filesystem";
@@ -157,10 +148,9 @@ import {
   turnDiffSections,
   type TurnDiffSection,
 } from "@t3tools/client-runtime/state/thread-repositories";
-import { useOpenLink } from "../browser/useOpenLink";
 
 import { reviewSyntaxOverlayQueries, useSyntaxOverlays } from "./diffs/syntaxOverlay";
-import { useBranchCommits } from "./diffs/useBranchCommits";
+import { useCommitNavigation } from "./diffs/useCommitNavigation";
 
 type DiffThemeType = "light" | "dark";
 const AUTOMATIC_BASE_REF = "__automatic_base_ref__";
@@ -256,35 +246,6 @@ const DiffFileHeaderSuffix = memo(function DiffFileHeaderSuffix({
     </>
   );
 });
-
-function CommitStepButton({
-  label,
-  disabled,
-  onClick,
-  children,
-}: {
-  label: string;
-  disabled: boolean;
-  onClick: () => void;
-  children: ReactNode;
-}) {
-  return (
-    <SharedTooltipTrigger
-      label={label}
-      render={
-        <Button
-          size="icon-xs"
-          variant="ghost-muted"
-          aria-label={label}
-          disabled={disabled}
-          onClick={onClick}
-        />
-      }
-    >
-      {children}
-    </SharedTooltipTrigger>
-  );
-}
 
 function useRetainedScopedValue<T>(
   scopeKey: string | null,
@@ -722,39 +683,27 @@ export default function DiffPanel({
     ) ?? 0;
   const workerPoolReady = useDiffWorkerPoolReady(useDiffWorkerPool());
   const branchDiffPreviewIsPending = useEnvironmentQueryRefresh(branchDiffPreviewAtom).isPending;
-  const branchCommitList = useBranchCommits(
-    visible &&
+  // The project's remote is the thread folder's; another repository's commits are not on it.
+  const commitLinkIdentity =
+    gitRepository === null && !gitRepositoryResolving ? activeProject?.repositoryIdentity : null;
+  const commits = useCommitNavigation({
+    target:
+      visible &&
       (scopeMenuOpen || selectedCommitSha !== null) &&
       isGitRepo &&
       canReadFiles &&
       activeThread &&
       gitCwd
-      ? { environmentId: activeThread.environmentId, cwd: gitCwd, baseRef: rememberedBaseRef }
-      : null,
-    selectedCommitFromSha ?? selectedCommitSha,
-    messages,
-  );
-  const branchCommits = branchCommitList.commits;
-  const branchCommitIndex = (sha: string | null) =>
-    sha !== null && branchCommits
-      ? branchCommits.commits.findIndex((commit) => commit.sha === sha)
-      : -1;
-  const selectedCommitIndex = branchCommitIndex(selectedCommitSha);
-  const selectedRangeEndIndex =
-    selectedCommitFromSha === null ? selectedCommitIndex : branchCommitIndex(selectedCommitFromSha);
-  const selectedRangeCount =
-    selectedCommitFromSha !== null &&
-    selectedCommitIndex >= 0 &&
-    selectedRangeEndIndex > selectedCommitIndex
-      ? selectedRangeEndIndex - selectedCommitIndex + 1
-      : null;
-  const newerCommitSha =
-    selectedCommitIndex > 0 ? branchCommits?.commits[selectedCommitIndex - 1]?.sha : undefined;
-  const olderCommitSha =
-    selectedRangeEndIndex >= 0 ? branchCommits?.commits[selectedRangeEndIndex + 1]?.sha : undefined;
-  const canStepToOlderCommit =
-    olderCommitSha !== undefined ||
-    (selectedRangeEndIndex >= 0 && branchCommitList.canLoadMore && !branchCommitList.isLoadingMore);
+        ? { environmentId: activeThread.environmentId, cwd: gitCwd, baseRef: rememberedBaseRef }
+        : null,
+    selection: diffSelection.kind === "commit" ? diffSelection : null,
+    threadRef,
+    panelThreadRef,
+    repositoryPath: gitRepository?.repositoryPath ?? null,
+    commitLinkIdentity,
+  });
+  const { list: branchCommitsQuery, value: selectedCommitValue, openCommitUrl } = commits;
+  const branchCommits = branchCommitsQuery.commits;
   const activeThreadRefreshKey = panelThreadRef
     ? `${panelThreadRef.environmentId}:${panelThreadRef.threadId}`
     : null;
@@ -786,21 +735,9 @@ export default function DiffPanel({
     selectedCommitSha !== null && selectedGitSource?.headRef === selectedCommitSha
       ? selectedGitSource.commitSubject
       : undefined;
-  const selectedCommitRangeLabel =
-    selectedCommitFromSha === null
-      ? null
-      : selectedRangeCount !== null
-        ? gt`${plural(
-            { count: selectedRangeCount },
-            {
-              one: part`${{ count: selectedRangeCount }} commit`,
-              other: part`${{ count: selectedRangeCount }} commits`,
-            },
-          )}`
-        : gt`Commit range`;
   const selectedGitScopeLabel =
     selectedCommitSha !== null
-      ? (selectedCommitRangeLabel ??
+      ? (commits.rangeLabel ??
         selectedCommitSubject ??
         gt`Commit ${{ sha: selectedCommitSha.slice(0, 7) }}`)
       : selectedGitScope === "unstaged"
@@ -811,9 +748,7 @@ export default function DiffPanel({
     ? gt`Tool call`
     : selectedRunId === null
       ? selectedCommitSha !== null
-        ? (selectedCommitRangeLabel ??
-          selectedCommitSubject ??
-          gt({ context: "a git commit" })`Commit`)
+        ? (commits.rangeLabel ?? selectedCommitSubject ?? gt({ context: "a git commit" })`Commit`)
         : selectedGitScopeLabel
       : selectedTurn?.runId === latestTurn?.runId
         ? gt`Latest turn`
@@ -823,20 +758,6 @@ export default function DiffPanel({
     : selectedTurn
       ? selectedTurnLabel
       : selectedGitScopeLabel;
-  const headerCommitSha = selectedRunId === null ? selectedCommitSha : null;
-  // The project's remote is the thread folder's; another repository's commits are not on it.
-  const commitLinkIdentity =
-    gitRepository === null && !gitRepositoryResolving ? activeProject?.repositoryIdentity : null;
-  const headerCommitFromSha = selectedRunId === null ? selectedCommitFromSha : null;
-  const openLink = useOpenLink(threadRef);
-  // A SHA link goes to the code host; it must not route back into this pane's commit selection.
-  const openCommitUrl = (event: MouseEvent<HTMLElement>, url: string) => {
-    event.stopPropagation();
-    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button === 1)
-      return;
-    event.preventDefault();
-    void openLink(url, { event });
-  };
   const refreshPreviewQuery = branchDiffPreview.refresh;
   const refreshDiffFromUserAction = () => {
     if (activeThread && branchDiffPreviewInput) {
@@ -1385,29 +1306,6 @@ export default function DiffPanel({
     if (!panelThreadRef) return;
     useDiffPanelStore.getState().selectGitScope(panelThreadRef, scope);
   };
-  const selectCommit = (sha: string, fromSha?: string) => {
-    if (!panelThreadRef) return;
-    useDiffPanelStore
-      .getState()
-      .selectCommit(panelThreadRef, sha, gitRepository?.repositoryPath ?? null, fromSha);
-  };
-  const stepToOlderCommit = async () => {
-    if (!panelThreadRef || selectedCommitSha === null) return;
-    if (olderCommitSha !== undefined) return selectCommit(olderCommitSha);
-    const oldest = selectedCommitFromSha ?? selectedCommitSha;
-    const loaded = await branchCommitList.loadMore();
-    const current = selectThreadDiffPanelSelection(useDiffPanelStore.getState(), panelThreadRef);
-    if (
-      !loaded ||
-      current.kind !== "commit" ||
-      current.sha !== selectedCommitSha ||
-      (current.fromSha ?? null) !== selectedCommitFromSha
-    )
-      return;
-    const index = loaded.commits.findIndex((commit) => commit.sha === oldest);
-    const older = index >= 0 ? loaded.commits[index + 1] : undefined;
-    if (older) selectCommit(older.sha);
-  };
   const selectBranchBaseRef = (baseRef: string | null) => {
     if (!panelThreadRef) return;
     useDiffPanelStore.getState().selectBranchBaseRef(panelThreadRef, baseRef);
@@ -1422,10 +1320,6 @@ export default function DiffPanel({
     if (selectedGitScope === "unstaged") selectGitScope("unstaged");
   };
   const selectedTurnValue = selectedTurn ? `turn:${selectedTurn.runId}` : "";
-  const selectedCommitValue =
-    selectedCommitSha !== null && selectedCommitFromSha === null
-      ? `commit:${selectedCommitSha}`
-      : "";
   const selectedScopeValue = toolCallSelection
     ? ""
     : selectedRunId === null
@@ -1443,10 +1337,8 @@ export default function DiffPanel({
     if (value === "unstaged" || value === "branch") {
       selectGitScope(value);
       useDiffPanelStore.getState().setDefaultScope(value);
-    } else if (value === selectedCommitValue) {
-      selectGitScope("branch");
-    } else if (value.startsWith("commit:")) {
-      selectCommit(value.slice("commit:".length));
+    } else if (value === selectedCommitValue || value.startsWith("commit:")) {
+      commits.selectFromMenu(value);
     } else if (value === "latest") {
       if (latestTurn) selectTurn(latestTurn.runId);
       useDiffPanelStore.getState().setDefaultScope("latest-turn");
@@ -1460,54 +1352,20 @@ export default function DiffPanel({
   const narrowHeaderHidden =
     repositorySections.length > 0 ? "@max-[30rem]/diff-header:hidden" : undefined;
 
-  const selectCommitFromMenu = (value: string, event: Event) => {
-    const commits = branchCommits?.commits ?? [];
-    const index = branchCommitIndex(value.slice("commit:".length));
-    const newer = commits[Math.min(selectedCommitIndex, index)];
-    const older = commits[Math.max(selectedCommitIndex, index)];
-    const extend = "shiftKey" in event && event.shiftKey === true;
-    if (!extend || selectedCommitIndex < 0 || index < 0 || !newer || !older) {
-      selectScopeValue(value);
-      return;
-    }
-    selectCommit(newer.sha, older.sha);
-  };
-  const renderCommitSha = (sha: string) => {
-    const url = projectCommitUrl(commitLinkIdentity, sha);
-    return url ? (
-      <SharedTooltipTrigger
-        label={url}
-        render={
-          <a
-            href={url}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="shrink-0 font-mono text-xs text-muted-foreground underline underline-offset-4"
-            onClick={(event) => openCommitUrl(event, url)}
-          />
-        }
-      >
-        {sha.slice(0, 7)}
-      </SharedTooltipTrigger>
-    ) : (
-      <span className="shrink-0 font-mono text-xs text-muted-foreground">{sha.slice(0, 7)}</span>
-    );
-  };
-
   const headerRow = (
     <>
       <div className="@container/diff-refs flex min-w-0 flex-1 items-center gap-3 [-webkit-app-region:no-drag]">
         <DropdownMenu
           onOpenChange={(open) => {
             setScopeMenuOpen(open);
-            if (!open) branchCommitList.onMenuOpenChange(false);
+            if (!open) branchCommitsQuery.onMenuOpenChange(false);
           }}
         >
           <DropdownMenuTrigger
             render={<Button size="xs" variant="secondary" />}
             className={cn(
               "max-w-full",
-              headerCommitSha !== null && "min-w-0 shrink",
+              selectedCommitSha !== null && "min-w-0 shrink",
               repositorySections.length > 0 && "min-w-14 shrink",
             )}
             aria-label={gt`Diff scope: ${{ scope: selectedScopeLabel }}`}
@@ -1518,36 +1376,7 @@ export default function DiffPanel({
             </span>
             <ChevronDownIcon className="size-3.5 shrink-0 opacity-70" />
           </DropdownMenuTrigger>
-          {headerCommitSha !== null && headerCommitFromSha !== null ? (
-            // Too narrow for both SHAs, keep the step buttons reachable; the menu lists the SHAs.
-            <span className="flex shrink-0 items-center gap-1 text-xs text-muted-foreground @max-[16rem]/diff-refs:hidden">
-              {renderCommitSha(headerCommitFromSha)}
-              <span aria-hidden>–</span>
-              {renderCommitSha(headerCommitSha)}
-            </span>
-          ) : headerCommitSha !== null ? (
-            renderCommitSha(headerCommitSha)
-          ) : null}
-          {headerCommitSha !== null ? (
-            <div className="-ms-2 flex shrink-0 items-center">
-              <CommitStepButton
-                label={gt`Older commit`}
-                disabled={!canStepToOlderCommit}
-                onClick={() => void stepToOlderCommit()}
-              >
-                <ChevronLeftIcon />
-              </CommitStepButton>
-              <CommitStepButton
-                label={gt`Newer commit`}
-                disabled={newerCommitSha === undefined}
-                onClick={() => {
-                  if (newerCommitSha !== undefined) selectCommit(newerCommitSha);
-                }}
-              >
-                <ChevronRightIcon />
-              </CommitStepButton>
-            </div>
-          ) : null}
+          {commits.header}
           <DropdownMenuContent align="start">
             <DropdownMenuRadioGroup value={selectedScopeValue} onValueChange={selectScopeValue}>
               {turnDiffsOnly ? null : (
@@ -1608,15 +1437,15 @@ export default function DiffPanel({
               </DropdownMenuSub>
             ) : null}
             {turnDiffsOnly ? null : (
-              <DropdownMenuSub onOpenChange={branchCommitList.onMenuOpenChange}>
+              <DropdownMenuSub onOpenChange={branchCommitsQuery.onMenuOpenChange}>
                 <DropdownMenuSubTrigger>
                   <T>Commits</T>
                 </DropdownMenuSubTrigger>
                 <DropdownMenuSubContent className="max-h-80 w-96">
                   <DropdownMenuRadioGroup
                     value={selectedCommitValue}
-                    onValueChange={(value: string, eventDetails) =>
-                      selectCommitFromMenu(value, eventDetails.event)
+                    onValueChange={(value: string, details) =>
+                      commits.selectFromMenu(value, details.event)
                     }
                   >
                     {branchCommits?.commits.map((commit, index) => {
@@ -1626,10 +1455,7 @@ export default function DiffPanel({
                           key={commit.sha}
                           className={cn(
                             "flex items-center rounded-sm hover:bg-accent has-data-highlighted:bg-accent has-focus-visible:bg-accent [&_[data-checked]]:bg-transparent [&_[data-highlighted]]:bg-transparent",
-                            selectedCommitIndex >= 0 &&
-                              index >= selectedCommitIndex &&
-                              index <= Math.max(selectedCommitIndex, selectedRangeEndIndex) &&
-                              "bg-foreground/[0.08]",
+                            commits.isSelected(index) && "bg-foreground/[0.08]",
                           )}
                         >
                           <SharedTooltipTrigger
@@ -1682,8 +1508,8 @@ export default function DiffPanel({
                       );
                     })}
                   </DropdownMenuRadioGroup>
-                  {branchCommitList.error ? (
-                    <DropdownMenuItem disabled>{branchCommitList.error}</DropdownMenuItem>
+                  {branchCommitsQuery.error ? (
+                    <DropdownMenuItem disabled>{branchCommitsQuery.error}</DropdownMenuItem>
                   ) : !canReadFiles ? (
                     <DropdownMenuItem disabled>
                       {fileAccess.isPending
@@ -1698,23 +1524,8 @@ export default function DiffPanel({
                     <DropdownMenuItem disabled>
                       <T>No commits on this branch.</T>
                     </DropdownMenuItem>
-                  ) : branchCommitList.isLoadingMore ? (
-                    <DropdownMenuItem disabled>
-                      <T>Loading older commits...</T>
-                    </DropdownMenuItem>
-                  ) : branchCommitList.canLoadMore ? (
-                    <DropdownMenuItem
-                      closeOnClick={false}
-                      onClick={() => void branchCommitList.loadMore()}
-                    >
-                      <T>Load older commits</T>
-                    </DropdownMenuItem>
-                  ) : branchCommitList.serverCannotPage ? (
-                    <DropdownMenuItem disabled>
-                      <T>
-                        Update T3 Code on the machine running this project to load older commits.
-                      </T>
-                    </DropdownMenuItem>
+                  ) : commits.paging ? (
+                    commits.paging
                   ) : branchCommits.truncated ? (
                     <DropdownMenuItem disabled>
                       {gt`${plural(
@@ -1983,7 +1794,7 @@ export default function DiffPanel({
       <div
         className={cn(
           "flex shrink-0 items-center gap-1 [-webkit-app-region:no-drag]",
-          headerCommitSha !== null && "gap-0",
+          selectedCommitSha !== null && "gap-0",
         )}
       >
         {codeViewFiles.length > 0 || (isGitSelection && selectedGitSource?.files?.length) ? (

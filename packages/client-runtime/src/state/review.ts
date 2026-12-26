@@ -1,5 +1,6 @@
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import {
+  type ReviewBranchCommitsResult,
   type ReviewDiffFileContentsInput,
   REVIEW_FILE_GROUP_LIMIT,
   type ReviewDiffFileStat,
@@ -454,5 +455,29 @@ export function createReviewEnvironmentAtoms<R, E>(
           ]),
       },
     }),
+  };
+}
+
+// Commits are newest first. Shift-click anchors at the head. Stepping skips the entire range.
+export function reviewCommitSelection(
+  commits: ReviewBranchCommitsResult["commits"],
+  sha: string | null,
+  fromSha: string | null,
+) {
+  const indexOf = (id: string | null) =>
+    id === null ? -1 : commits.findIndex((commit) => commit.sha === id);
+  const head = indexOf(sha);
+  const oldest = fromSha === null ? head : indexOf(fromSha);
+  return {
+    hasOldest: oldest >= 0,
+    selectedRangeCount: head >= 0 && oldest > head ? oldest - head + 1 : null,
+    newerCommitSha: head > 0 ? commits[head - 1]?.sha : undefined,
+    olderCommitSha: oldest >= 0 ? commits[oldest + 1]?.sha : undefined,
+    includes: (index: number) => head >= 0 && index >= head && index <= Math.max(head, oldest),
+    extendTo: (target: string) => {
+      const index = indexOf(target);
+      if (head < 0 || index < 0 || sha === null) return null;
+      return index < head ? { sha: target, fromSha: sha } : { sha, fromSha: target };
+    },
   };
 }
