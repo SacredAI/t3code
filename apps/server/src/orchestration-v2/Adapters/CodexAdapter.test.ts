@@ -2049,6 +2049,44 @@ describe("CodexAdapter model, approvals, MCP & steering", () => {
     }).pipe(Effect.scoped, Effect.provide(layerAdapterTest)),
   );
 
+  it.effect("blocks the Codex Teams connector only while T3 handles Teams", () =>
+    Effect.gen(function* () {
+      const settings = yield* ServerSettings.ServerSettingsService;
+      const sendFrom = EnvironmentId.make("teams-host");
+      yield* settings.updateSettings({ teams: { sendFrom } });
+      const { thread, controller } = yield* openCodexHarness();
+      yield* thread.turn("first");
+      yield* settings.updateSettings({ teams: { sendFrom: null } });
+      yield* thread.turn("off");
+      yield* settings.updateSettings({ teams: { sendFrom } });
+      yield* thread.turn("on again");
+
+      const key = "apps.connector_246af0940da3457da0e751171dc1ce60.enabled";
+      const lifecycle = controller
+        .requests()
+        .filter(({ method }) =>
+          ["thread/start", "thread/resume", "thread/unsubscribe", "turn/start"].includes(method),
+        )
+        .map(({ method, params }) => {
+          if (!Predicate.hasProperty(params, "config")) return method;
+          return {
+            method,
+            teams: Predicate.hasProperty(params.config, key) ? params.config[key] : "inherit",
+          };
+        });
+      assert.deepEqual(lifecycle, [
+        { method: "thread/start", teams: false },
+        "turn/start",
+        "thread/unsubscribe",
+        { method: "thread/resume", teams: "inherit" },
+        "turn/start",
+        "thread/unsubscribe",
+        { method: "thread/resume", teams: false },
+        "turn/start",
+      ]);
+    }).pipe(Effect.scoped, Effect.provide(layerAdapterTest)),
+  );
+
   it.effect("asks Codex to refresh MCP tools when a server says its list changed", () =>
     Effect.gen(function* () {
       const { controller } = yield* openCodexHarness({ scenario: "mcp-tool-list-changed" });
