@@ -12,6 +12,7 @@ import * as Base64 from "effect/encoding/Base64";
 import * as Base64Url from "effect/encoding/Base64Url";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
+import * as Path from "effect/Path";
 import * as Ref from "effect/Ref";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
@@ -21,12 +22,15 @@ import * as HttpClientResponse from "effect/http/HttpClientResponse";
 import * as TestClock from "effect/testing/TestClock";
 
 import * as McpToolkitSupport from "../../../../testkit/McpToolkitSupport.ts";
+import { createPendingAttachmentId } from "../../../attachmentStore.ts";
+import * as ServerConfig from "../../../config.ts";
 import * as ServerSecretStore from "../../../auth/ServerSecretStore.ts";
 import * as HtmlRender from "../../../htmlRender/HtmlRender.ts";
 import * as ThreadManagement from "../../../orchestration-v2/ThreadManagementService.ts";
 import * as ThreadViewers from "../../../orchestration-v2/ThreadViewers.ts";
 import * as Teams from "../../../teams/Teams.ts";
 import * as TeamsAlerts from "../../../teams/TeamsAlerts.ts";
+import * as PendingUploadOwners from "../../../assets/PendingUploadOwners.ts";
 import * as TeamsSignIn from "../../../teams/TeamsSignIn.ts";
 import * as PeerForwarding from "../../../peer/PeerForwarding.ts";
 import * as PreviewBrowser from "../../../preview/PreviewBrowser.ts";
@@ -36,6 +40,7 @@ import * as McpToolAccess from "../../McpToolAccess.ts";
 import * as McpToolAccessTestkit from "../../McpToolAccess.testkit.ts";
 import * as TeamsHandlers from "./handlers.ts";
 import { TeamsToolkit } from "./tools.ts";
+import { videoDigest } from "./media.ts";
 
 const environmentId = EnvironmentId.make("environment:teams");
 const encodeJson = Schema.encodeSync(Schema.fromJsonString(Schema.Unknown));
@@ -104,7 +109,9 @@ const makeMicrosoft = () => {
     readonly authorization: string | undefined;
     readonly body: unknown;
   }> = [];
+  const drive: Array<{ path: string; body: unknown }> = [];
   const state = {
+    shareScope: "organization",
     refresh: { status: 200, body: grant("second") as object },
     chats: [riley, standup, blocked, quiet] as ReadonlyArray<object>,
     beforeChats: Effect.void as Effect.Effect<void>,
@@ -132,6 +139,17 @@ const makeMicrosoft = () => {
             : json(grant("first"));
         }
         const path = decodeURIComponent(new URL(request.url).pathname);
+        if (path.startsWith("/v1.0/me/drive/")) {
+          if (request.method === "PUT" && request.body._tag === "Uint8Array") {
+            drive.push({ path, body: Uint8Array.from(request.body.body) });
+            return json({ id: "drive-id" }, 201);
+          }
+          drive.push({ path, body: decodeJson(text) });
+          return json(
+            { link: { type: "view", scope: state.shareScope, webUrl: "https://example.com/clip" } },
+            201,
+          );
+        }
         if (request.method === "POST") {
           sent.push({ path, authorization: request.headers.authorization, body: decodeJson(text) });
           return json({ id: "message-1" }, 201);
@@ -162,7 +180,7 @@ const makeMicrosoft = () => {
       return HttpClientResponse.fromWeb(request, answer());
     }),
   );
-  return { sent, state, layer: Layer.succeed(HttpClient.HttpClient, client) };
+  return { sent, drive, state, layer: Layer.succeed(HttpClient.HttpClient, client) };
 };
 
 const harnessLayer = (
@@ -171,6 +189,7 @@ const harnessLayer = (
   sendWithoutReview = false,
 ) =>
   McpToolAccess.HandlersLayer.layer(TeamsHandlers.layer).pipe(
+    Layer.provideMerge(PendingUploadOwners.layer),
     Layer.provideMerge(McpToolAccessTestkit.liveThreadsLayer),
     Layer.provideMerge(
       HtmlRender.layer.pipe(
@@ -190,7 +209,7 @@ const harnessLayer = (
       TeamsAlerts.layer.pipe(
         Layer.provideMerge(Teams.layer),
         Layer.provideMerge(TeamsSignIn.layer),
-        Layer.provide(microsoft.layer),
+        Layer.provideMerge(microsoft.layer),
         Layer.provide(ServerSecretStore.layer),
       ),
     ),
@@ -424,6 +443,116 @@ it.effect.each<{
 });
 
 const tag = `Just send [Riley](${teamsChatUrl(riley.id)}) the news`;
+
+const video = (revision: number) =>
+  Uint8Array.of(0, 0, 0, 16, ...new TextEncoder().encode("ftypisom"), 0, 0, 0, revision);
+
+it.effect("only delivers a linked video belonging to this caller with the approved bytes", () => {
+  const microsoft = makeMicrosoft();
+  return Effect.gen(function* () {
+    yield* signIn;
+    const fs = yield* FileSystem.FileSystem;
+    const path = yield* Path.Path;
+    const { attachmentsDir } = yield* ServerConfig.ServerConfig;
+    const owners = yield* PendingUploadOwners.PendingUploadOwners;
+    const id = createPendingAttachmentId(".mp4");
+    const file = path.join(attachmentsDir, `${id}.mp4`);
+    yield* fs.makeDirectory(attachmentsDir, { recursive: true });
+    yield* fs.writeFile(file, video(1));
+    const input = {
+      ...outgoing,
+      message: "![Demo](/local/demo.mp4)",
+      videos: [
+        {
+          index: 0,
+          name: "demo.mp4",
+          sizeBytes: video(1).length,
+          sha256: yield* videoDigest(video(1)),
+        },
+      ],
+      videoUploads: [id],
+    };
+    const deliver = call("teams_deliver", input, {
+      client: { access: "full-access", linked: true },
+    });
+    yield* owners.record(id, "different link");
+    expect((yield* deliver).result).toMatchObject({ code: "orchestration_error" });
+    yield* owners.record(id, "teams");
+    yield* fs.writeFile(file, video(2));
+    expect((yield* deliver).result).toMatchObject({ code: "orchestration_error" });
+    expect(microsoft.drive).toEqual([]);
+    yield* fs.writeFile(file, video(1));
+    expect((yield* deliver).result).toEqual({ messageId: "message-1" });
+    expect(microsoft.drive[0]?.body).toEqual(video(1));
+  }).pipe(Effect.provide(harnessLayer(microsoft)));
+});
+
+it.effect("reviews the exact video before sharing it, even for a tagged chat", () => {
+  const microsoft = makeMicrosoft();
+  return Effect.gen(function* () {
+    yield* signIn;
+    const fs = yield* FileSystem.FileSystem;
+    const path = yield* Path.Path;
+    const root = yield* fs.makeTempDirectoryScoped();
+    const clip = path.join(root, "build.mp4");
+    yield* fs.writeFile(clip, video(1));
+    const message = `Build ready\n\n![Demo](${clip})`;
+    const input = { chatId: riley.id, message, skipReview: true };
+    const real = yield* ThreadManagement.ThreadManagementService;
+    const tagged = Effect.provideService(
+      ThreadManagement.ThreadManagementService,
+      ThreadManagement.ThreadManagementService.of({
+        ...real,
+        getThreadRecords: (() =>
+          Effect.succeed({
+            messages: [{ role: "user", createdBy: "user", text: tag }],
+          })) as unknown as (typeof real)["getThreadRecords"],
+      }),
+    );
+    const first = yield* call("teams_send", input).pipe(tagged);
+    expect(questionOf(first.asked)).toContain("Anyone in your organisation with the link");
+    yield* fs.writeFile(clip, video(2));
+    const changed = yield* call("teams_send", input, {
+      reply: { action: "accept", state: first.asked?.requestState ?? "" },
+    }).pipe(tagged);
+    expect(questionOf(changed.asked)).toContain("build.mp4");
+    expect(microsoft.drive).toEqual([]);
+    const approved = yield* call("teams_send", input, {
+      reply: { action: "accept", state: changed.asked?.requestState ?? "" },
+    }).pipe(tagged);
+    expect(approved.result).toEqual({ sentTo: "Riley", messageId: "message-1" });
+    expect(microsoft.drive).toEqual([
+      {
+        path: expect.stringMatching(
+          /^\/v1\.0\/me\/drive\/root:\/Microsoft Teams Chat Files\/build-[a-f0-9]+\.mp4:\/content$/,
+        ),
+        body: video(2),
+      },
+      {
+        path: "/v1.0/me/drive/items/drive-id/createLink",
+        body: { type: "view", scope: "organization" },
+      },
+    ]);
+    expect(microsoft.sent[0]?.body).toEqual(
+      teamsMessageBody(
+        {
+          markdown: message,
+          sender: "Alex",
+          videoUrls: new Map([[0, "https://example.com/clip"]]),
+        },
+        false,
+      ),
+    );
+    microsoft.state.shareScope = "anonymous";
+    const declined = yield* call("teams_send", input, {
+      reply: { action: "accept", state: changed.asked?.requestState ?? "" },
+    }).pipe(tagged);
+    expect(declined.result).toMatchObject({
+      message: expect.stringContaining("No Teams message was sent"),
+    });
+    expect(microsoft.sent).toHaveLength(1);
+  }).pipe(Effect.provide(harnessLayer(microsoft, environmentId, true)));
+});
 
 it.effect.each<{
   readonly name: string;

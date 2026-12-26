@@ -12,13 +12,25 @@ When you set **Send from**, Codex uses T3 Code's Teams tools for both reading an
 Setting it to **Off** restores your usual Codex connector settings. Changes apply on the next turn.
 
 - Messages go out as a card with an optional title. Ask for a plain message if you'd rather not.
-- "Send Riley a screenshot of this" works too. Pictures need a thread with full access.
+- "Send Riley a screenshot of this" works with PNG, JPEG and GIF pictures.
+- "Send Riley the demo video" adds a local MP4 to a new card. Videos can total up to 50 MiB per card.
 - "Reply to Riley’s question about the build" quotes that message. You see the original with your
   reply before you approve.
 - "Fix the typo in that message" replaces a message you sent.
 - To try it out, ask for a message to your own notes.
 
 Agents can't start new chats or post in channels.
+
+### Pictures and videos
+
+Pictures and videos need a thread with full access.
+You always review videos, even with **Send without review** on.
+
+The preview shows the video filename and size. After approval, the sending machine uploads the MP4
+to **Microsoft Teams Chat Files** in your OneDrive and adds a view-only link to the card.
+**Anyone in your organisation with the link can watch**, including people outside the chat.
+If the video doesn't play inline, use **Open video**. If Microsoft asks for file access, sign in
+to Teams again to grant `Files.ReadWrite`.
 
 ### Skip the review
 
@@ -59,9 +71,9 @@ Messages go out from the account you signed in with. Your organization may need 
 something after an update, sign out and in again to give it the new permissions.
 
 That app is shared with other tools, so the sign-in also carries anything your organization has
-already granted it, which can include mail and files. T3 Code only uses it for Teams, and gives
-agents tools instead of the sign-in itself. It's saved on that machine, where an agent with full
-access could read it.
+already granted it, which can include mail and files. T3 Code uses it for Teams and approved
+OneDrive video uploads. Agents get tools instead of the sign-in itself. It's saved on that machine,
+where an agent with full access could read it.
 
 ## Send from your other machines
 

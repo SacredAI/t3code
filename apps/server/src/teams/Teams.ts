@@ -95,6 +95,14 @@ const GraphMessage = Schema.Struct({
   ),
 });
 const GraphNamed = Schema.Struct({ id: Schema.String, displayName: Nullable(Schema.String) });
+const DriveItem = Schema.Struct({ id: Schema.String });
+const DriveLink = Schema.Struct({
+  link: Schema.Struct({
+    type: Schema.Literal("view"),
+    scope: Schema.Literal("organization"),
+    webUrl: Schema.String.check(Schema.isPattern(/^https:\/\/[^\s]+$/)),
+  }),
+});
 const GraphSent = Schema.Struct({ id: Schema.String, webUrl: Nullable(Schema.String) });
 
 const decodeNextLink = Schema.decodeUnknownOption(
@@ -281,7 +289,10 @@ export class Teams extends Context.Service<
      * Sends or edits a message once, labelled as written by the user's AI assistant. Whoever calls
      * it has the user's go-ahead for `message`.
      */
-    readonly send: (message: TeamsOutgoingMessage) => Effect.Effect<TeamsSentMessage, TeamsError>;
+    readonly send: (
+      message: TeamsOutgoingMessage,
+      videos?: ReadonlyArray<Uint8Array>,
+    ) => Effect.Effect<TeamsSentMessage, TeamsError>;
   }
 >()("t3/teams/Teams") {}
 
@@ -382,6 +393,64 @@ const make = Effect.gen(function* () {
     return EMAIL.test(email) && !found.some(({ type }) => type === "oneOnOne")
       ? [...(yield* chatWith(email, userId)), ...found]
       : found;
+  });
+
+  const driveRequest = Effect.fn("Teams.driveRequest")(function* <S extends Schema.Top>(
+    request: HttpClientRequest.HttpClientRequest,
+    responseSchema: S,
+    operation: string,
+  ) {
+    const { accessToken } = yield* signIn.access;
+    const failed = (detail: string, cause?: unknown) =>
+      new TeamsError({
+        reason: "refused",
+        detail: `OneDrive did not confirm ${operation}. ${detail} No Teams message was sent.`,
+        cause,
+      });
+    const response = yield* httpClient
+      .execute(request.pipe(HttpClientRequest.bearerToken(accessToken)))
+      .pipe(
+        Effect.timeout(SEND_TIMEOUT),
+        Effect.mapError((cause) =>
+          failed("Check Microsoft Teams Chat Files before trying again.", cause),
+        ),
+      );
+    if (response.status !== 200 && response.status !== 201) {
+      return yield* failed(
+        response.status === 401 || response.status === 403
+          ? "Sign in to Teams again for Files.ReadWrite. Your organisation must allow view links."
+          : `Microsoft returned HTTP ${response.status}.`,
+      );
+    }
+    return yield* HttpClientResponse.schemaBodyJson(responseSchema)(response).pipe(
+      Effect.mapError((cause) => failed("Check the file and its sharing settings.", cause)),
+    );
+  });
+
+  const publishVideo = Effect.fn("Teams.publishVideo")(function* (
+    video: NonNullable<TeamsOutgoingMessage["videos"]>[number],
+    bytes: Uint8Array,
+  ) {
+    const stem = video.name
+      .replace(/\.mp4$/i, "")
+      .replace(/[^a-z0-9_-]+/gi, "-")
+      .slice(0, 100);
+    const name = `${stem}-${video.sha256.slice(0, 12)}.mp4`;
+    const item = yield* driveRequest(
+      HttpClientRequest.put(
+        `${GRAPH}/me/drive/root:/Microsoft%20Teams%20Chat%20Files/${encodeURIComponent(name)}:/content?@microsoft.graph.conflictBehavior=rename`,
+      ).pipe(HttpClientRequest.bodyUint8Array(bytes, "video/mp4")),
+      DriveItem,
+      `the upload of ${name}`,
+    );
+    const { link } = yield* driveRequest(
+      HttpClientRequest.post(
+        `${GRAPH}/me/drive/items/${encodeURIComponent(item.id)}/createLink`,
+      ).pipe(HttpClientRequest.bodyJsonUnsafe({ type: "view", scope: "organization" })),
+      DriveLink,
+      `organisation view access for the uploaded file ${name}`,
+    );
+    return [video.index, link.webUrl] as const;
   });
 
   const readOriginal = Effect.fn("Teams.readOriginal")(function* (
@@ -645,8 +714,17 @@ const make = Effect.gen(function* () {
       const next = Option.getOrUndefined(decodeNextLink(body))?.["@odata.nextLink"];
       return { body, ...(next === undefined ? {} : { next }) };
     }),
-    send: Effect.fn("Teams.send")(function* (message) {
-      const { messageId: editId, replyTo } = message;
+    send: Effect.fn("Teams.send")(function* (message, bytes = []) {
+      const { messageId: editId, replyTo, videos = [] } = message;
+      if (
+        bytes.length !== videos.length ||
+        (videos.length > 0 && (editId !== undefined || message.plain))
+      ) {
+        return yield* new TeamsError({
+          reason: "refused",
+          detail: "Videos require a new Teams card and all its MP4 files.",
+        });
+      }
       if (replyTo !== undefined) {
         if (editId !== undefined) {
           return yield* new TeamsError({
@@ -663,6 +741,9 @@ const make = Effect.gen(function* () {
           });
         }
       }
+      const videoUrls = new Map(
+        yield* Effect.forEach(videos, (video, index) => publishVideo(video, bytes[index]!)),
+      );
       const { accessToken, account } = yield* signIn.access;
       const [sender = account.name] = account.name.split(" ");
       const url = `${GRAPH}${placePath(message)}/messages`;
@@ -672,7 +753,7 @@ const make = Effect.gen(function* () {
           : HttpClientRequest.post(replyTo === undefined ? url : `${url}/replyWithQuote`);
       const body = {
         ...teamsMessageBody(
-          { markdown: message.message, title: message.title, sender },
+          { markdown: message.message, title: message.title, sender, videoUrls },
           message.plain === true,
         ),
         ...(message.pictures.length > 0

@@ -12,6 +12,7 @@ export interface TeamsMessageDraft {
   readonly markdown: string;
   readonly title?: string | undefined;
   readonly sender: string;
+  readonly videoUrls?: ReadonlyMap<number, string> | undefined;
 }
 
 const parser = unified().use(remarkParse).use(remarkGfm);
@@ -107,7 +108,7 @@ const picturesIn = (tree: Root) =>
     node.type === "paragraph" ? (picturesOf(node) ?? []) : [],
   );
 
-/** The files of the pictures `markdown` shows, in order, or why Teams cannot show it. */
+/** The pictures and videos `markdown` shows, in order, or why Teams cannot show it. */
 export function teamsMessagePictures(
   markdown: string,
 ): { readonly paths: ReadonlyArray<string> } | { readonly problem: string } {
@@ -115,7 +116,7 @@ export function teamsMessagePictures(
   const nodes = withDescendants(tree);
   const pictures = picturesIn(tree);
   if (nodes.some((node) => node.type === "image" && !pictures.includes(node))) {
-    return { problem: "Put each picture in its own paragraph." };
+    return { problem: "Put each picture or video in its own paragraph." };
   }
   if (
     nodes.some(
@@ -131,10 +132,16 @@ export function teamsMessagePictures(
     nodes.some(
       (node) =>
         node.type === "listItem" &&
-        node.children.some((child) => child.type !== "paragraph" && child.type !== "list"),
+        node.children.some(
+          (child) =>
+            child.type !== "list" &&
+            (child.type !== "paragraph" || picturesOf(child) !== undefined),
+        ),
     )
   ) {
-    return { problem: "Lists can hold only text. Move code, quotes, tables and pictures out." };
+    return {
+      problem: "Lists can hold only text. Move code, quotes, tables, pictures and videos out.",
+    };
   }
   return { paths: pictures.map(({ url }) => url) };
 }
@@ -149,9 +156,21 @@ const bodyHtml = (
   processor: typeof pageHtml,
   markdown: string,
   pictures: ReadonlyArray<string>,
+  videoLabels?: ReadonlyMap<number, string>,
 ) => {
   const tree = parser.parse(markdown);
-  for (const [index, picture] of picturesIn(tree).entries()) picture.url = pictures[index] ?? "";
+  let nextPicture = 0;
+  let media = 0;
+  for (const node of withDescendants(tree)) {
+    if (node.type !== "paragraph") continue;
+    node.children = node.children.map((child) => {
+      if (child.type !== "image") return child;
+      const label = videoLabels?.get(media++);
+      return label === undefined
+        ? { ...child, url: pictures[nextPicture++] ?? "" }
+        : { type: "text", value: `▶ ${label}` };
+    });
+  }
   return toHtml(processor.runSync(tree));
 };
 
@@ -181,7 +200,8 @@ const textBlock = (text: string, style: Record<string, unknown> = {}): CardEleme
 });
 
 /** Markdown as an Adaptive Card, labelled as written by an AI agent. */
-function cardMessage({ markdown, title, sender }: TeamsMessageDraft) {
+function cardMessage({ markdown, title, sender, videoUrls }: TeamsMessageDraft) {
+  let media = 0;
   let pictures = 0;
   /** The Markdown of `nodes`, which a text block reads itself, except for inline code. */
   const source = (nodes: ReadonlyArray<Nodes>, quotes: number) => {
@@ -205,13 +225,28 @@ function cardMessage({ markdown, title, sender }: TeamsMessageDraft) {
         ];
       case "paragraph":
         return (
-          picturesOf(node)?.map(({ alt }) => ({
-            type: "Image",
-            url: hostedPicture(pictures++),
-            altText: alt ?? "",
-            size: "Stretch",
-            msteams: { allowExpand: true },
-          })) ??
+          picturesOf(node)?.flatMap(({ alt }): ReadonlyArray<CardElement> => {
+            const url = videoUrls?.get(media++);
+            if (url !== undefined) {
+              return [
+                {
+                  type: "Media",
+                  altText: alt || "Video",
+                  sources: [{ mimeType: "video/mp4", url }],
+                },
+                textBlock(`[Open video](${url})`, { size: "Small" }),
+              ];
+            }
+            return [
+              {
+                type: "Image",
+                url: hostedPicture(pictures++),
+                altText: alt ?? "",
+                size: "Stretch",
+                msteams: { allowExpand: true },
+              },
+            ];
+          }) ??
             // A text block joins lines that only a single newline parts.
             [textBlock(source(node.children, quotes).replace(/(?: *|\\)\n/g, "\n\n"))]
         );
@@ -254,11 +289,13 @@ function cardMessage({ markdown, title, sender }: TeamsMessageDraft) {
         return [textBlock(source([node], quotes))];
     }
   };
+  const tree = parser.parse(markdown);
+
   return {
     type: "AdaptiveCard",
     $schema: "http://adaptivecards.io/schemas/adaptive-card.json",
-    version: "1.5",
-    fallbackText: title || markdown,
+    version: videoUrls?.size ? "1.6" : "1.5",
+    fallbackText: `🤖 ${labelText(sender)} · AI agent\n${title || (picturesIn(tree).length ? "Open in Teams to view the attachments." : markdown)}`,
     msteams: { width: "Full" },
     body: [
       {
@@ -268,7 +305,7 @@ function cardMessage({ markdown, title, sender }: TeamsMessageDraft) {
         items: [textBlock(`🤖 **${labelText(sender)}** · AI agent`)],
       },
       ...(title ? [textBlock(title, { size: "Large", weight: "Bolder" })] : []),
-      ...parser.parse(markdown).children.flatMap((node) => elements(node, 0)),
+      ...tree.children.flatMap((node) => elements(node, 0)),
       textBlock(footerText(sender), { isSubtle: true, size: "Small", separator: true }),
     ],
   };
@@ -305,6 +342,8 @@ export function teamsMessagePage(
     readonly recipients: string;
     readonly pictures: ReadonlyArray<string>;
     readonly quote?: string | undefined;
+    readonly videoLabels?: ReadonlyMap<number, string> | undefined;
+    readonly sharing?: string;
   },
 ): string {
   const { title, sender, markdown } = draft;
@@ -324,8 +363,9 @@ hr{border:0;border-top:1px solid var(--border)}
 .footer{margin:12px 0 0;border-top:1px solid var(--border);padding-top:8px;color:var(--muted-foreground);font-size:12px}
 </style>
 <p class="to">To: ${escapeText(options.recipients)}</p>
+${options.sharing ? `<p><strong>${escapeText(options.sharing)}</strong></p>` : ""}
 ${options.quote === undefined ? "" : `<blockquote class="quote">${escapeText(options.quote)}</blockquote>`}
 <div class="card"><div class="label">🤖 <strong>${escapeText(labelText(sender))}</strong> · AI agent</div>
-<div class="content">${title ? `<h1 class="title">${escapeText(title)}</h1>` : ""}${bodyHtml(pageHtml, markdown, options.pictures)}
+<div class="content">${title ? `<h1 class="title">${escapeText(title)}</h1>` : ""}${bodyHtml(pageHtml, markdown, options.pictures, options.videoLabels)}
 <p class="footer">${escapeText(footerText(sender))}</p></div></div>`;
 }

@@ -140,6 +140,17 @@ export const TeamsOutgoingMessage = Schema.Struct({
   /** The chat message to quote in a new reply. */
   replyTo: Schema.optional(TeamsMessage),
   pictures: Schema.Array(TeamsPicture),
+  /** MP4s are uploaded separately after review. Index counts both pictures and videos. */
+  videos: Schema.optional(
+    Schema.Array(
+      Schema.Struct({
+        index: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
+        name: TrimmedNonEmptyString,
+        sizeBytes: Schema.Int.check(Schema.isGreaterThan(0)),
+        sha256: TrimmedNonEmptyString,
+      }),
+    ),
+  ),
 });
 export type TeamsOutgoingMessage = typeof TeamsOutgoingMessage.Type;
 

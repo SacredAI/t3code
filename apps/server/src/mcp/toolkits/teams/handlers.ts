@@ -1,13 +1,8 @@
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import { OrchestratorMcpFailure } from "@t3tools/contracts/orchestratorMcp";
-import { type TeamsChat, TeamsOutgoingMessage, type TeamsPicture } from "@t3tools/contracts/teams";
-import { imageMimeTypeFromBytes } from "@t3tools/shared/image";
+import { type TeamsChat, TeamsOutgoingMessage } from "@t3tools/contracts/teams";
 import { tagsTeamsChat } from "@t3tools/shared/teamsChats";
-import {
-  teamsMessagePage,
-  teamsMessagePictures,
-  teamsRecipients,
-} from "@t3tools/shared/teamsMessage";
+import { teamsMessagePage, teamsRecipients } from "@t3tools/shared/teamsMessage";
 import * as Clock from "effect/Clock";
 import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
@@ -33,12 +28,12 @@ import * as McpClientInput from "../../McpClientInput.ts";
 import * as McpInvocationContext from "../../McpInvocationContext.ts";
 import * as McpToolAccess from "../../McpToolAccess.ts";
 import { loadCaller } from "../../threadAccess.ts";
+import { mediaOf } from "./media.ts";
 import { TeamsToolkit } from "./tools.ts";
+import { readStagedVideos, stageVideos } from "./videoTransfer.ts";
 
 const DEFAULT_MESSAGES = 50;
 const PAGE_HEIGHT = 360;
-// Graph takes requests of up to 4 MB, and base64 makes pictures a third larger.
-const MAX_PICTURE_BYTES = 2_900_000;
 const PICTURE_EXTENSIONS: Record<string, string> = {
   "image/png": "png",
   "image/jpeg": "jpg",
@@ -53,7 +48,15 @@ const GRAPH_INLINE_CHARS = 8_000;
 const encodeJson = Schema.encodeSync(Schema.fromJsonString(Schema.Json));
 const isGraphList = Schema.is(Schema.Struct({ value: Schema.Array(Schema.Json) }));
 
-const encodeOutgoing = Schema.encodeSync(Schema.fromJsonString(TeamsOutgoingMessage));
+const encodeApproval = Schema.encodeSync(
+  Schema.fromJsonString(
+    Schema.Struct({
+      outgoing: TeamsOutgoingMessage,
+      sender: Schema.String,
+      target: Schema.optional(Schema.String),
+    }),
+  ),
+);
 
 const refuse = (message: string) =>
   new OrchestratorMcpFailure({ code: "capability_denied", message });
@@ -166,38 +169,8 @@ const saveFile = Effect.fn("TeamsToolkit.saveFile")(function* (
   return file;
 });
 
-/** The files a message shows, read once: the user approves, and Teams gets, these very bytes. */
-const picturesOf = Effect.fn("TeamsToolkit.picturesOf")(function* (markdown: string) {
-  const found = teamsMessagePictures(markdown);
-  if ("problem" in found) return yield* invalid(found.problem);
-  if (found.paths.length === 0) return [];
-  // The server reads the files for the caller, so only a thread that reads any file may name one.
-  if ((yield* loadCaller()).limits.runtimeMode !== "full-access") {
-    return yield* refuse("Only full-access threads can send pictures.");
-  }
-  const fileSystem = yield* FileSystem.FileSystem;
-  let total = 0;
-  return yield* Effect.forEach(found.paths, (source) =>
-    Effect.gen(function* () {
-      const path = Result.getOrElse(
-        Result.try(() => decodeURIComponent(source)),
-        () => source,
-      );
-      const unreadable = invalid(
-        `${path} is not a readable picture. Use the absolute path of a PNG, JPEG or GIF file.`,
-      );
-      const { size } = yield* fileSystem.stat(path).pipe(Effect.mapError(() => unreadable));
-      total += Number(size);
-      if (total > MAX_PICTURE_BYTES) {
-        return yield* invalid("Teams takes at most 2.9 MB of pictures in a message.");
-      }
-      const bytes = yield* fileSystem.readFile(path).pipe(Effect.mapError(() => unreadable));
-      const mimeType = imageMimeTypeFromBytes(bytes);
-      if (mimeType === null || mimeType === "image/webp") return yield* unreadable;
-      return { mimeType, base64: Base64.encode(bytes) } satisfies TeamsPicture;
-    }),
-  );
-});
+const VIDEO_SHARING =
+  "Videos upload to Microsoft Teams Chat Files in your OneDrive. Anyone in your organisation with the link can view them.";
 
 /**
  * Whether a message to this chat may go out unseen. That the user asked for it is the agent's word,
@@ -222,7 +195,7 @@ const approvalPage = Effect.fn("TeamsToolkit.approvalPage")(function* (
   title: string,
   chat: TeamsChat,
   sender: string,
-  { title: heading, message: markdown, pictures }: TeamsOutgoingMessage,
+  { title: heading, message: markdown, pictures, videos }: TeamsOutgoingMessage,
   quote: string | undefined,
 ) {
   const scope = yield* McpInvocationContext.McpInvocationContext;
@@ -238,6 +211,13 @@ const approvalPage = Effect.fn("TeamsToolkit.approvalPage")(function* (
         {
           recipients: teamsRecipients(chat.members),
           quote,
+          videoLabels: new Map(
+            videos?.map(({ index, name, sizeBytes }) => [
+              index,
+              `${name} (${sizeBytes.toLocaleString("en-US")} bytes)`,
+            ]),
+          ),
+          ...(videos?.length ? { sharing: VIDEO_SHARING } : {}),
           pictures: pictures.map(({ mimeType, base64 }) => `data:${mimeType};base64,${base64}`),
         },
       ),
@@ -346,10 +326,12 @@ export const layer = McpToolAccess.toLayer(TeamsToolkit, {
         if (messageId !== undefined && replyToMessageId !== undefined) {
           return yield* invalid("An edit cannot also be a reply.");
         }
-        const pictures = yield* picturesOf(message);
-        if (messageId !== undefined && pictures.length > 0) {
-          return yield* invalid("An edit cannot add pictures. Send a new message.");
+        const { pictures, videos, contents, needsReview } = yield* mediaOf(message);
+        if (messageId !== undefined && (pictures.length > 0 || videos.length > 0)) {
+          return yield* invalid("An edit cannot add media. Send a new message.");
         }
+        if (plain && videos.length > 0)
+          return yield* invalid("Send MP4 videos in a Teams card. Omit plain.");
         const { chat, sender, replyTo } = yield* target === undefined
           ? teams.recipient(chatId, replyToMessageId).pipe(Effect.mapError(failure))
           : forwarded("teams_chat", target, { chatId, replyToMessageId });
@@ -366,11 +348,15 @@ export const layer = McpToolAccess.toLayer(TeamsToolkit, {
           messageId,
           replyTo,
           pictures,
+          ...(videos.length > 0 ? { videos } : {}),
         };
         const others = chat.members.length === 1 ? "" : ` (${chat.members.length} other people)`;
-        if (skipReview !== true || !(yield* maySkipReview(chatId))) {
+        if (needsReview || skipReview !== true || !(yield* maySkipReview(chatId))) {
           const digest = yield* (yield* Digest.Digest)
-            .digest(Digest.sha256, new TextEncoder().encode(encodeOutgoing(outgoing)))
+            .digest(
+              Digest.sha256,
+              new TextEncoder().encode(encodeApproval({ outgoing, sender, target })),
+            )
             .pipe(Effect.orDie);
           const quote =
             replyTo === undefined
@@ -384,7 +370,13 @@ export const layer = McpToolAccess.toLayer(TeamsToolkit, {
           const answer = yield* McpClientInput.askApproval({
             key: "teams-send",
             state: `teams-send ${Hex.encode(digest)}`,
-            message: [question, quote?.replace(/^/gm, "> "), title, message]
+            message: [
+              question,
+              videos.length > 0 && VIDEO_SHARING,
+              quote?.replace(/^/gm, "> "),
+              title,
+              message,
+            ]
               .filter(Boolean)
               .join("\n\n"),
             page: approvalPage(question, chat, sender, outgoing, quote),
@@ -392,8 +384,15 @@ export const layer = McpToolAccess.toLayer(TeamsToolkit, {
           if (answer !== "accepted") return yield* refuse(NOT_SENT[answer]);
         }
         const sent = yield* target === undefined
-          ? teams.send(outgoing).pipe(Effect.mapError(failure))
-          : forwarded("teams_deliver", target, outgoing);
+          ? teams.send(outgoing, contents).pipe(Effect.mapError(failure))
+          : videos.length === 0
+            ? forwarded("teams_deliver", target, outgoing)
+            : Effect.scoped(
+                Effect.gen(function* () {
+                  const videoUploads = yield* stageVideos(target, videos, contents);
+                  return yield* forwarded("teams_deliver", target, { ...outgoing, videoUploads });
+                }),
+              );
         return { sentTo: `${chat.name}${others}`, ...sent };
       }),
     { linkedCallers: { refused: "send Teams messages without asking its own user" } },
@@ -423,11 +422,12 @@ export const layer = McpToolAccess.toLayer(TeamsToolkit, {
     linkedOnly.pipe(Effect.andThen(readPicture(input))),
   ),
   teams_deliver: McpToolAccess.writes(
-    (outgoing) =>
+    ({ videoUploads, ...outgoing }) =>
       Effect.gen(function* () {
         yield* linkedOnly;
         const teams = yield* Teams.Teams;
-        return yield* teams.send(outgoing).pipe(Effect.mapError(failure));
+        const bytes = yield* readStagedVideos(outgoing.videos ?? [], videoUploads ?? []);
+        return yield* teams.send(outgoing, bytes).pipe(Effect.mapError(failure));
       }),
     { linkedCallers: "allowed" },
   ),

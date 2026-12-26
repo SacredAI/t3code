@@ -99,3 +99,28 @@ it("reads mentions, links, lists, replies and pictures as text", () => {
     images: ["aWQ="],
   });
 });
+
+it("keeps MP4s in place without shifting hosted picture ids or publishing local paths", () => {
+  const draft = {
+    sender: "Alex",
+    markdown: "![A](/a.png)\n\n![Demo](/private/demo.mp4)\n\n![B](/b.jpg)",
+  };
+  const url = "https://example.com/clip";
+  const body = teamsMessageBody({ ...draft, videoUrls: new Map([[1, url]]) }, false);
+  const card = JSON.parse(body.attachments?.[0]?.content ?? "");
+  expect(card.version).toBe("1.6");
+  expect(card.body.slice(1, -1)).toMatchObject([
+    { type: "Image", url: "../hostedContents/1/$value" },
+    { type: "Media", altText: "Demo", sources: [{ mimeType: "video/mp4", url }] },
+    { type: "TextBlock", text: `[Open video](${url})` },
+    { type: "Image", url: "../hostedContents/2/$value" },
+  ]);
+  expect(card.fallbackText).toContain("AI agent");
+  expect(JSON.stringify(body)).not.toContain("/private/");
+  const preview = teamsMessagePage(draft, {
+    recipients: "Sam",
+    pictures: ["first", "last"],
+    videoLabels: new Map([[1, "demo.mp4"]]),
+  });
+  expect(preview).toMatch(/src="first".*▶ demo.mp4.*src="last"/s);
+});

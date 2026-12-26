@@ -1751,6 +1751,7 @@ const layerIssuesToolkit = servedToolkitRegistration(IssuesToolkit, IssuesHandle
 
 const layerTeamsToolkit = servedToolkitRegistration(TeamsToolkit, TeamsHandlers.layer).pipe(
   Layer.provide(HtmlRender.layer),
+  Layer.provide(PendingUploadOwners.layer),
 );
 
 const layerDeviceStandardToolkitRegistration = servedToolkitRegistration(

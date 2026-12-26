@@ -33,9 +33,13 @@ const REFRESH_MARGIN_MS = Duration.toMillis(Duration.minutes(5));
 // at "Need admin approval", and a token carries it anyway once an administrator has granted it.
 const SCOPE = [
   "openid profile offline_access",
-  ...["Chat.ReadWrite", "ChatMessage.Send", "Team.ReadBasic.All", "Channel.ReadBasic.All"].map(
-    (permission) => `https://graph.microsoft.com/${permission}`,
-  ),
+  ...[
+    "Chat.ReadWrite",
+    "ChatMessage.Send",
+    "Files.ReadWrite",
+    "Team.ReadBasic.All",
+    "Channel.ReadBasic.All",
+  ].map((permission) => `https://graph.microsoft.com/${permission}`),
 ].join(" ");
 // The audience ends in a slash, so this has two. An administrator has to approve it once.
 const WORKFLOW_SCOPE = "openid offline_access https://service.flow.microsoft.com//User";
