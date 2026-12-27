@@ -28,6 +28,7 @@ import * as ServerSecretStore from "../../../auth/ServerSecretStore.ts";
 import * as HtmlRender from "../../../htmlRender/HtmlRender.ts";
 import * as ThreadManagement from "../../../orchestration-v2/ThreadManagementService.ts";
 import * as ThreadViewers from "../../../orchestration-v2/ThreadViewers.ts";
+import * as HostResources from "../../../resourceTelemetry/HostResources.ts";
 import * as Teams from "../../../teams/Teams.ts";
 import * as TeamsAlerts from "../../../teams/TeamsAlerts.ts";
 import * as PendingUploadOwners from "../../../assets/PendingUploadOwners.ts";
@@ -189,6 +190,13 @@ const harnessLayer = (
   sendWithoutReview = false,
 ) =>
   McpToolAccess.HandlersLayer.layer(TeamsHandlers.layer).pipe(
+    Layer.provideMerge(
+      Layer.succeed(HostResources.HostResources, {
+        read: Effect.never,
+        pressure: Stream.empty,
+        readPressure: Effect.never,
+      }),
+    ),
     Layer.provideMerge(PendingUploadOwners.layer),
     Layer.provideMerge(McpToolAccessTestkit.liveThreadsLayer),
     Layer.provideMerge(

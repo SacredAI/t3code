@@ -21,6 +21,7 @@ import * as ServerConfig from "../../../config.ts";
 import * as HtmlRender from "../../../htmlRender/HtmlRender.ts";
 import * as PeerForwarding from "../../../peer/PeerForwarding.ts";
 import * as Settings from "../../../serverSettings.ts";
+import { offerForward } from "../../../teams/forwardTarget.ts";
 import * as Teams from "../../../teams/Teams.ts";
 import * as TeamsAlerts from "../../../teams/TeamsAlerts.ts";
 import { fencingLinkOrigin } from "../../linkOrigin.ts";
@@ -430,6 +431,14 @@ export const layer = McpToolAccess.toLayer(TeamsToolkit, {
         return yield* teams.send(outgoing, bytes).pipe(Effect.mapError(failure));
       }),
     { linkedCallers: "allowed" },
+  ),
+  teams_forward_target: McpToolAccess.reads((query) =>
+    Effect.gen(function* () {
+      const { client } = yield* McpInvocationContext.McpInvocationContext;
+      if (!client?.linked || client.access === "read-only")
+        return yield* refuse("Only a link with launch access can route forwards.");
+      return yield* offerForward(query).pipe(Effect.mapError(failure));
+    }),
   ),
   teams_alert: McpToolAccess.writes(
     (alert) =>
