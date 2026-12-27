@@ -13177,6 +13177,7 @@
   "313cc4d3493ec0ce": "Iniciar hilos con mensajes reenviados",
   "89a907113910e781": "Reenvía un mensaje a Workflows. Añade una nota con instrucciones o el agente lo resumirá y te preguntará qué hacer.",
   "62358ce07576674b": "Proyecto para reenvíos",
+  "2003f5b944812c46": "Ejecutar reenvíos en",
   "8291edd601f8134e": "Proyecto no disponible",
   "5494108762a22ba8": [["model"], " · Supervisado"],
   "bd4ebcba9a284fd1": "Elige un proyecto con un modelo que admita el modo supervisado.",

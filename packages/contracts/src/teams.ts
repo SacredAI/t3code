@@ -1,7 +1,12 @@
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
-import { EnvironmentId, ProjectId, TrimmedNonEmptyString } from "./baseSchemas.ts";
+import {
+  EnvironmentId,
+  LoadBalancingWeights,
+  ProjectId,
+  TrimmedNonEmptyString,
+} from "./baseSchemas.ts";
 import { OrchestrationV2UserInputQuestion } from "./userInputQuestion.ts";
 
 export const TeamsSettings = Schema.Struct({
@@ -21,14 +26,20 @@ export const TeamsAccount = Schema.Struct({
 });
 export type TeamsAccount = typeof TeamsAccount.Type;
 
-export const TeamsForwardSettings = Schema.Struct({
+const ForwardOptions = Schema.Struct({
   enabled: Schema.Boolean,
   projectId: Schema.NullOr(ProjectId),
+  autoBalance: Schema.Boolean,
 });
+export const TeamsForwardSettings = Schema.Union([
+  Schema.Struct({ ...ForwardOptions.fields, weights: Schema.optionalKey(LoadBalancingWeights) }),
+  // Changing a preference must never restore an older opt-in or project.
+  Schema.Struct({ weights: LoadBalancingWeights }),
+]);
 export type TeamsForwardSettings = typeof TeamsForwardSettings.Type;
 
 export const TeamsForwardStatus = Schema.Struct({
-  ...TeamsForwardSettings.fields,
+  ...ForwardOptions.fields,
   projects: Schema.Array(
     Schema.Struct({
       id: Schema.NullOr(ProjectId),

@@ -12917,6 +12917,7 @@
   "313cc4d3493ec0ce": "Starta trådar från vidarebefordrade meddelanden",
   "89a907113910e781": "Vidarebefordra ett meddelande till Workflows. Lägg till en anteckning med instruktioner, annars sammanfattar agenten meddelandet och frågar vad den ska göra.",
   "62358ce07576674b": "Projekt för vidarebefordran",
+  "2003f5b944812c46": "Kör vidarebefordrade meddelanden på",
   "8291edd601f8134e": "Projektet är inte tillgängligt",
   "5494108762a22ba8": [["model"], " · Övervakat"],
   "bd4ebcba9a284fd1": "Välj ett projekt med en modell som stöder övervakat läge.",

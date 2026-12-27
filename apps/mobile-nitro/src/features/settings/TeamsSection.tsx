@@ -448,17 +448,6 @@ function TeamsForwardsSection(props: {
   );
   if (!forwards) return null;
   const disabled = !canOperate || props.projectScoped;
-  const chooseProject = async () => {
-    const index = await chooseOption(
-      forwards.projectLabel,
-      forwards.projects.map(({ title, selected }) => ({ title, selected })),
-    );
-    const project = forwards.projects[index];
-    if (!project) return;
-    const input = forwards.pick(project.key);
-    if (input)
-      await runAtomCommand(appAtomRegistry, teamsEnvironment.setForwards, { environmentId, input });
-  };
   return (
     <GroupedSection separated footer={forwards.details}>
       <ToggleRow
@@ -473,14 +462,26 @@ function TeamsForwardsSection(props: {
           })
         }
       />
-      <GroupedRow
-        icon="folder"
-        title={forwards.projectLabel}
-        detail={forwards.project}
-        chevron
-        disabled={disabled}
-        onPress={() => void chooseProject()}
-      />
+      {forwards.pickers.map(({ label, title, icon, options, pick }) => (
+        <GroupedRow
+          key={label}
+          icon={icon}
+          title={label}
+          detail={title}
+          chevron
+          disabled={disabled}
+          onPress={() =>
+            void chooseOption(label, options).then((index) => {
+              const input = pick(options[index]?.key ?? null);
+              if (input)
+                void runAtomCommand(appAtomRegistry, teamsEnvironment.setForwards, {
+                  environmentId,
+                  input,
+                });
+            })
+          }
+        />
+      ))}
     </GroupedSection>
   );
 }
