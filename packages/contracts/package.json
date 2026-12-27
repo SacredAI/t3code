@@ -62,6 +62,7 @@
     "./providerRuntime": "./src/providerRuntime.ts",
     "./providerSetup": "./src/providerSetup.ts",
     "./providerUsageLimits": "./src/providerUsageLimits.ts",
+    "./labelQueue": "./src/labelQueue.ts",
     "./pullRequest": "./src/pullRequest.ts",
     "./pullRequestReviewGuide": "./src/pullRequestReviewGuide.ts",
     "./readAloud": "./src/readAloud.ts",
