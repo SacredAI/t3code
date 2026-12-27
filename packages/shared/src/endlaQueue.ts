@@ -6,7 +6,7 @@ export const queueTarget = {
   repository: `${queueRepository.owner}/${queueRepository.name}`,
 };
 
-export function supportsLabelQueue(provider: string, canonicalKey: string | null | undefined) {
+export function supportsLabelQueue(provider: string | undefined, canonicalKey: string | undefined) {
   return (
     provider === "github" &&
     canonicalKey?.toLowerCase() === `${queueTarget.host}/${queueTarget.repository}`
