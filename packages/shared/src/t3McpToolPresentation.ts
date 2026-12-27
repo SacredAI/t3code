@@ -505,6 +505,10 @@ const T3_MCP_TOOL_DEFINITIONS = {
   teams_picture_data: tool(["Read", "Reading", "Read", "a Teams picture"], "teams-read"),
   teams_send: tool(["Send", "Sending", "Sent", "a Teams message"], "teams-send"),
   teams_deliver: tool(["Send", "Sending", "Sent", "a Teams message"], "teams-send"),
+  teams_forward_target: tool(
+    ["Check", "Checking", "Checked", "a machine for Teams forwards"],
+    "teams-read",
+  ),
   teams_alert: tool(["Send", "Sending", "Sent", "a Teams alert"], "teams-send"),
   teams_alert_answers: tool(["Read", "Reading", "Read", "Teams answers"], "teams-read"),
   t3_feedback: tool(["Write", "Writing", "Wrote", "T3 feedback"], "feedback"),

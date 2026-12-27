@@ -28,6 +28,13 @@ import * as ServerConfig from "../../../config.ts";
 import * as HtmlRender from "../../../htmlRender/HtmlRender.ts";
 import * as ThreadManagementService from "../../../orchestration-v2/ThreadManagementService.ts";
 import * as Settings from "../../../serverSettings.ts";
+import * as ServerEnvironment from "../../../environment/ServerEnvironment.ts";
+import * as PeerLinks from "../../../peer/PeerLinks.ts";
+import * as ManagedProjectFolders from "../../../project/ManagedProjectFolders.ts";
+import * as ProviderRegistry from "../../../provider/ProviderRegistry.ts";
+import * as HostResources from "../../../resourceTelemetry/HostResources.ts";
+import { ForwardOffer, ForwardQuery } from "../../../teams/forwardTarget.ts";
+import * as GitVcsDriver from "../../../vcs/GitVcsDriver.ts";
 import * as Teams from "../../../teams/Teams.ts";
 import * as TeamsAlerts from "../../../teams/TeamsAlerts.ts";
 import * as McpInvocationContext from "../../McpInvocationContext.ts";
@@ -298,7 +305,28 @@ const TeamsAlertAnswersTool = Tool.make("teams_alert_answers", {
   .annotate(Tool.Destructive, false)
   .annotate(McpSchema.EnabledWhen, McpInvocationContext.linkedCallersOnly);
 
+const TeamsForwardTargetTool = Tool.make("teams_forward_target", {
+  ...shared,
+  dependencies: [
+    ...shared.dependencies,
+    ServerEnvironment.ServerEnvironment,
+    PeerLinks.PeerLinks,
+    ManagedProjectFolders.ManagedProjectFolders,
+    ProjectService.ProjectService,
+    ProviderRegistry.ProviderRegistry,
+    HostResources.HostResources,
+    GitVcsDriver.GitVcsDriver,
+  ],
+  description: "Check whether this linked machine can run a Teams forward.",
+  parameters: ForwardQuery,
+  success: ForwardOffer,
+})
+  .annotate(Tool.Readonly, true)
+  .annotate(Tool.Destructive, false)
+  .annotate(McpSchema.EnabledWhen, McpInvocationContext.linkedCallersOnly);
+
 export const TeamsToolkit = Toolkit.make(
+  TeamsForwardTargetTool,
   TeamsChatsTool,
   TeamsChannelsTool,
   TeamsMessagesTool,

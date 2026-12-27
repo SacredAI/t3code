@@ -41,6 +41,8 @@ export class PeerMcpClient extends Context.Service<
   {
     /** Calls `tool` on the peer and decodes its structured result with `success`. */
     readonly call: <S extends Schema.Decoder<unknown>>(input: {
+      /** A replacement link has a new launch namespace. Refuse retries under that identity. */
+      readonly expectedLinkedAt?: number;
       readonly environmentId: EnvironmentId;
       readonly tool: string;
       readonly arguments: Record<string, unknown>;
@@ -286,6 +288,16 @@ const make = Effect.gen(function* () {
   const call: PeerMcpClient["Service"]["call"] = Effect.fn("PeerMcpClient.call")(
     function* (input) {
       const resolved = yield* links.resolve(input.environmentId);
+      if (
+        input.expectedLinkedAt !== undefined &&
+        DateTime.toEpochMillis(resolved.link.linkedAt) !== input.expectedLinkedAt
+      ) {
+        return yield* new OrchestratorMcpFailure({
+          code: "capability_denied",
+          message:
+            "This machine was linked again. Check the original thread before starting another.",
+        });
+      }
       const limitHeader = {
         [McpInvocationContext.MODE_LIMIT_HEADER]: `${input.limits.runtimeMode}/${input.limits.interactionMode}`,
       };
