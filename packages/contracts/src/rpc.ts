@@ -559,6 +559,7 @@ import {
   TeamsChatsInput,
   TeamsChatsResult,
   TeamsError,
+  TeamsForwardSettings,
   TeamsSignInPrompt,
   TeamsStatus,
 } from "./teams.ts";
@@ -765,6 +766,7 @@ export const WS_METHODS = {
   teamsSignOut: "teams.signOut",
   teamsAlertsTurnOn: "teams.alerts.turnOn",
   teamsAlertsTurnOff: "teams.alerts.turnOff",
+  teamsSetForwards: "teams.setForwards",
   guestShareCreate: "guestShare.create",
   guestShareList: "guestShare.list",
   scheduledTasksListWebhookDeliveries: "scheduledTasks.listWebhookDeliveries",
@@ -2876,6 +2878,12 @@ const WsTeamsAlertsTurnOnRpc = Rpc.make(WS_METHODS.teamsAlertsTurnOn, {
   error: TeamsRpcError,
 });
 
+const WsTeamsSetForwardsRpc = Rpc.make(WS_METHODS.teamsSetForwards, {
+  payload: TeamsForwardSettings,
+  success: Schema.Void,
+  error: TeamsRpcError,
+});
+
 const WsTeamsAlertsTurnOffRpc = Rpc.make(WS_METHODS.teamsAlertsTurnOff, {
   payload: Schema.Struct({}),
   success: Schema.Void,
@@ -3048,6 +3056,7 @@ export const WsRpcGroup = RpcGroup.make(
   WsTeamsSignOutRpc,
   WsTeamsAlertsTurnOnRpc,
   WsTeamsAlertsTurnOffRpc,
+  WsTeamsSetForwardsRpc,
   WsScheduledTasksListWebhookDeliveriesRpc,
   WsScheduledTasksGetWebhookDeliveryRpc,
   WsServerReportClientActivityRpc,

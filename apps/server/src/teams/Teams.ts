@@ -69,6 +69,7 @@ const GraphChat = Schema.Struct({
   lastMessagePreview: Nullable(Schema.Struct({ createdDateTime: Nullable(Schema.String) })),
 });
 const GraphMessage = Schema.Struct({
+  chatId: Nullable(Schema.String),
   id: Schema.String,
   messageType: Schema.optional(Schema.String),
   createdDateTime: Schema.String,
@@ -78,7 +79,9 @@ const GraphMessage = Schema.Struct({
   importance: Nullable(Schema.String),
   from: Nullable(
     Schema.Struct({
-      user: Nullable(Schema.Struct({ displayName: Nullable(Schema.String) })),
+      user: Nullable(
+        Schema.Struct({ id: Nullable(Schema.String), displayName: Nullable(Schema.String) }),
+      ),
       application: Nullable(Schema.Struct({ displayName: Nullable(Schema.String) })),
     }),
   ),
@@ -94,6 +97,7 @@ const GraphMessage = Schema.Struct({
     ),
   ),
 });
+export type GraphMessage = typeof GraphMessage.Type;
 const GraphNamed = Schema.Struct({ id: Schema.String, displayName: Nullable(Schema.String) });
 const DriveItem = Schema.Struct({ id: Schema.String });
 const DriveLink = Schema.Struct({
@@ -133,7 +137,7 @@ const chatOf = (
 };
 
 /** A person's message. Notes that someone joined or left, and deleted messages, are not one. */
-const messageOf = (message: typeof GraphMessage.Type): TeamsMessage | undefined => {
+const messageOf = (message: GraphMessage): TeamsMessage | undefined => {
   if ((message.messageType ?? "message") !== "message" || message.deletedDateTime) return undefined;
   const { from, subject, importance, body, attachments } = message;
   const { text, images } =
@@ -273,6 +277,10 @@ export class Teams extends Context.Service<
       messageId: string,
       imageId: string,
     ) => Effect.Effect<TeamsPicture, TeamsError>;
+    readonly forwardMessages: (
+      chatId: string,
+      since: DateTime.Utc,
+    ) => Effect.Effect<ReadonlyArray<GraphMessage>, TeamsError>;
     /** The chat an app sent a card holding `text` to since then, if Graph shows it yet. */
     readonly chatWithCard: (
       text: string,
@@ -327,7 +335,7 @@ const make = Effect.gen(function* () {
   const readPages = Effect.fn("Teams.readPages")(function* <S extends Schema.Top>(
     path: string,
     item: S,
-    maxPages: number,
+    maxPages: number | "all",
     done: (items: ReadonlyArray<S["Type"]>) => boolean = () => false,
   ) {
     const Page = Schema.Struct({
@@ -336,12 +344,24 @@ const make = Effect.gen(function* () {
     });
     const items: Array<S["Type"]> = [];
     let next: string | undefined = path;
-    for (let page = 0; page < maxPages && next !== undefined && !done(items); page += 1) {
+    for (
+      let page = 0;
+      (maxPages === "all" || page < maxPages) && next !== undefined && !done(items);
+      page += 1
+    ) {
+      // Catching up a chat can take many pages. Graph allows one read per chat per second.
+      if (maxPages === "all" && page > 0) yield* Effect.sleep(Duration.seconds(1));
       const answer: typeof Page.Type = yield* read(next, Page);
       items.push(...answer.value);
       const link: string | undefined = answer["@odata.nextLink"];
       // The token goes only to Graph, whatever a page names as its next one.
-      next = link?.startsWith(`${GRAPH}/`) ? link.slice(GRAPH.length) : undefined;
+      if (link !== undefined && !link.startsWith(`${GRAPH}/`)) {
+        return yield* new TeamsError({
+          reason: "refused",
+          detail: "Microsoft Teams returned an invalid next page.",
+        });
+      }
+      next = link?.slice(GRAPH.length);
     }
     return { items, more: next !== undefined };
   });
@@ -535,16 +555,16 @@ const make = Effect.gen(function* () {
     maxPages: number,
   ) {
     const holdsQuery = teamsWordsIn(query ?? "");
-    const isNew = ({ createdDateTime }: typeof GraphMessage.Type) =>
+    const isNew = ({ createdDateTime }: GraphMessage) =>
       since === undefined ||
       Option.match(DateTime.make(createdDateTime), {
         onNone: () => true,
         onSome: (sentAt) => DateTime.isGreaterThanOrEqualTo(sentAt, since),
       });
     // Channel messages come by their latest reply, so an old one says nothing about the next.
-    const reachedSince = (items: ReadonlyArray<typeof GraphMessage.Type>) =>
+    const reachedSince = (items: ReadonlyArray<GraphMessage>) =>
       "chatId" in place && items.some((item) => !isNew(item));
-    const matching = (items: ReadonlyArray<typeof GraphMessage.Type>) =>
+    const matching = (items: ReadonlyArray<GraphMessage>) =>
       items.filter(isNew).flatMap((item) => {
         const message = messageOf(item);
         return message !== undefined &&
@@ -637,6 +657,16 @@ const make = Effect.gen(function* () {
 
   return Teams.of({
     appCards,
+    forwardMessages: Effect.fn("Teams.forwardMessages")(function* (chatId, since) {
+      // Graph supports gt only on lastModifiedDateTime, with a matching order.
+      const filter = encodeURIComponent(`lastModifiedDateTime gt ${DateTime.formatIso(since)}`);
+      const { items } = yield* readPages(
+        `${placePath({ chatId })}/messages?$top=${PAGE_SIZE}&$orderby=lastModifiedDateTime%20desc&$filter=${filter}`,
+        GraphMessage,
+        "all",
+      );
+      return items.toReversed();
+    }),
     chatWithCard: Effect.fn("Teams.chatWithCard")(function* (text, since) {
       const { items } = yield* readPages(
         `/me/chats?$expand=lastMessagePreview&$top=${PAGE_SIZE}&$orderby=lastMessagePreview/createdDateTime%20desc`,

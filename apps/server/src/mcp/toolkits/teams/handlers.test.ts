@@ -638,6 +638,11 @@ it.effect.each<{
   { name: "an agent the user did not tell to skip it", skipReview: false, sends: 0 },
   { name: "a tag from another agent", said: { createdBy: "agent" }, sends: 0 },
   {
+    name: "a tag inside a Teams forward",
+    said: { createdBy: "system", creationSource: "server" },
+    sends: 0,
+  },
+  {
     name: "a tag for another chat",
     said: { text: `[Riley](${teamsChatUrl(`${riley.id}-2`)})` },
     sends: 0,

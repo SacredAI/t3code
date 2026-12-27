@@ -14,6 +14,7 @@ import {
   teamsAccountTitle,
   teamsAlertsNote,
   teamsAlertsSetting,
+  teamsForwardSetting,
   teamsMachineReach,
   teamsScopePatchTargets,
   teamsScopeSenders,
@@ -211,6 +212,7 @@ function TeamsSettings({
             onTurnOn={() => turnOnEveryInScope(row.environmentId)}
           />
           <TeamsAlertsRow environmentId={row.environmentId} chosen={row.chosen} />
+          <TeamsForwardsRow environmentId={row.environmentId} chosen={row.chosen} />
         </Fragment>
       ))}
     </SettingsSection>
@@ -428,5 +430,70 @@ function TeamsAlertsRow({
         </form>
       ) : null}
     </SettingsRow>
+  );
+}
+
+function TeamsForwardsRow({
+  environmentId,
+  chosen,
+}: {
+  readonly environmentId: EnvironmentId;
+  readonly chosen: boolean;
+}) {
+  const m = useMessages();
+  const status = useEnvironmentQuery(teamsEnvironment.status({ environmentId, input: {} }));
+  const canOperate = useAtomValue(teamsEnvironment.setForwards.permissionAtom(environmentId));
+  const save = useAtomCommand(teamsEnvironment.setForwards);
+  const forwards = teamsForwardSetting(status.data, chosen, m);
+  if (!forwards) return null;
+  const disabled = !canOperate;
+  return (
+    <>
+      <SettingsRow
+        serverScoped
+        title={forwards.title}
+        description={forwards.description}
+        control={
+          <Switch
+            checked={forwards.enabled}
+            disabled={disabled || !forwards.canToggle}
+            aria-label={forwards.title}
+            onCheckedChange={(enabled) =>
+              void save({ environmentId, input: forwards.toggle(enabled) })
+            }
+          />
+        }
+      />
+      <SettingsRow
+        serverScoped
+        title={forwards.projectLabel}
+        description={forwards.details}
+        control={
+          <Select
+            value={forwards.projects.find((p) => p.selected)?.key ?? ""}
+            disabled={disabled}
+            onValueChange={(value) => {
+              const input = forwards.pick(value);
+              if (input) void save({ environmentId, input });
+            }}
+          >
+            <SelectTrigger
+              aria-label={forwards.projectLabel}
+              className="min-w-40 max-w-64"
+              size="sm"
+            >
+              <SelectValue>{forwards.project}</SelectValue>
+            </SelectTrigger>
+            <SelectPopup>
+              {forwards.projects.map(({ key, title }) => (
+                <SelectItem key={key} value={key}>
+                  {title}
+                </SelectItem>
+              ))}
+            </SelectPopup>
+          </Select>
+        }
+      />
+    </>
   );
 }

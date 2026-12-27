@@ -154,6 +154,7 @@ const RPC_AGGREGATES = {
   [WS_METHODS.teamsSignOut]: "teams",
   [WS_METHODS.teamsAlertsTurnOn]: "teams",
   [WS_METHODS.teamsAlertsTurnOff]: "teams",
+  [WS_METHODS.teamsSetForwards]: "teams",
   [WS_METHODS.guestShareCreate]: "guest-share",
   [WS_METHODS.guestShareList]: "guest-share",
   [WS_METHODS.cloudGetRelayClientStatus]: "cloud",

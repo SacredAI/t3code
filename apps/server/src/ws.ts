@@ -389,6 +389,7 @@ import { requestUrl } from "./requestUrl.ts";
 
 import * as SendingChats from "./teams/sendingChats.ts";
 import * as TeamsAlerts from "./teams/TeamsAlerts.ts";
+import * as TeamsForwards from "./teams/TeamsForwards.ts";
 import * as TeamsSignIn from "./teams/TeamsSignIn.ts";
 import * as TypstPreview from "./typst/TypstPreview.ts";
 
@@ -3506,6 +3507,7 @@ const layerWsRpc = (
         const feedbackStore = yield* FeedbackStore.FeedbackStore;
         const teamsSignIn = yield* TeamsSignIn.TeamsSignIn;
         const teamsAlerts = yield* TeamsAlerts.TeamsAlerts;
+        const teamsForwards = yield* TeamsForwards.TeamsForwards;
         const findSendingChats = yield* SendingChats.make;
         const guestShares = yield* GuestShareService.GuestShareService;
         const pullRequests = yield* PullRequestService.PullRequestService;
@@ -4155,15 +4157,19 @@ const layerWsRpc = (
             Effect.all({
               account: teamsSignIn.account,
               alerts: teamsAlerts.isOn,
+              forwards: teamsForwards.status,
               defaultAlertsWebhook: Effect.succeed(teamsAlerts.hasDefaultWebhook),
             }),
           [WS_METHODS.teamsChats]: ({ query }) => findSendingChats(query),
           [WS_METHODS.teamsSignInStart]: () => teamsSignIn.start,
           [WS_METHODS.teamsSignInWait]: () => teamsSignIn.wait,
           [WS_METHODS.teamsSignInCancel]: () => teamsSignIn.cancel,
-          [WS_METHODS.teamsSignOut]: () => teamsSignIn.signOut,
+          [WS_METHODS.teamsSignOut]: () =>
+            teamsForwards.disable.pipe(Effect.andThen(teamsSignIn.signOut)),
           [WS_METHODS.teamsAlertsTurnOn]: ({ webhookUrl }) => teamsAlerts.turnOn(webhookUrl),
-          [WS_METHODS.teamsAlertsTurnOff]: () => teamsAlerts.turnOff,
+          [WS_METHODS.teamsAlertsTurnOff]: () =>
+            teamsForwards.disable.pipe(Effect.andThen(teamsAlerts.turnOff)),
+          [WS_METHODS.teamsSetForwards]: (input) => teamsForwards.configure(input),
           [WS_METHODS.scheduledTasksListWebhookDeliveries]: (input) =>
             Effect.annotateCurrentSpan({ "scheduled_task.id": input.id }).pipe(
               Effect.andThen(scheduledTasks.listWebhookDeliveries(input)),
@@ -5369,6 +5375,7 @@ export const layer = Layer.unwrap(
     const peerClientPairing = yield* PeerClientPairing.PeerClientPairing;
     const threadHandoff = yield* ThreadHandoff.ThreadHandoff;
     const typstPreview = yield* TypstPreview.TypstPreview;
+    const teamsForwards = yield* TeamsForwards.TeamsForwards;
     const sql = yield* SqlClient.SqlClient;
     return makeWsRoute((connection) =>
       RpcServer.make(ServerWsRpcGroup, WS_RPC_SERVER_OPTIONS).pipe(
@@ -5416,7 +5423,8 @@ export const layer = Layer.unwrap(
                 ),
               ),
               Layer.provide(
-                Layer.merge(
+                Layer.mergeAll(
+                  Layer.succeed(TeamsForwards.TeamsForwards, teamsForwards),
                   Layer.succeed(PeerLinks.PeerLinks, peerLinks),
                   Layer.succeed(PeerMcpClient.PeerMcpClient, peerMcpClient),
                 ),
