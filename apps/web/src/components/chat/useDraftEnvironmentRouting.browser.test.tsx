@@ -1,7 +1,7 @@
 import { useAtomValue } from "@effect/atom-react";
 import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
 import { PrimaryConnectionTarget } from "@t3tools/client-runtime/connection";
-import { chooseLoadBalancedEnvironment } from "@t3tools/client-runtime/load-balancing";
+import { chooseLoadBalancedEnvironment } from "@t3tools/shared/load-balancing";
 import * as Option from "effect/Option";
 import { EnvironmentId, ProjectId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import type { VcsListRefsInput, VcsRef } from "@t3tools/contracts/git";
