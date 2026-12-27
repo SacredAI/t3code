@@ -27,6 +27,7 @@ import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime"
 import { AuthSettingsWriteScope } from "@t3tools/contracts/auth";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import { isManagedSettingPath } from "@t3tools/contracts/managedPolicy";
+import { type StaticScreenProps, useNavigation } from "@react-navigation/native";
 import * as Clipboard from "expo-clipboard";
 import { useGT, useMessages } from "gt-react-native";
 import { Fragment, useState } from "react";
@@ -37,6 +38,8 @@ import { ListActionRow } from "../../../components/ui/ListActionRow";
 import { ListInputRow } from "../../../components/ui/ListInputRow";
 import { ListRowLayout } from "../../../components/ui/ListRowLayout";
 import { Menu } from "../../../components/ui/Menu";
+import { buildModelOptions, groupByProvider } from "../../../lib/modelOptions";
+import { ThreadSettingsPickerScreen } from "../../threads/ThreadSettingsSheet";
 import { tryOpenExternalUrl } from "../../../lib/openExternalUrl";
 import { useLinkedEnvironments } from "../../../state/peerLinks";
 import { environmentPresentations } from "../../../state/presentation";
@@ -429,17 +432,50 @@ function TeamsAlertsSection(props: {
   );
 }
 
+function useTeamsForwards(environmentId: EnvironmentId, chosen: boolean) {
+  const m = useMessages();
+  const status = useEnvironmentQuery(teamsEnvironment.status({ environmentId, input: {} }));
+  const canOperate = useAtomValue(teamsEnvironment.setForwards.permissionAtom(environmentId));
+  const save = useAtomCommand(teamsEnvironment.setForwards);
+  const config = useAtomValue(serverEnvironment.configValueAtom(environmentId));
+  const forwards = teamsForwardSetting(status.data, chosen, config, m);
+  return { forwards, canOperate, save };
+}
+
+export function TeamsForwardModelScreen({
+  route,
+}: StaticScreenProps<{ environmentId: EnvironmentId }>) {
+  const navigation = useNavigation();
+  const { environmentId } = route.params;
+  const { forwards, canOperate, save } = useTeamsForwards(environmentId, true);
+  if (!forwards || !canOperate) return null;
+  const { config, selection, projectId, setModel } = forwards;
+  return (
+    <ThreadSettingsPickerScreen
+      environmentId={environmentId}
+      projectId={projectId}
+      cwd={null}
+      providerGroups={groupByProvider(buildModelOptions(config, selection, undefined, projectId))}
+      selectedModel={selection}
+      prompt=""
+      runtimeMode="approval-required"
+      onClose={() => navigation.goBack()}
+      onSelectModel={(option) => void save({ environmentId, input: setModel(option.selection) })}
+      onUpdateOptionSelections={(options) => {
+        if (selection) void save({ environmentId, input: setModel({ ...selection, options }) });
+      }}
+    />
+  );
+}
+
 function TeamsForwardsSection(props: {
   readonly environmentId: EnvironmentId;
   readonly chosen: boolean;
   readonly projectScoped: boolean;
 }) {
-  const m = useMessages();
+  const navigation = useNavigation();
   const { environmentId, chosen } = props;
-  const status = useEnvironmentQuery(teamsEnvironment.status({ environmentId, input: {} }));
-  const canOperate = useAtomValue(teamsEnvironment.setForwards.permissionAtom(environmentId));
-  const save = useAtomCommand(teamsEnvironment.setForwards);
-  const forwards = teamsForwardSetting(status.data, chosen, m);
+  const { forwards, canOperate, save } = useTeamsForwards(environmentId, chosen);
   if (!forwards) return null;
   const disabled = !canOperate || props.projectScoped;
   return (
@@ -495,6 +531,20 @@ function TeamsForwardsSection(props: {
           </Menu>
         );
       })}
+      <ListActionRow
+        icon="brain"
+        label={forwards.modelLabel}
+        detail={forwards.modelDetail}
+        disabled={disabled}
+        onPress={() => navigation.navigate("SettingsTeamsForwardModel", { environmentId })}
+      />
+      {forwards.resetLabel ? (
+        <ListActionRow
+          label={forwards.resetLabel}
+          disabled={disabled}
+          onPress={() => void save({ environmentId, input: forwards.setModel(null) })}
+        />
+      ) : null}
     </SettingsSection>
   );
 }

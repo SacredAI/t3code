@@ -96,7 +96,8 @@ export type DraftModelPickerTarget = {
   readonly selection: ModelSelection | null;
   readonly runtimeMode: RuntimeMode;
   readonly onSelectModel: (selection: ModelSelection) => void;
-  readonly onUpdateRuntimeMode: (runtimeMode: RuntimeMode) => void;
+  readonly onUpdateRuntimeMode?: (runtimeMode: RuntimeMode) => void;
+  readonly modelOptions?: ReadonlyArray<ModelOption>;
 };
 type PickerTarget = ThreadRef | DraftModelPickerTarget;
 type Rail = "favorites" | string;
@@ -583,24 +584,25 @@ function OptionsCardView(props: { readonly state: OptionsState; readonly bottomI
       });
     }
   }
-  rows.push({
-    key: "runtime",
-    node: (
-      <OptionMenuRow
-        label={runtimeTitle}
-        value={runtimeLabel === undefined ? state.runtimeMode : m(runtimeLabel)}
-        items={state.runtimeModes.map((choice) => ({
-          id: choice.mode,
-          title: m(choice.label),
-          on: choice.mode === state.runtimeMode,
-        }))}
-        onSelect={(id) => {
-          const choice = state.runtimeModes.find((candidate) => candidate.mode === id);
-          if (choice) actions?.current.setRuntimeMode(choice.mode);
-        }}
-      />
-    ),
-  });
+  if (state.runtimeModes.length)
+    rows.push({
+      key: "runtime",
+      node: (
+        <OptionMenuRow
+          label={runtimeTitle}
+          value={runtimeLabel === undefined ? state.runtimeMode : m(runtimeLabel)}
+          items={state.runtimeModes.map((choice) => ({
+            id: choice.mode,
+            title: m(choice.label),
+            on: choice.mode === state.runtimeMode,
+          }))}
+          onSelect={(id) => {
+            const choice = state.runtimeModes.find((candidate) => candidate.mode === id);
+            if (choice) actions?.current.setRuntimeMode(choice.mode);
+          }}
+        />
+      ),
+    });
 
   return (
     <View
@@ -688,7 +690,8 @@ function ModelPickerContent() {
     serverEnvironment.configValueAtom(draftTarget?.environmentId ?? null),
   );
   const draftOptions = draftTarget
-    ? buildModelOptions(draftConfig, draftTarget.selection, draftTarget.projectId)
+    ? (draftTarget.modelOptions ??
+      buildModelOptions(draftConfig, draftTarget.selection, draftTarget.projectId))
     : [];
   const draftCurrent = draftTarget
     ? findModelOption(draftConfig, draftOptions, draftTarget.selection)
@@ -747,13 +750,16 @@ function ModelPickerContent() {
     : filtered;
 
   const descriptors = optionDescriptors(current, selection);
-  const runtimeModes = RUNTIME_MODE_CHOICES.filter(
-    (choice) =>
-      (current?.supportedRuntimeModes === undefined ||
-        current.supportedRuntimeModes.includes(choice.mode)) &&
-      (managedRuntimeModeDenial(config?.managedPolicy, choice.mode) === undefined ||
-        choice.mode === runtimeMode),
-  );
+  const runtimeModes =
+    draftTarget && !draftTarget.onUpdateRuntimeMode
+      ? []
+      : RUNTIME_MODE_CHOICES.filter(
+          (choice) =>
+            (current?.supportedRuntimeModes === undefined ||
+              current.supportedRuntimeModes.includes(choice.mode)) &&
+            (managedRuntimeModeDenial(config?.managedPolicy, choice.mode) === undefined ||
+              choice.mode === runtimeMode),
+        );
 
   const actionsRef = useRef<PickerActions>({
     selectRail: () => {},
@@ -824,7 +830,7 @@ function ModelPickerContent() {
         if (target === null) return;
         if (isDraftTarget(target)) {
           appAtomRegistry.set(targetAtom, { ...target, runtimeMode: mode });
-          target.onUpdateRuntimeMode(mode);
+          target.onUpdateRuntimeMode?.(mode);
           return;
         }
         setComposerRuntimeMode(target, mode);

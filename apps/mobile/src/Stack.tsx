@@ -146,6 +146,7 @@ import {
 import { SettingsTextGeneratorModelsRouteScreen } from "./features/settings/SettingsTextGeneratorModelsRouteScreen";
 import { SettingsTextGeneratorRouteScreen } from "./features/settings/SettingsTextGeneratorRouteScreen";
 import { SettingsUsageSourceRouteScreen } from "./features/settings/SettingsUsageSourceRouteScreen";
+import { TeamsForwardModelScreen } from "./features/settings/components/TeamsSection";
 import { SettingsToolsServerRouteScreen } from "./features/settings/SettingsToolsServerRouteScreen";
 import { SettingsToolsRouteScreen } from "./features/settings/SettingsToolsRouteScreen";
 import {
@@ -504,6 +505,10 @@ const SETTINGS_SCREENS = {
   SettingsScheduledTaskThread: createNativeStackScreen({
     screen: ScheduledTaskThreadPickerRouteScreen,
     options: settingsPage(),
+  }),
+  SettingsTeamsForwardModel: createNativeStackScreen({
+    screen: TeamsForwardModelScreen,
+    options: THREAD_SETTINGS_ROUTE,
   }),
   SettingsScheduledTaskModel: createNativeStackScreen({
     screen: ScheduledTaskModelPickerRouteScreen,

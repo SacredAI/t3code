@@ -26,10 +26,16 @@ import {
 import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
 import { AuthSettingsWriteScope } from "@t3tools/contracts/auth";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { ModelSelection } from "@t3tools/contracts/modelSelection";
+import { createModelSelection, pickModelSelection } from "@t3tools/shared/model";
 import { T, useGT, useMessages } from "gt-react";
 import { Fragment, useState } from "react";
 
-import { useClientSettings, useClientSettingsHydrated } from "~/hooks/useSettings";
+import {
+  useClientSettings,
+  useClientSettingsHydrated,
+  useEnvironmentSettings,
+} from "~/hooks/useSettings";
 import { useLinkedEnvironments } from "~/state/peerLinks";
 import { environmentPresentations } from "~/state/presentation";
 import { useEnvironmentQuery } from "~/state/query";
@@ -37,13 +43,23 @@ import { serverEnvironment } from "~/state/server";
 import { readEnvironmentScope } from "~/state/session";
 import { useAtomCommand } from "~/state/use-atom-command";
 import { teamsEnvironment } from "~/state/teams";
+import { getCustomModelOptionsByInstance } from "../../modelSelection";
+import { NO_PROVIDER_MODEL_SELECTION, providerInstanceEntriesFor } from "../../providerInstances";
+import { ProviderModelPicker } from "../chat/ProviderModelPicker";
+import { TraitsPicker } from "../chat/TraitsPicker";
 import { Button } from "../ui/button";
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../ui/select";
 import { Spinner } from "../ui/spinner";
 import { Switch } from "../ui/switch";
 import { DeviceCodePrompt } from "./DeviceCodePrompt";
 import { SecretInput } from "./SecretInput";
-import { SettingsPageContainer, SettingsRow, SettingsSection } from "./settingsLayout";
+import {
+  SETTINGS_PICKER_TRIGGER_CLASSNAME,
+  SettingResetButton,
+  SettingsPageContainer,
+  SettingsRow,
+  SettingsSection,
+} from "./settingsLayout";
 import { useSettingsScope } from "./SettingsScopeContext";
 
 const OFF = "off";
@@ -447,9 +463,17 @@ function TeamsForwardsRow({
   const save = useAtomCommand(teamsEnvironment.setForwards);
   const weights = useClientSettings((settings) => settings.loadBalancingWeights);
   const hydrated = useClientSettingsHydrated();
-  const forwards = teamsForwardSetting(status.data, chosen, m);
+  const config = useAtomValue(serverEnvironment.configValueAtom(environmentId));
+  const settings = useEnvironmentSettings(environmentId);
+  const forwards = teamsForwardSetting(status.data, chosen, config, m);
   if (!forwards) return null;
   const disabled = !canOperate;
+  const { providers } = forwards.config;
+  const entries = providerInstanceEntriesFor(providers, settings, forwards.projectId);
+  const { instanceId, model } = forwards.selection ?? NO_PROVIDER_MODEL_SELECTION;
+  const active = entries.find((entry) => entry.instanceId === instanceId);
+  const setModel = (selection: ModelSelection | null) =>
+    void save({ environmentId, input: { ...forwards.setModel(selection), weights } });
   return (
     <>
       <SettingsRow
@@ -470,12 +494,11 @@ function TeamsForwardsRow({
           />
         }
       />
-      {forwards.pickers.map(({ label, details, options, key: selected, title, pick }) => (
+      {forwards.pickers.map(({ label, options, key: selected, title, pick }) => (
         <SettingsRow
           key={label}
           serverScoped
           title={label}
-          description={details}
           control={
             <Select
               value={selected}
@@ -499,6 +522,60 @@ function TeamsForwardsRow({
           }
         />
       ))}
+      <SettingsRow
+        serverScoped
+        title={forwards.modelLabel}
+        description={forwards.details}
+        resetAction={
+          forwards.resetLabel ? (
+            <SettingResetButton
+              ariaLabel={forwards.resetLabel}
+              tooltip={forwards.resetLabel}
+              disabled={disabled || !hydrated}
+              onClick={() => setModel(null)}
+            />
+          ) : null
+        }
+        control={
+          <div className="flex min-w-0 flex-wrap items-center justify-end gap-1.5">
+            <ProviderModelPicker
+              environmentId={environmentId}
+              activeInstanceId={instanceId}
+              model={model}
+              lockedProvider={null}
+              instanceEntries={entries}
+              modelOptionsByInstance={getCustomModelOptionsByInstance(
+                settings,
+                providers,
+                instanceId,
+                model,
+                { keepHiddenSelection: true },
+              )}
+              triggerClassName={SETTINGS_PICKER_TRIGGER_CLASSNAME}
+              {...(!forwards.selection && { triggerLabel: forwards.modelDetail })}
+              disabled={disabled || !hydrated}
+              isComposerOwned={false}
+              onInstanceModelChange={(id, slug) =>
+                setModel(pickModelSelection(forwards.selection, id, slug))
+              }
+            />
+            {active && forwards.selection ? (
+              <TraitsPicker
+                provider={active.driverKind}
+                models={active.models}
+                model={model}
+                modelOptions={forwards.selection.options ?? []}
+                allowPromptInjectedEffort={false}
+                disabled={disabled || !hydrated}
+                triggerClassName={SETTINGS_PICKER_TRIGGER_CLASSNAME}
+                onModelOptionsChange={(options) =>
+                  setModel(createModelSelection(instanceId, model, options))
+                }
+              />
+            ) : null}
+          </div>
+        }
+      />
     </>
   );
 }

@@ -133,8 +133,13 @@ message a colleague.
 ## Start a thread from a forward
 
 With alerts on, open **Settings → Microsoft Teams** (on mobile, **Settings → Tools → Microsoft
-Teams**). Choose **Project for forwards**, check the model, then turn on **Start threads from
-forwards**. Enable it on just one machine per Teams account.
+Teams**). Choose **Project for forwards**. **Model for forwards** follows the project's default
+model and effort. Pick a model or change its effort to override that default for forwards only.
+Choose **Use project default** to follow the project again.
+
+Turn on **Start threads from forwards** on just one machine per Teams account. If the project or
+model becomes unavailable, T3 sends one card. Fix the setting and waiting forwards start
+automatically. You don't need to forward them again.
 
 In Teams, choose **Forward** on a message and send it to the **Workflows** chat that posts your
 alerts. Add a note with instructions. Without a note the agent summarizes the message and asks
@@ -159,17 +164,19 @@ Connect your phone to that machine to open the link.
 - Link the sender to each worker with at least Supervised access. For alerts, the worker needs
   a Full access link back to the sender and **Send from** set to that sender. Only link machines
   you trust. The thread itself always starts in **Supervised**.
-- Workers need the same provider and model. For a project they also need a single active clone
-  of the same repository with a remote default branch. **No project** needs only scratch space.
+- Workers must support the chosen provider, model and effort. For a project they also need a
+  single active clone of the same repository with a remote default branch. **No project** needs
+  only scratch space.
 - To use your [load preferences](./remote-access.md#balance-new-threads-across-machines), choose
   **Auto balance** on web or desktop while connected to the sender. It saves your weights and
   receives later changes made while connected. Mobile uses the last saved weights. Unset weights
   count as **Normal**.
 - If no worker qualifies, the sender runs the thread unless it is **Manual only**. In that case
   T3 sends a card and starts nothing. Change the preference and forward again.
-- Once chosen, the machine stays fixed, even after a restart. If T3 can't confirm the launch, it
-  warns you in Workflows. Check the chosen machine before forwarding again. Leave forwarding on
-  to retry there, or switch it off to abandon pending retries. This won't stop a running thread.
+- Retries keep the same machine, model and effort, even after a restart or settings change.
+  If T3 can't confirm the launch, it warns you in Workflows. Check the chosen machine before
+  forwarding again. Leave forwarding on to retry there, or switch it off to abandon pending
+  retries. This won't stop a running thread.
 
 ## Tag a person or chat
 

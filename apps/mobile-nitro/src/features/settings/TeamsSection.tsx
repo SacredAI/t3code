@@ -38,6 +38,8 @@ import { msg } from "gt-i18n";
 import { View } from "nitro-ui-renderer";
 import { Fragment, useState } from "react";
 
+import { openModelPickerForDraft } from "../modelPicker/ModelPicker.tsx";
+import { buildModelOptions } from "../modelPicker/modelOptions.ts";
 import { useMessages } from "../../i18n/messages.ts";
 import { copyText, openUrl } from "../../platform/native.ts";
 import { environmentPresentations } from "../../state/environments.ts";
@@ -444,6 +446,7 @@ function TeamsForwardsSection(props: {
   const forwards = teamsForwardSetting(
     AsyncResult.getOrElse(status, () => null),
     chosen,
+    useAtomValue(serverEnvironment.configValueAtom(environmentId)),
     m,
   );
   if (!forwards) return null;
@@ -482,6 +485,43 @@ function TeamsForwardsSection(props: {
           }
         />
       ))}
+      <GroupedRow
+        icon="brain"
+        title={forwards.modelLabel}
+        detail={forwards.modelDetail}
+        chevron
+        disabled={disabled}
+        onPress={() =>
+          openModelPickerForDraft({
+            environmentId,
+            modelOptions: buildModelOptions(
+              forwards.config,
+              forwards.selection,
+              forwards.projectId,
+            ),
+            projectId: forwards.projectId,
+            selection: forwards.selection,
+            runtimeMode: "approval-required",
+            onSelectModel: (selection) =>
+              void runAtomCommand(appAtomRegistry, teamsEnvironment.setForwards, {
+                environmentId,
+                input: forwards.setModel(selection),
+              }),
+          })
+        }
+      />
+      {forwards.resetLabel ? (
+        <GroupedRow
+          title={forwards.resetLabel}
+          disabled={disabled}
+          onPress={() =>
+            void runAtomCommand(appAtomRegistry, teamsEnvironment.setForwards, {
+              environmentId,
+              input: forwards.setModel(null),
+            })
+          }
+        />
+      ) : null}
     </GroupedSection>
   );
 }

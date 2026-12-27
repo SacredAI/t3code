@@ -1,5 +1,9 @@
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import { isManagedSettingPath } from "@t3tools/contracts/managedPolicy";
+import type { ModelSelection } from "@t3tools/contracts/modelSelection";
+import { findProviderModel } from "@t3tools/shared/listedModels";
+import { getProviderOptionCurrentLabel } from "@t3tools/shared/model";
+import { canRunForwards, forwardEffortDescriptor } from "@t3tools/shared/teamsForwards";
 import type { ServerConfig } from "@t3tools/contracts/server";
 import type {
   TeamsAccount,
@@ -263,16 +267,48 @@ export function teamsAccountNote(machine: string | null, resolve: M = mSource): 
 export function teamsForwardSetting(
   status: TeamsStatus | null,
   chosen: boolean,
+  config: ServerConfig | null,
   resolve: M = mSource,
 ) {
   const forwards = status?.forwards;
-  if (!forwards || !chosen || !status.account || !status.alerts) return undefined;
-  const { enabled, projectId, autoBalance } = forwards;
-  const project = forwards.projects.find((p) => p.id === projectId);
-  const details = project?.model
-    ? resolve(msg`${{ model: project.model }} · Supervised`)
-    : resolve(msg("Choose a project with a model that supports Supervised mode."));
+  if (!forwards || !chosen || !status.account || !status.alerts || !config) return undefined;
+  const { enabled, projectId, autoBalance, modelSelection, effectiveModel } = forwards;
+  const input = { enabled, projectId, autoBalance, ...(modelSelection && { modelSelection }) };
+  const providers = config.providers
+    .filter((provider) => canRunForwards(config, projectId, provider))
+    .map((provider) => ({
+      ...provider,
+      models: provider.models.map((model) => {
+        const effort = forwardEffortDescriptor(model);
+        return { ...model, capabilities: effort ? { optionDescriptors: [effort] } : null };
+      }),
+    }));
+  const active = providers.find((provider) => provider.instanceId === effectiveModel?.instanceId);
+  const model = active && effectiveModel && findProviderModel(active, effectiveModel.model);
+  const effort = getProviderOptionCurrentLabel(
+    model?.capabilities?.optionDescriptors?.[0],
+    effectiveModel,
+  );
+  const details = !effectiveModel
+    ? resolve(msg("Choose a project with a model that supports Supervised mode."))
+    : modelSelection
+      ? resolve(msg("Supervised"))
+      : resolve(msg("Project default · Supervised"));
   return {
+    projectId,
+    config: { ...config, providers },
+    selection: effectiveModel,
+    modelLabel: resolve(msg("Model for forwards")),
+    modelDetail: effectiveModel
+      ? [model?.name ?? effectiveModel.model, effort].filter(Boolean).join(" · ")
+      : resolve(msg("Choose model")),
+    resetLabel: modelSelection && resolve(msg("Use project default")),
+    setModel: (selection: ModelSelection | null) => ({
+      enabled,
+      projectId,
+      autoBalance,
+      ...(selection && { modelSelection: selection }),
+    }),
     title: resolve(msg("Start threads from forwards")),
     description: resolve(
       msg(
@@ -280,29 +316,27 @@ export function teamsForwardSetting(
       ),
     ),
     enabled,
-    canToggle: enabled || !!project?.model,
-    toggle: (next: boolean) => ({ enabled: next, projectId, autoBalance }),
+    canToggle: enabled || !!effectiveModel,
+    toggle: (next: boolean) => ({ ...input, enabled: next }),
     pickers: [
       {
         label: resolve(msg("Project for forwards")),
         icon: "folder" as const,
-        details,
         options: forwards.projects.map(({ id, title }) => ({
           key: id === null ? "scratch" : `project:${id}`,
           title: id === null ? resolve(msg("No project")) : title,
           selected: id === projectId,
-          input: { enabled, projectId: id, autoBalance },
+          input: { ...input, projectId: id },
         })),
       },
       {
         label: resolve(msg("Run forwards on")),
         icon: "server.rack" as const,
-        details: undefined,
         options: [false, true].map((auto) => ({
           key: auto ? "auto" : "local",
           title: auto ? resolve(msg("Auto balance")) : resolve(msg("This machine")),
           selected: auto === autoBalance,
-          input: { enabled, projectId, autoBalance: auto },
+          input: { ...input, autoBalance: auto },
         })),
       },
     ].map(({ options, ...picker }) => {
