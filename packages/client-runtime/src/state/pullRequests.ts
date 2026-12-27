@@ -2009,6 +2009,17 @@ export function createPullRequestEnvironmentAtoms<R, E>(
       refreshTrigger: listStatsRefreshTrigger,
       ...(onAnswer.listStats === undefined ? {} : { onAnswer: onAnswer.listStats }),
     }),
+    labelQueue: createEnvironmentRpcQueryAtomFamily(runtime, {
+      label: "environment-data:pull-requests:label-queue",
+      tag: WS_METHODS.pullRequestsLabelQueue,
+      staleTimeMs: 0,
+      refreshIntervalMs: 60_000,
+      execute: (input, _emit, previous) =>
+        routedRequest(WS_METHODS.pullRequestsLabelQueue, {
+          ...input,
+          after: Option.getOrUndefined(previous)?.observedAt,
+        }),
+    }),
     filterOptions: createEnvironmentRpcQueryAtomFamily(runtime, {
       label: "environment-data:pull-requests:filter-options",
       tag: WS_METHODS.pullRequestsFilterOptions,

@@ -46,6 +46,8 @@ import {
   SourceControlProviderKind as SourceControlProviderKindSchema,
 } from "@t3tools/contracts/sourceControl";
 
+import type { LabelQueue, LabelQueueInput } from "@t3tools/contracts/labelQueue";
+
 export class PullRequestProviderError extends Schema.TaggedError<PullRequestProviderError>()(
   "PullRequestProviderError",
   {
@@ -385,6 +387,9 @@ export interface ProviderArtifacts {
 }
 
 export interface PullRequestProviderApi {
+  readonly getLabelQueue?: (
+    input: ProviderRepositoryRef & Pick<LabelQueueInput, "after">,
+  ) => Effect.Effect<LabelQueue, PullRequestProviderError>;
   readonly withVerifiedCredential?: <A, E, R>(
     /** `repository` lets a host pick the credential that can reach it. */
     input: { readonly cwd: string; readonly host: string; readonly repository?: string },

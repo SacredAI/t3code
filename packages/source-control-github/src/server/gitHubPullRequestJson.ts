@@ -700,7 +700,7 @@ function hasTeamReviewRequest(raw: ReadonlyArray<ReviewRequestFields> | undefine
 const hasDeploymentReviewers = (check: Pick<CheckFields, "pendingDeploymentRequest">) =>
   (check.pendingDeploymentRequest?.reviewers.totalCount ?? 0) > 0;
 
-function toCheckStatus(raw: CheckFields): PullRequestCheckStatus {
+export function toCheckStatus(raw: CheckFields): PullRequestCheckStatus {
   const status = raw.status?.trim().toUpperCase();
   if (status === "WAITING" && hasDeploymentReviewers(raw)) return "action-required";
   if (status !== undefined && status !== "COMPLETED" && status !== "") {
@@ -1972,7 +1972,7 @@ export function toCanWrite(viewerPermission: string | null | undefined): boolean
   }
 }
 
-function toCanTriage(viewerPermission: string | null | undefined): boolean {
+export function toCanTriage(viewerPermission: string | null | undefined): boolean {
   return viewerPermission?.trim().toUpperCase() === "TRIAGE" || toCanWrite(viewerPermission);
 }
 

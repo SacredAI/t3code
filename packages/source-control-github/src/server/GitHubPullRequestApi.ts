@@ -183,6 +183,10 @@ import {
   type ProviderListCursor,
 } from "@t3tools/source-control-core/server/PullRequestProvider";
 
+import type { LabelQueue, LabelQueueInput } from "@t3tools/contracts/labelQueue";
+import { supportsLabelQueue } from "@t3tools/shared/endlaQueue";
+import * as GitHubLabelQueue from "./gitHubLabelQueue.ts";
+
 export class GitHubPullRequestReadError extends Schema.TaggedError<GitHubPullRequestReadError>()(
   "GitHubPullRequestReadError",
   {
@@ -925,6 +929,9 @@ export class GitHubPullRequestApi extends Context.Service<
       readonly number: number;
     }) => Effect.Effect<PullRequestLabelCandidateList, GitHubPullRequestApiError>;
 
+    readonly getLabelQueue: (
+      input: { readonly cwd: string; readonly host: string } & Pick<LabelQueueInput, "after">,
+    ) => Effect.Effect<LabelQueue, GitHubPullRequestApiError>;
     readonly listRepositoryLabels: (input: {
       readonly cwd: string;
       readonly repository: string;
@@ -2663,6 +2670,7 @@ export const make = Effect.gen(function* () {
     batchKey: GitHubGraphQlClient.batchKey,
   }).pipe(RequestResolver.batchN(FILES_VIEWED_PER_REQUEST));
   const lists = yield* GitHubPullRequestLists.make;
+  const labelQueue = yield* GitHubLabelQueue.make;
 
   return GitHubPullRequestApi.of({
     withVerifiedCredential,
@@ -3518,6 +3526,10 @@ export const make = Effect.gen(function* () {
         );
     }),
 
+    getLabelQueue: Effect.fn("GitHubPullRequestApi.getLabelQueue")((input) =>
+      labelQueue.get(input.after).pipe(graphql({ ...input, operation: "labelQueue" })),
+    ),
+
     listRepositoryLabels: Effect.fn("GitHubPullRequestApi.listRepositoryLabels")(function (input) {
       const { owner, name } = parseRepositorySelector(input.repository);
       const operation = "listRepositoryLabels";
@@ -3573,6 +3585,10 @@ export const make = Effect.gen(function* () {
     setLabels: Effect.fn("GitHubPullRequestApi.setLabels")(function (input) {
       const { owner, name } = parseRepositorySelector(input.repository);
       const issue = `repos/${owner}/${name}/issues/${input.number}/labels`;
+      const invalidateQueue = () =>
+        supportsLabelQueue("github", `${input.host}/${input.repository}`)
+          ? labelQueue.forget
+          : Effect.void;
       if (input.applied) {
         return api
           .rest({
@@ -3582,7 +3598,7 @@ export const make = Effect.gen(function* () {
             path: issue,
             body: buildLabelRequest(input.labels),
           })
-          .pipe(Effect.asVoid);
+          .pipe(Effect.asVoid, Effect.onExit(invalidateQueue));
       }
       return Effect.forEach(
         input.labels,
@@ -3594,7 +3610,7 @@ export const make = Effect.gen(function* () {
             path: `${issue}/${encodeURIComponent(label)}`,
           }),
         { concurrency: 1, discard: true },
-      );
+      ).pipe(Effect.onExit(invalidateQueue));
     }),
 
     runPullRequestAction: Effect.fn("GitHubPullRequestApi.runPullRequestAction")(function (input) {

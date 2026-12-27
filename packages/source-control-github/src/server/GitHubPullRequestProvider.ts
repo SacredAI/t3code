@@ -817,6 +817,7 @@ export const make = Effect.gen(function* () {
     listLabelCandidates: (input) =>
       cli.listLabelCandidates(input).pipe(Effect.mapError(fail("listLabelCandidates"))),
 
+    getLabelQueue: (input) => cli.getLabelQueue(input).pipe(Effect.mapError(fail("getLabelQueue"))),
     listRepositoryLabels: (input) =>
       cli.listRepositoryLabels(input).pipe(Effect.mapError(fail("listRepositoryLabels"))),
 
@@ -983,6 +984,7 @@ export const make = Effect.gen(function* () {
     listReviewerCandidates: inRepository(provider.listReviewerCandidates),
     setReviewerRequest: inRepository(provider.setReviewerRequest),
     listLabelCandidates: inRepository(provider.listLabelCandidates),
+    getLabelQueue: inRepository(provider.getLabelQueue),
     listRepositoryLabels: inRepository(provider.listRepositoryLabels),
     searchRepositoryAuthors: inRepository(provider.searchRepositoryAuthors),
     searchRepositoryReferences: inRepository(provider.searchRepositoryReferences),

@@ -1,0 +1,141 @@
+fragment QueueEvents on PullRequest {
+  timelineItems(last: 12, itemTypes: [LABELED_EVENT, UNLABELED_EVENT]) {
+    nodes {
+      ...QueueLabelEvent
+    }
+  }
+}
+
+fragment QueueLabelEvent on PullRequestTimelineItems {
+  ... on LabeledEvent {
+    createdAt
+    label {
+      name
+    }
+  }
+  ... on UnlabeledEvent {
+    createdAt
+    label {
+      name
+    }
+  }
+}
+
+query LabelQueue($owner: String!, $name: String!, $labels: [String!], $after: String) {
+  repository(owner: $owner, name: $name) {
+    viewerPermission
+    labels(first: 100, query: "queue-") {
+      nodes {
+        name
+      }
+      pageInfo {
+        hasNextPage
+      }
+    }
+    pullRequests(states: OPEN, first: 100, labels: $labels, after: $after) {
+      nodes {
+        number
+        title
+        baseRefName
+        autoMergeRequest {
+          enabledAt
+        }
+        labels(first: 100) {
+          nodes {
+            name
+          }
+          pageInfo {
+            hasNextPage
+          }
+        }
+        ...QueueEvents
+      }
+      pageInfo {
+        hasNextPage
+        endCursor
+      }
+    }
+    recent: pullRequests(first: 10, orderBy: { field: UPDATED_AT, direction: DESC }) {
+      nodes {
+        ...QueueEvents
+      }
+    }
+  }
+}
+
+query LabelQueueFront(
+  $owner: String!
+  $name: String!
+  $number: Int!
+  $before: String
+  $after: String
+) {
+  repository(owner: $owner, name: $name) {
+    pullRequest(number: $number) {
+      state
+      headRefOid
+      labels(first: 100) {
+        nodes {
+          name
+        }
+      }
+      timelineItems(last: 100, before: $before, itemTypes: [LABELED_EVENT, UNLABELED_EVENT]) {
+        nodes {
+          ...QueueLabelEvent
+        }
+        pageInfo {
+          hasPreviousPage
+          startCursor
+        }
+      }
+      baseRef {
+        refUpdateRule {
+          requiredStatusCheckContexts
+        }
+        rules(first: 100) {
+          nodes {
+            parameters {
+              ... on RequiredStatusChecksParameters {
+                requiredStatusChecks {
+                  context
+                }
+              }
+            }
+          }
+          pageInfo {
+            hasNextPage
+          }
+        }
+      }
+      commits(last: 1) {
+        nodes {
+          commit {
+            statusCheckRollup {
+              contexts(first: 100, after: $after) {
+                nodes {
+                  ... on CheckRun {
+                    name
+                    startedAt
+                    status
+                    conclusion
+                    isRequired(pullRequestNumber: $number)
+                  }
+                  ... on StatusContext {
+                    context
+                    createdAt
+                    state
+                    isRequired(pullRequestNumber: $number)
+                  }
+                }
+                pageInfo {
+                  hasNextPage
+                  endCursor
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

@@ -124,6 +124,9 @@ import { toChangeBreakdown } from "./pullRequestChangeBreakdown.ts";
 
 import * as SyntaxDiff from "../review/SyntaxDiff.ts";
 
+import type { LabelQueue, LabelQueueInput } from "@t3tools/contracts/labelQueue";
+import { supportsLabelQueue } from "@t3tools/shared/endlaQueue";
+
 export interface PullRequestMergeEvent extends PullRequestRef {
   readonly mergedAt: string;
 }
@@ -219,6 +222,7 @@ export class PullRequestService extends Context.Service<
     readonly listStats: (
       input: PullRequestListStatsInput,
     ) => Effect.Effect<PullRequestListStatsResult, PullRequestError>;
+    readonly labelQueue: (input: LabelQueueInput) => Effect.Effect<LabelQueue, PullRequestError>;
     readonly filterOptions: (
       input: PullRequestFilterOptionsInput,
     ) => Effect.Effect<PullRequestFilterOptions, PullRequestError>;
@@ -839,6 +843,9 @@ function withRateLimitBackoff(
       ? {}
       : { listLabelCandidates: interactive("listLabelCandidates", api.listLabelCandidates) }),
     ...(api.setLabels === undefined ? {} : { setLabels: interactive("setLabels", api.setLabels) }),
+    ...(api.getLabelQueue === undefined
+      ? {}
+      : { getLabelQueue: wrap("getLabelQueue", api.getLabelQueue) }),
     ...(api.listRepositoryLabels === undefined
       ? {}
       : { listRepositoryLabels: interactive("listRepositoryLabels", api.listRepositoryLabels) }),
@@ -5370,6 +5377,22 @@ const make = Effect.gen(function* () {
     routingIdentity,
     withRoutingCredential,
     list,
+    labelQueue: Effect.fn("PullRequestService.labelQueue")(function* (input) {
+      const { supported } = yield* listWorkspaceProjects({ projectId: input.projectId });
+      const project = supported.find(({ kind, host, repository }) =>
+        supportsLabelQueue(kind, `${host}/${repository}`),
+      );
+      if (!project?.api.getLabelQueue)
+        return yield* new PullRequestUnavailableError({ reason: "provider-unsupported" });
+      return yield* project.api
+        .getLabelQueue({
+          cwd: project.project.workspaceRoot,
+          host: project.host,
+          repository: project.repository,
+          after: input.after,
+        })
+        .pipe(Effect.mapError(toPullRequestError("labelQueue")));
+    }),
     filterOptions,
     // The local operation owns the span; this wrapper only canonicalizes refs.
     listStats: Effect.fnUntraced(function* (input) {
