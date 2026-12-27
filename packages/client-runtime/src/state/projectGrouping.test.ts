@@ -6,7 +6,7 @@ import { mSource, type M } from "gt-i18n";
 import { describe, expect, it } from "vite-plus/test";
 
 import type { EnvironmentProject } from "./models.ts";
-import { chooseLoadBalancedEnvironment } from "../load-balancing.ts";
+import { chooseLoadBalancedEnvironment } from "@t3tools/shared/load-balancing";
 import { projectHasReadyProvider, resolveNewThreadProject } from "./newThreadProject.ts";
 import {
   buildProjectGroups,
