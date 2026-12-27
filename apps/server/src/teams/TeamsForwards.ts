@@ -9,8 +9,10 @@ import {
   type TeamsForwardSettings,
   type TeamsForwardStatus,
 } from "@t3tools/contracts/teams";
+import { ModelSelection } from "@t3tools/contracts/modelSelection";
+import { canRunForwards } from "@t3tools/shared/teamsForwards";
 import { DEFAULT_HOSTED_APP_URL } from "@t3tools/shared/connectAuth";
-import { firstListedModel, isProviderRunnable } from "@t3tools/shared/listedModels";
+import { firstListedModel } from "@t3tools/shared/listedModels";
 import { resolveProjectSettings } from "@t3tools/shared/projectSettings";
 import { hostedThreadLink } from "@t3tools/shared/threadLinks";
 import * as Clock from "effect/Clock";
@@ -39,8 +41,8 @@ import * as ProviderRegistry from "../provider/ProviderRegistry.ts";
 import { forkParked } from "../serverActivation.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import * as GitVcsDriver from "../vcs/GitVcsDriver.ts";
-import { ForwardRoute, makeRouter } from "./forwardRouting.ts";
-import { projectBase } from "./forwardTarget.ts";
+import { ForwardRoute, makeRouter, routeModel } from "./forwardRouting.ts";
+import { forwardModel, projectBase } from "./forwardTarget.ts";
 import { forwardPrompt, readForward } from "./forwardMessage.ts";
 import * as Teams from "./Teams.ts";
 import * as TeamsAlerts from "./TeamsAlerts.ts";
@@ -54,6 +56,7 @@ const OWNER = Schema.Struct({
 const Settings = Schema.Struct({
   projectId: Schema.NullOr(ProjectId),
   owner: Schema.NullOr(OWNER),
+  modelSelection: Schema.optionalKey(ModelSelection),
   autoBalance: Schema.Boolean,
   weights: LoadBalancingWeights,
 });
@@ -133,7 +136,7 @@ const make = Effect.gen(function* () {
   const config = yield* SubscriptionRef.make<typeof Settings.Type>(initial);
 
   const targets = Effect.fn("TeamsForwards.targets")(
-    function* () {
+    function* (override: ModelSelection | undefined) {
       const [saved, providers, shells, scratch] = yield* Effect.all([
         settings.getSettings,
         registry.getProviders,
@@ -149,14 +152,13 @@ const make = Effect.gen(function* () {
       return options.map((project) => {
         const id = project?.id ?? null;
         const selected =
+          override ??
           resolveProjectSettings(saved, id, project).settings.defaultModelSelection ??
           firstListedModel(source, id, null);
         const provider = providers.find((p) => p.instanceId === selected?.instanceId);
         const model =
-          provider &&
-          isProviderRunnable(source, id, provider) &&
-          (provider.supportedRuntimeModes?.includes("approval-required") ?? true)
-            ? selected
+          selected && provider && canRunForwards(source, id, provider)
+            ? forwardModel(provider, selected)
             : null;
         return { id, project, model, driver: provider?.driver };
       });
@@ -166,12 +168,16 @@ const make = Effect.gen(function* () {
 
   const status = Effect.gen(function* () {
     if (!(yield* alerts.isOn)) return undefined;
-    const { owner, projectId, autoBalance } = yield* SubscriptionRef.get(config);
+    const { owner, projectId, autoBalance, modelSelection } = yield* SubscriptionRef.get(config);
+    const available = yield* targets(modelSelection);
+    const current = available.find(({ id }) => id === projectId)?.model;
     return {
       enabled: owner !== null,
       autoBalance,
       projectId,
-      projects: (yield* targets()).map(({ id, project, model }) => ({
+      ...(modelSelection && { modelSelection }),
+      effectiveModel: current ? routeModel(current) : null,
+      projects: available.map(({ id, project, model }) => ({
         id,
         title: project?.title ?? "",
         model: model?.model ?? null,
@@ -180,24 +186,29 @@ const make = Effect.gen(function* () {
   });
 
   const destination = Effect.fn("TeamsForwards.destination")(
-    function* (projectId: ProjectId | null) {
-      const target = (yield* targets()).find(({ id }) => id === projectId);
-      if (!target?.model || !target.driver)
+    function* ({
+      projectId,
+      modelSelection,
+    }: Pick<typeof Settings.Type, "projectId" | "modelSelection">) {
+      const target = (yield* targets(modelSelection)).find(({ id }) => id === projectId);
+      if (!target) return yield* refused("Choose an available project under Project for forwards.");
+      if (!target.model || !target.driver)
         return yield* refused(
-          "Choose an available project and a model that supports Supervised mode.",
+          "Under Model for forwards, choose an available model that supports Supervised mode.",
         );
       const { project, model, driver } = target;
       const root = project?.workspaceRoot;
       const baseRef = project && (yield* projectBase(git, project.workspaceRoot));
       if (project && !baseRef)
-        return yield* refused("The project needs a remote default branch to start a worktree.");
+        return yield* refused(
+          "Choose a project with a remote default branch or select No project.",
+        );
       const local: ForwardRoute = {
         environmentId: here,
         label: "This machine",
         linkedAt: null,
         workspace: project && baseRef ? { projectId: project.id, baseRef } : null,
-        instanceId: model.instanceId,
-        model: model.model,
+        ...model,
       };
       return { local, root, driver };
     },
@@ -226,7 +237,7 @@ const make = Effect.gen(function* () {
           const identity = yield* account;
           if (!identity)
             return yield* refused("Turn on alerts on the machine signed in to Teams first.");
-          yield* destination(input.projectId);
+          yield* destination(input);
           const before = previous.owner;
           owner =
             before?.chatId === identity.chatId && before.userId === identity.userId
@@ -237,6 +248,7 @@ const make = Effect.gen(function* () {
           "enabled" in input
             ? {
                 projectId: input.projectId,
+                ...(input.modelSelection && { modelSelection: input.modelSelection }),
                 autoBalance: input.autoBalance,
                 weights,
                 owner: input.enabled ? owner : null,
@@ -253,8 +265,8 @@ const make = Effect.gen(function* () {
   });
 
   const disable = SubscriptionRef.get(config).pipe(
-    Effect.flatMap(({ owner, projectId, autoBalance }) =>
-      owner === null ? Effect.void : configure({ enabled: false, projectId, autoBalance }),
+    Effect.flatMap(({ owner, ...selection }) =>
+      owner === null ? Effect.void : configure({ enabled: false, ...selection }),
     ),
   );
 
@@ -275,14 +287,13 @@ const make = Effect.gen(function* () {
     text: string,
   ) {
     if (route.environmentId !== here) return yield* router.remoteLaunch(route, key, text);
-    const { workspace, instanceId, model } = route;
+    const { workspace } = route;
     const projectId = workspace?.projectId ?? (yield* folders.ensureScratchProject).projectId;
     return yield* launches.launch({
       commandId: CommandId.make(key),
       projectId,
       title: "Teams forward",
-      // A saved provider option can select its own permission mode.
-      modelSelection: { instanceId, model },
+      modelSelection: routeModel(route),
       runtimeMode: "approval-required",
       interactionMode: "default",
       workspaceStrategy: workspace
@@ -323,7 +334,7 @@ const make = Effect.gen(function* () {
       const created = DateTime.toEpochMillis(DateTime.makeUnsafe(message.createdDateTime));
       let route = previous?.route;
       if (!route) {
-        const { local, root, driver } = yield* destination(selection.projectId);
+        const { local, root, driver } = yield* destination(selection);
         route = selection.autoBalance
           ? yield* router.choose(local, root, driver, selection.weights)
           : local;

@@ -162,6 +162,7 @@
     "./orchestrationV2Timeline": "./src/orchestrationV2Timeline.ts",
     "./t3McpToolPresentation": "./src/t3McpToolPresentation.ts",
     "./teamsChats": "./src/teamsChats.ts",
+    "./teamsForwards": "./src/teamsForwards.ts",
     "./teamsMessage": "./src/teamsMessage.ts",
     "./teamsMessageText": "./src/teamsMessageText.ts",
     "./t3McpToolPresentationCopy": "./src/t3McpToolPresentationCopy.ts",

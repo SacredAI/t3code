@@ -7,6 +7,7 @@ import {
   ProjectId,
   TrimmedNonEmptyString,
 } from "./baseSchemas.ts";
+import { ModelSelection } from "./modelSelection.ts";
 import { OrchestrationV2UserInputQuestion } from "./userInputQuestion.ts";
 
 export const TeamsSettings = Schema.Struct({
@@ -30,6 +31,7 @@ const ForwardOptions = Schema.Struct({
   enabled: Schema.Boolean,
   projectId: Schema.NullOr(ProjectId),
   autoBalance: Schema.Boolean,
+  modelSelection: Schema.optionalKey(ModelSelection),
 });
 export const TeamsForwardSettings = Schema.Union([
   Schema.Struct({ ...ForwardOptions.fields, weights: Schema.optionalKey(LoadBalancingWeights) }),
@@ -40,6 +42,7 @@ export type TeamsForwardSettings = typeof TeamsForwardSettings.Type;
 
 export const TeamsForwardStatus = Schema.Struct({
   ...ForwardOptions.fields,
+  effectiveModel: Schema.NullOr(ModelSelection),
   projects: Schema.Array(
     Schema.Struct({
       id: Schema.NullOr(ProjectId),

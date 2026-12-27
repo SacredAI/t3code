@@ -1,6 +1,7 @@
 import { EnvironmentId, LoadBalancingWeights, ThreadId } from "@t3tools/contracts/baseSchemas";
 import { repositoryGroupingKeyOf } from "@t3tools/contracts/environment";
 import { type ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import { createModelSelection } from "@t3tools/shared/model";
 import { chooseLoadBalancedEnvironment } from "@t3tools/shared/load-balancing";
 import * as Clock from "effect/Clock";
 import * as DateTime from "effect/DateTime";
@@ -13,7 +14,7 @@ import * as PeerLinks from "../peer/PeerLinks.ts";
 import * as PeerMcpClient from "../peer/PeerMcpClient.ts";
 import * as RepositoryIdentity from "../project/RepositoryIdentityResolver.ts";
 import * as HostResources from "../resourceTelemetry/HostResources.ts";
-import { ForwardOffer, ForwardWorkspace } from "./forwardTarget.ts";
+import { ForwardEffort, ForwardOffer, ForwardWorkspace } from "./forwardTarget.ts";
 
 export const ForwardRoute = Schema.Struct({
   environmentId: EnvironmentId,
@@ -22,8 +23,16 @@ export const ForwardRoute = Schema.Struct({
   workspace: ForwardWorkspace,
   instanceId: ProviderInstanceId,
   model: Schema.String,
+  effort: Schema.optionalKey(ForwardEffort),
 });
 export type ForwardRoute = typeof ForwardRoute.Type;
+
+export const routeModel = ({
+  instanceId,
+  model,
+  effort,
+}: Pick<ForwardRoute, "instanceId" | "model" | "effort">) =>
+  createModelSelection(instanceId, model, effort && [effort]);
 
 const limits = { runtimeMode: "approval-required", interactionMode: "default" } as const;
 const launched = Schema.Struct({ threadId: ThreadId });
@@ -66,6 +75,7 @@ export const makeRouter = Effect.gen(function* () {
               driver,
               instanceId: local.instanceId,
               model: local.model,
+              ...(local.effort && { effort: local.effort }),
             },
             success: ForwardOffer,
           });
@@ -77,12 +87,12 @@ export const makeRouter = Effect.gen(function* () {
             resources: target.resources,
             receivedAt: yield* Clock.currentTimeMillis,
             route: {
+              ...local,
               environmentId,
               label,
               linkedAt,
               workspace: target.workspace,
               instanceId: target.instanceId,
-              model: local.model,
             },
           };
         }).pipe(
@@ -119,7 +129,7 @@ export const makeRouter = Effect.gen(function* () {
     key: string,
     message: string,
   ) {
-    const { workspace, environmentId, model, instanceId, linkedAt } = route;
+    const { workspace, environmentId, linkedAt } = route;
     if (linkedAt === null) return yield* Effect.die("Missing the link for a remote forward");
     return yield* peers
       .call({
@@ -131,7 +141,7 @@ export const makeRouter = Effect.gen(function* () {
           clientRequestId: key,
           title: "Teams forward",
           message,
-          modelSelection: { instanceId, model },
+          modelSelection: routeModel(route),
           ...limits,
           ...(workspace === null
             ? { scratch: true }

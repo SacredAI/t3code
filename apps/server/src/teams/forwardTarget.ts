@@ -2,13 +2,17 @@ import { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
 import { repositoryGroupingKeyOf } from "@t3tools/contracts/environment";
 import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import { HostResourcesSnapshot } from "@t3tools/contracts/resourceTelemetry";
-import { findProviderModel, isProviderRunnable } from "@t3tools/shared/listedModels";
+import type { ModelSelection } from "@t3tools/contracts/modelSelection";
+import type { ServerProvider } from "@t3tools/contracts/server";
+import { canRunForwards, forwardEffortDescriptor } from "@t3tools/shared/teamsForwards";
+import { findProviderModel } from "@t3tools/shared/listedModels";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
 import * as ServerEnvironment from "../environment/ServerEnvironment.ts";
+import { providerOptionDescriptors, withoutAgentModePicks } from "../mcp/delegatedTaskModes.ts";
 import * as PeerLinks from "../peer/PeerLinks.ts";
 import * as ManagedProjectFolders from "../project/ManagedProjectFolders.ts";
 import * as ProjectService from "../project/ProjectService.ts";
@@ -17,12 +21,30 @@ import * as HostResources from "../resourceTelemetry/HostResources.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import * as GitVcsDriver from "../vcs/GitVcsDriver.ts";
 
+export const ForwardEffort = Schema.Struct({ id: Schema.String, value: Schema.String });
+
+// Only a catalogued reasoning choice may cross the supervised launch boundary.
+export function forwardModel(provider: ServerProvider, selection: ModelSelection) {
+  const { instanceId, model, options } = selection;
+  const entry = findProviderModel(provider, model);
+  if (!entry) return null;
+  const descriptor = forwardEffortDescriptor(entry);
+  if (!descriptor) return { instanceId, model };
+  const selected = options?.find(({ id }) => id === descriptor.id);
+  if (!selected || !withoutAgentModePicks([selected], providerOptionDescriptors(provider))?.length)
+    return { instanceId, model };
+  const choice = descriptor.options.find(({ id }) => id === selected.value);
+  if (!choice) return null;
+  return { instanceId, model, effort: { id: descriptor.id, value: choice.id } };
+}
+
 export const ForwardQuery = Schema.Struct({
   sender: EnvironmentId,
   repository: Schema.NullOr(Schema.String),
   instanceId: ProviderInstanceId,
   driver: ProviderDriverKind,
   model: Schema.String,
+  effort: Schema.optionalKey(ForwardEffort),
 });
 export const ForwardWorkspace = Schema.Union([
   Schema.Struct({ projectId: ProjectId, baseRef: Schema.String }),
@@ -99,18 +121,23 @@ export const offerForward = Effect.fn("TeamsForwards.offer")(function* (
     workspace = { projectId: project.id, baseRef };
   }
   const providers = yield* (yield* ProviderRegistry.ProviderRegistry).getProviders;
-  const candidates = providers.filter(
-    (provider) =>
-      provider.driver === query.driver &&
-      provider.status !== "error" &&
-      isProviderRunnable(
+  const candidates = providers.filter((provider) => {
+    if (
+      provider.driver !== query.driver ||
+      !canRunForwards(
         { settings: saved, managedPolicy: settings.managedPolicy },
         workspace?.projectId ?? null,
         provider,
-      ) &&
-      (provider.supportedRuntimeModes?.includes("approval-required") ?? true) &&
-      findProviderModel(provider, query.model),
-  );
+      )
+    )
+      return false;
+    const model = forwardModel(provider, {
+      instanceId: provider.instanceId,
+      model: query.model,
+      ...(query.effort && { options: [query.effort] }),
+    });
+    return model !== null && (!query.effort || model.effort !== undefined);
+  });
   const provider = candidates.find((p) => p.instanceId === query.instanceId) ?? candidates[0];
   if (!provider) return { target: null };
   const { alwaysOn } = yield* (yield* ServerEnvironment.ServerEnvironment).getDescriptor;

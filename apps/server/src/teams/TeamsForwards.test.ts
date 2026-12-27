@@ -47,6 +47,17 @@ import * as TeamsSignIn from "./TeamsSignIn.ts";
 const encode = Schema.encodeSync(Schema.fromJsonString(Schema.Unknown));
 const instanceId = ProviderInstanceId.make("codex");
 const driver = ProviderDriverKind.make("codex");
+const effort = { id: "reasoningEffort", value: "high" };
+const chosen = { instanceId, model: "alternate", options: [effort] };
+const unsafe = {
+  ...chosen,
+  options: [
+    { id: "agent", value: "plan" },
+    { id: "thinking", value: "bypass" },
+    { id: "_t3/session-mode", value: "auto" },
+    effort,
+  ],
+};
 const host = Layer.succeed(HostResources.HostResources, {
   read: Effect.succeed({
     sampledAt: 0,
@@ -58,7 +69,10 @@ const host = Layer.succeed(HostResources.HostResources, {
   pressure: Stream.empty,
   readPressure: Effect.never,
 });
-const support = (environmentDescriptor = descriptorOf("env-local", "Here")) =>
+const support = (
+  environmentDescriptor = descriptorOf("env-local", "Here"),
+  efforts = ["high", "low"],
+) =>
   McpToolkitSupport.makeMcpTestBaseLayer({
     environmentDescriptor,
     settings: { teams: { sendFrom: EnvironmentId.make("env-local") } },
@@ -81,7 +95,31 @@ const support = (environmentDescriptor = descriptorOf("env-local", "Here")) =>
         version: null,
         auth: { status: "authenticated" },
         checkedAt: "2026-01-01T00:00:00Z",
-        models: [{ slug: "test", name: "Test", isCustom: false, capabilities: null }],
+        models: [
+          { slug: "test", name: "Test", isCustom: false, capabilities: null },
+          {
+            slug: "alternate",
+            name: "Alternate",
+            isCustom: false,
+            capabilities: {
+              optionDescriptors: [
+                {
+                  id: "thinking",
+                  label: "Mode",
+                  type: "select",
+                  role: "mode",
+                  options: [{ id: "bypass", label: "Bypass" }],
+                },
+                {
+                  id: "reasoningEffort",
+                  label: "Effort",
+                  type: "select",
+                  options: efforts.map((id) => ({ id, label: id })),
+                },
+              ],
+            },
+          },
+        ],
         slashCommands: [],
         skills: [],
       },
@@ -180,7 +218,12 @@ it.effect(
         const threads = yield* ThreadManagement.ThreadManagementService;
         const { projectId } = yield* (yield* ManagedProjectFolders.ManagedProjectFolders)
           .ensureScratchProject;
-        yield* service.configure({ enabled: true, projectId: null, autoBalance: false });
+        yield* service.configure({
+          enabled: true,
+          projectId: null,
+          autoBalance: false,
+          modelSelection: unsafe,
+        });
         const confirmations = [yield* Queue.take(cards), yield* Queue.take(cards)];
         const listed = yield* threads.listProjectThreads({ projectId, includeSubagents: false });
         expect(listed).toHaveLength(2);
@@ -188,6 +231,8 @@ it.effect(
           Effect.gen(function* () {
             const result = yield* threads.getThreadProjection(id);
             expect(result.thread.runtimeMode).toBe("approval-required");
+            expect(result.thread.interactionMode).toBe("default");
+            expect(result.thread.modelSelection).toEqual(chosen);
             expect(result.runs).toHaveLength(1);
             expect(result.messages).toMatchObject([
               { createdBy: "system", creationSource: "server" },
@@ -249,7 +294,7 @@ it.effect("a lost remote reply and a reader restart recover the same supervised 
     Effect.gen(function* () {
       const here = descriptorOf("env-local", "Here");
       const there = descriptorOf("env-other", "Other");
-      const remote = yield* Layer.build(Layer.fresh(support(there)));
+      const remote = yield* Layer.build(Layer.fresh(support(there, ["high"])));
       const otherServer = yield* Layer.build(Layer.fresh(NodeHttpServer.layerTest));
       const returnPeer = yield* servePeer(here, Layer.empty).pipe(Effect.provide(otherServer));
       const reverse = Context.get(
@@ -291,19 +336,34 @@ it.effect("a lost remote reply and a reader restart recover the same supervised 
       const peers = Context.get(sender, PeerMcpClient.PeerMcpClient);
       yield* linkTo(links, other, "full-access");
       yield* Effect.gen(function* () {
-        const { app, cards } = yield* inbox;
+        const { app, cards, value, message } = yield* inbox;
         const lost = yield* Deferred.make<void>();
         const reader = (client: PeerMcpClient.PeerMcpClient["Service"]) =>
           app.pipe(
             Layer.provide(Layer.succeed(PeerLinks.PeerLinks, links)),
             Layer.provide(Layer.succeed(PeerMcpClient.PeerMcpClient, client)),
           );
+        // This worker has the model but cannot run the first forward at low effort.
         yield* Effect.gen(function* () {
           const service = yield* TeamsForwards.TeamsForwards;
           yield* service.configure({
             enabled: true,
             autoBalance: true,
             projectId: null,
+            modelSelection: { ...chosen, options: [{ ...effort, value: "low" }] },
+            weights: { [here.environmentId]: 0 },
+          });
+          expect(yield* Queue.take(cards)).toContain("Manual only");
+          yield* service.disable;
+        }).pipe(Effect.provide(reader(peers)));
+        value.push({ ...message, id: "high-effort" });
+        yield* Effect.gen(function* () {
+          const service = yield* TeamsForwards.TeamsForwards;
+          yield* service.configure({
+            enabled: true,
+            autoBalance: true,
+            projectId: null,
+            modelSelection: unsafe,
             weights: { [there.environmentId]: 100 },
           });
           yield* Effect.raceFirst(
@@ -312,6 +372,7 @@ it.effect("a lost remote reply and a reader restart recover the same supervised 
               Effect.flatMap(() => Effect.die("A card arrived before the remote launch")),
             ),
           );
+          yield* service.configure({ enabled: true, projectId: null, autoBalance: false });
         }).pipe(
           Effect.provide(
             reader({
@@ -371,11 +432,21 @@ it.effect("a lost remote reply and a reader restart recover the same supervised 
         const waiting = yield* Queue.take(cards).pipe(Effect.provide(offline));
         expect(waiting).toContain("Thread start unconfirmed");
         expect(waiting).toContain(there.label);
-        const card = yield* Queue.take(cards).pipe(Effect.provide(reader(peers)));
+        const card = yield* Queue.take(cards).pipe(
+          Effect.provide(
+            reader({
+              call: (input) => {
+                expect(input.arguments).toMatchObject({ modelSelection: chosen });
+                return peers.call(input);
+              },
+            }),
+          ),
+        );
         expect(card).toContain(`/${there.environmentId}/${encodeURIComponent(id)}`);
         expect(yield* list).toHaveLength(1);
         const thread = yield* threads.getThreadProjection(id);
         expect(thread.thread.runtimeMode).toBe("approval-required");
+        expect(thread.thread.modelSelection).toEqual(chosen);
         expect(thread.runs).toHaveLength(1);
         expect(thread.messages).toMatchObject([
           { createdBy: "agent", text: expect.stringContaining("User's note: Explain the issue") },
