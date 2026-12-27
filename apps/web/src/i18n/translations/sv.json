@@ -9027,7 +9027,6 @@
   "97c143e17621f8a1": "Standardmodellen sparades inte",
   "c64ab020a8d1c210": "Modell",
   "3ff3dc70aa94787d": "Modell för nya trådar i det här projektet.",
-  "d7aedaf2fd73c419": "Standardmodell för nya trådar, vald automatiskt. Projekt kan åsidosätta den.",
   "da6b32170d640ab8": "Standardmodell för nya trådar. Projekt kan åsidosätta den.",
   "7e128bf076790e29": "De automatiska standardvärdena skiljer sig åt. Välj en miljö eller en gemensam modell för att redigera ansträngning.",
   "fccf8a01b9edab46": "Standardvärdena skiljer sig åt. Välj en miljö eller en gemensam modell för att redigera ansträngning.",
@@ -13017,5 +13016,6 @@
   "d5bb83c5a9dc2b6a": "beta fäll ihop dölj subagent granskning pull request bevaka status svar chatt",
   "0f50fb9f56cfb67d": "Skapa en länk på en dator: Inställningar → Delning och åtkomst → Klienter → Skapa länk, och klistra sedan in koden här.",
   "2dda864ac26b7a41": ["Skapa en länk på ", { "i": 1, "v": "v" }, ": Inställningar → Delning och åtkomst → Klienter → Skapa länk och klistra sedan in dess kod här."],
-  "b69a52f49e86a2bd": ["Kunde inte söka efter leverantörsuppdateringar: ", ["machines"]]
+  "b69a52f49e86a2bd": ["Kunde inte söka efter leverantörsuppdateringar: ", ["machines"]],
+  "f644a73f0a47810d": "Nya trådar använder modellen från den aktuella tråden eller ditt senaste val. Annars används modellen som visas här. Projekt kan åsidosätta inställningen."
 }

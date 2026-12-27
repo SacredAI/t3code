@@ -9943,7 +9943,6 @@
   "97c143e17621f8a1": "Nie zapisano domyślnego modelu",
   "c64ab020a8d1c210": "Model",
   "3ff3dc70aa94787d": "Model nowych wątków w tym projekcie.",
-  "d7aedaf2fd73c419": "Domyślny model nowych wątków, wybierany automatycznie. Projekty mogą go nadpisać.",
   "da6b32170d640ab8": "Domyślny model nowych wątków. Projekty mogą go nadpisać.",
   "7e128bf076790e29": "Automatyczne domyślne się różnią. Wybierz jedno środowisko albo wspólny model, aby edytować wysiłek.",
   "fccf8a01b9edab46": "Domyślne się różnią. Wybierz jedno środowisko albo wspólny model, aby edytować wysiłek.",
@@ -14099,5 +14098,6 @@
   "d5bb83c5a9dc2b6a": "beta zwiń ukryj subagent recenzja pull request obserwowanie status odpowiedzi czat",
   "0f50fb9f56cfb67d": "Utwórz link parowania na komputerze: Ustawienia → Udostępnianie i dostęp → Klienci → Utwórz link parowania, a potem wklej tutaj jego kod.",
   "2dda864ac26b7a41": ["Utwórz link parowania na ", { "i": 1, "v": "v" }, ": Ustawienia → Udostępnianie i dostęp → Klienci → Utwórz link parowania, a potem wklej tutaj jego kod."],
-  "b69a52f49e86a2bd": ["Nie udało się sprawdzić aktualizacji dostawców: ", ["machines"]]
+  "b69a52f49e86a2bd": ["Nie udało się sprawdzić aktualizacji dostawców: ", ["machines"]],
+  "f644a73f0a47810d": "Nowe wątki używają modelu z bieżącego wątku lub ostatnio wybranego modelu. W przeciwnym razie używają modelu widocznego tutaj. Projekty mogą zastąpić to ustawienie."
 }

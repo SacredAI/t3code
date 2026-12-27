@@ -8755,7 +8755,6 @@
   "97c143e17621f8a1": "Default model not saved",
   "c64ab020a8d1c210": "Model",
   "3ff3dc70aa94787d": "Model for new threads in this project.",
-  "d7aedaf2fd73c419": "Default model for new threads, selected automatically. Projects can override it.",
   "da6b32170d640ab8": "Default model for new threads. Projects can override it.",
   "7e128bf076790e29": "Automatic defaults differ. Select one environment or choose a shared model to edit effort.",
   "fccf8a01b9edab46": "Defaults differ. Select one environment or choose a shared model to edit effort.",
@@ -12743,5 +12742,6 @@
   "d5bb83c5a9dc2b6a": "beta collapse hide subagent review pull request watch status replies chat",
   "0f50fb9f56cfb67d": "Create a link on a machine: Settings → Sharing & access → Clients → Create link, then paste its code here.",
   "2dda864ac26b7a41": ["Create a link on ", { "i": 1, "v": "v" }, ": Settings → Sharing & access → Clients → Create link, then paste its code here."],
-  "b69a52f49e86a2bd": ["Could not check for provider updates: ", ["machines"]]
+  "b69a52f49e86a2bd": ["Could not check for provider updates: ", ["machines"]],
+  "f644a73f0a47810d": "New threads use the current thread’s model or your last pick, then the model shown here. Projects can override this."
 }
