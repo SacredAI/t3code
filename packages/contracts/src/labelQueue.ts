@@ -11,8 +11,6 @@ export type LabelQueueInput = typeof LabelQueueInput.Type;
 const LabelQueueEntry = Schema.Struct({
   number: PositiveInt,
   title: Schema.String,
-  base: Schema.String,
-  autoMerge: Schema.Boolean,
   labels: Schema.Array(Schema.String),
 });
 export type LabelQueueEntry = typeof LabelQueueEntry.Type;

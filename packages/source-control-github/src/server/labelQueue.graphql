@@ -36,10 +36,6 @@ query LabelQueue($owner: String!, $name: String!, $labels: [String!], $after: St
       nodes {
         number
         title
-        baseRefName
-        autoMergeRequest {
-          enabledAt
-        }
         labels(first: 100) {
           nodes {
             name

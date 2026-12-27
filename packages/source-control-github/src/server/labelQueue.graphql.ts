@@ -82,23 +82,12 @@ export const RepositoryLabelsLabelConnection = Schema.Struct({
 })
 export interface RepositoryLabelsLabelConnection extends Schema.Struct.Type<typeof RepositoryLabelsLabelConnection.fields> {}
 
-/** Represents an auto-merge request for a pull request */
-export const AutoMergeRequest = Schema.Struct({
-  /** When was this auto-merge request was enabled. */
-  enabledAt: Schema.NullOr(Shared.DateTime)
-})
-export interface AutoMergeRequest extends Schema.Struct.Type<typeof AutoMergeRequest.fields> {}
-
 /** A repository pull request. */
 export const NodesPullRequest = Schema.Struct({
   /** Identifies the pull request number. */
   number: Shared.Int,
   /** Identifies the pull request title. */
   title: Schema.String,
-  /** Identifies the name of the base Ref associated with the pull request, even if the ref has been deleted. */
-  baseRefName: Schema.String,
-  /** Returns the auto-merge request object if one exists for this pull request. */
-  autoMergeRequest: Schema.NullOr(AutoMergeRequest),
   /** A list of labels associated with the object. */
   labels: Schema.NullOr(RepositoryLabelsLabelConnection),
   ...QueueEvents.fields
@@ -153,7 +142,7 @@ export const LabelQueue = GraphQL.query("LabelQueue", {
       { name: "after", body: "String" }
     ],
     selections: [
-      { name: "repository", body: ["(owner:$", "owner", " name:$", "name", "){viewerPermission labels(first:100 query:\"queue-\"){nodes{name}pageInfo{hasNextPage}}pullRequests(states:OPEN first:100 labels:$", "labels", " after:$", "after", "){nodes{number title baseRefName autoMergeRequest{enabledAt}labels(first:100){nodes{name}pageInfo{hasNextPage}}...QueueEvents}pageInfo{hasNextPage endCursor}}recent:pullRequests(first:10 orderBy:{field:UPDATED_AT direction:DESC}){nodes{...QueueEvents}}}"] }
+      { name: "repository", body: ["(owner:$", "owner", " name:$", "name", "){viewerPermission labels(first:100 query:\"queue-\"){nodes{name}pageInfo{hasNextPage}}pullRequests(states:OPEN first:100 labels:$", "labels", " after:$", "after", "){nodes{number title labels(first:100){nodes{name}pageInfo{hasNextPage}}...QueueEvents}pageInfo{hasNextPage endCursor}}recent:pullRequests(first:10 orderBy:{field:UPDATED_AT direction:DESC}){nodes{...QueueEvents}}}"] }
     ],
     fragments: [
       { name: "QueueEvents", body: ["on PullRequest{timelineItems(last:12 itemTypes:[LABELED_EVENT UNLABELED_EVENT]){nodes{__typename...QueueLabelEvent}}}"] },

@@ -4,8 +4,6 @@ import { queueState, queueTurn } from "./endlaQueue.ts";
 const pr = (number: number, ...labels: string[]) => ({
   number,
   title: "",
-  base: "develop",
-  autoMerge: false,
   labels,
 });
 

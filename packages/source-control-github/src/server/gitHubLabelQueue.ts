@@ -194,8 +194,6 @@ export const make = Effect.gen(function* () {
         entries.push({
           number: pr.number,
           title: pr.title,
-          base: pr.baseRefName,
-          autoMerge: pr.autoMergeRequest !== null,
           labels: names,
         });
       }
