@@ -60,7 +60,7 @@ function requiredChecks(
       for (const check of params.requiredStatusChecks) names.add(check.context);
     }
   }
-  const latest = new Map<string, LabelQueueCheck>();
+  const latest = new Map<string, LabelQueueCheck & { running: boolean }>();
   for (const run of runs) {
     if (!run || !("isRequired" in run)) return null;
     if (!run.isRequired) continue;
@@ -68,13 +68,20 @@ function requiredChecks(
     const startedAt = "context" in run ? run.createdAt : run.startedAt;
     if ((latest.get(name)?.startedAt ?? "") > (startedAt ?? "")) continue;
     names.add(name);
-    latest.set(name, { name, startedAt, status: toCheckStatus(run) });
+    latest.set(name, {
+      name,
+      startedAt,
+      status: toCheckStatus(run),
+      running: "status" in run && run.status === "IN_PROGRESS",
+    });
   }
   return Array.from(names, (name): LabelQueueCheck => {
     const check = latest.get(name);
     // A previous turn's red run can still be the newest while the next one is being dispatched.
-    if (check && !(check.status === "failure" && (check.startedAt ?? "") < cutoff)) return check;
-    return { name, status: "pending", startedAt: null };
+    if (!check || (check.status === "failure" && (check.startedAt ?? "") < cutoff)) {
+      return { name, status: "pending", startedAt: null };
+    }
+    return { name, status: check.status, startedAt: check.running ? check.startedAt : null };
   });
 }
 
