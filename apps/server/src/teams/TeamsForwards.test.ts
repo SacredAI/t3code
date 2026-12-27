@@ -262,6 +262,46 @@ it.effect(
     }).pipe(Effect.provide(support())),
 );
 
+it.effect("saved forwards follow project defaults and wait through an outage with one card", () =>
+  Effect.gen(function* () {
+    const { app, cards } = yield* inbox;
+    const secrets = yield* ServerSecretStore.ServerSecretStore;
+    yield* secrets.set(
+      "teams-forwards",
+      new TextEncoder().encode(
+        encode({
+          owner: { userId: "owner", chatId: "inbox", since: 0 },
+          projectId: null,
+          autoBalance: false,
+          weights: {},
+        }),
+      ),
+    );
+    const settings = yield* ServerSettings.ServerSettingsService;
+    yield* settings.updateSettings({ defaultModelSelection: { instanceId, model: "gone" } });
+    yield* Effect.gen(function* () {
+      const service = yield* TeamsForwards.TeamsForwards;
+      expect((yield* service.status)?.enabled).toBe(true);
+      expect(yield* Queue.take(cards)).toContain("Model for forwards");
+      yield* TestClock.adjust("6 minutes");
+    }).pipe(Effect.provide(app));
+    yield* Effect.gen(function* () {
+      yield* TestClock.adjust("1 minute");
+      yield* settings.updateSettings({ defaultModelSelection: unsafe });
+      yield* TestClock.adjust("30 seconds");
+      expect(yield* Queue.take(cards)).toContain("Thread started");
+      const { projectId } = yield* (yield* ManagedProjectFolders.ManagedProjectFolders)
+        .ensureScratchProject;
+      const threads = yield* ThreadManagement.ThreadManagementService;
+      const listed = yield* threads.listProjectThreads({ projectId, includeSubagents: false });
+      expect(listed).toHaveLength(1);
+      expect((yield* threads.getThreadProjection(listed[0]!.id)).thread.modelSelection).toEqual(
+        chosen,
+      );
+    }).pipe(Effect.provide(app));
+  }).pipe(Effect.provide(support())),
+);
+
 it.effect("auto balance falls back here unless this machine is Manual only", () =>
   Effect.gen(function* () {
     const { app, cards, value, message } = yield* inbox;

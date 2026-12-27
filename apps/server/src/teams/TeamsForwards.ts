@@ -63,6 +63,7 @@ const Settings = Schema.Struct({
 const off = { projectId: null, owner: null, autoBalance: false, weights: {} };
 const Progress = Schema.Struct({
   through: Schema.Number,
+  notifiedSince: Schema.optional(Schema.Number),
   deliveries: Schema.Record(
     Schema.String,
     Schema.Struct({
@@ -319,11 +320,16 @@ const make = Effect.gen(function* () {
     const overlap = Duration.toMillis(OVERLAP);
     const since = Math.max(owner.since, progress.through - overlap);
     const deliveries = { ...progress.deliveries };
+    let notifiedSince = progress.notifiedSince;
     const persist = (through = progress.through) =>
-      secrets.set(PROGRESS, new TextEncoder().encode(encodeProgress({ through, deliveries })));
+      secrets.set(
+        PROGRESS,
+        new TextEncoder().encode(encodeProgress({ through, deliveries, notifiedSince })),
+      );
     const started = yield* Clock.currentTimeMillis;
     const messages = yield* teams.forwardMessages(owner.chatId, DateTime.makeUnsafe(since));
     let through = started;
+    const resolveDestination = yield* Effect.cached(destination(selection));
     for (const message of messages) {
       const forward = readForward(message, { ...owner, since });
       if (!forward) continue;
@@ -334,7 +340,25 @@ const make = Effect.gen(function* () {
       const created = DateTime.toEpochMillis(DateTime.makeUnsafe(message.createdDateTime));
       let route = previous?.route;
       if (!route) {
-        const { local, root, driver } = yield* destination(selection);
+        // A broken destination blocks new choices, not retries with a saved route.
+        const resolved = yield* Effect.result(resolveDestination);
+        if (Result.isFailure(resolved)) {
+          through = Math.min(through, created);
+          if (notifiedSince !== owner.since) {
+            yield* Effect.logWarning("Teams forwards waiting for a destination", resolved.failure);
+            yield* alerts.send({
+              id: `${key}:destination`,
+              title: "Teams forwards waiting",
+              message: `${resolved.failure.detail} Open Settings → Microsoft Teams. T3 will retry automatically.`,
+              questions: [],
+            });
+            notifiedSince = owner.since;
+            yield* persist();
+          }
+          continue;
+        }
+        notifiedSince = undefined;
+        const { local, root, driver } = resolved.success;
         route = selection.autoBalance
           ? yield* router.choose(local, root, driver, selection.weights)
           : local;
