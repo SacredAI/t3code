@@ -130,6 +130,25 @@ as the person signed in. Afterwards, the browser ends on a page that doesn't loa
 The URL alone is no use to anyone outside your organization. Anyone in it can use the workflow to
 message a colleague.
 
+## Start a thread from a forward
+
+With alerts on, open **Settings → Microsoft Teams** (on mobile, **Settings → Tools → Microsoft
+Teams**). Choose **Project for forwards**, check the model, then turn on **Start threads from
+forwards**. Enable it on just one machine per Teams account.
+
+In Teams, choose **Forward** on a message and send it to the **Workflows** chat that posts your
+alerts. Add a note with instructions. Without a note the agent summarizes the message and asks
+what to do. Workflows may say it can't respond. Look for the **Open thread** card from T3 Code.
+
+- Only your own forwards count. Forward one text message at a time. Pictures, files and bundles
+  stay in Teams. The thread links to the original.
+- **Send from** chooses the machine that checks for forwards every 30 seconds. It catches up after
+  sleep. Changing the sender turns forwarding off on the old machine. Turning the switch off
+  stops reading. Turning it back on skips earlier messages.
+- Each forward starts a **Supervised** thread. **No project** uses a new scratch folder. A project
+  needs a Git remote with a default branch. T3 Code starts a worktree from that branch and runs
+  the project's usual setup. Forward only content you can share with the selected model.
+
 ## Tag a person or chat
 
 Type `@` and part of a name in the composer, then pick the chat. Tagging puts a link to the chat in

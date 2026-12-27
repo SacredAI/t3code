@@ -1,7 +1,7 @@
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
-import { EnvironmentId, TrimmedNonEmptyString } from "./baseSchemas.ts";
+import { EnvironmentId, ProjectId, TrimmedNonEmptyString } from "./baseSchemas.ts";
 import { OrchestrationV2UserInputQuestion } from "./userInputQuestion.ts";
 
 export const TeamsSettings = Schema.Struct({
@@ -21,9 +21,28 @@ export const TeamsAccount = Schema.Struct({
 });
 export type TeamsAccount = typeof TeamsAccount.Type;
 
+export const TeamsForwardSettings = Schema.Struct({
+  enabled: Schema.Boolean,
+  projectId: Schema.NullOr(ProjectId),
+});
+export type TeamsForwardSettings = typeof TeamsForwardSettings.Type;
+
+export const TeamsForwardStatus = Schema.Struct({
+  ...TeamsForwardSettings.fields,
+  projects: Schema.Array(
+    Schema.Struct({
+      id: Schema.NullOr(ProjectId),
+      title: Schema.String,
+      model: Schema.NullOr(Schema.String),
+    }),
+  ),
+});
+export type TeamsForwardStatus = typeof TeamsForwardStatus.Type;
+
 /** This environment's own sign-in and alerts, whichever machine `sendFrom` names. */
 export const TeamsStatus = Schema.Struct({
   account: Schema.NullOr(TeamsAccount),
+  forwards: Schema.optional(TeamsForwardStatus),
   /** Whether alerts are on. Absent from older servers. */
   alerts: Schema.optional(Schema.Boolean),
   /** Whether this server already has a default alerts workflow URL configured. */

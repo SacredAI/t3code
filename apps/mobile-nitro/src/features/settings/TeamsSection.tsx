@@ -18,6 +18,7 @@ import {
   teamsAccountTitle,
   teamsAlertsNote,
   teamsAlertsSetting,
+  teamsForwardSetting,
   teamsMachineReach,
   teamsScopePatchTargets,
   teamsScopeSenders,
@@ -216,6 +217,11 @@ export function TeamsSection(props: {
           <TeamsAlertsSection
             environmentId={entry.environmentId}
             machine={entry.machine}
+            chosen={entry.chosen}
+            projectScoped={props.projectScoped}
+          />
+          <TeamsForwardsSection
+            environmentId={entry.environmentId}
             chosen={entry.chosen}
             projectScoped={props.projectScoped}
           />
@@ -422,6 +428,59 @@ function TeamsAlertsSection(props: {
           }
         />
       )}
+    </GroupedSection>
+  );
+}
+
+function TeamsForwardsSection(props: {
+  readonly environmentId: EnvironmentId;
+  readonly chosen: boolean;
+  readonly projectScoped: boolean;
+}) {
+  const m = useMessages();
+  const { environmentId, chosen } = props;
+  const status = useAtomValue(teamsEnvironment.status({ environmentId, input: {} }));
+  const canOperate = useAtomValue(teamsEnvironment.setForwards.permissionAtom(environmentId));
+  const forwards = teamsForwardSetting(
+    AsyncResult.getOrElse(status, () => null),
+    chosen,
+    m,
+  );
+  if (!forwards) return null;
+  const disabled = !canOperate || props.projectScoped;
+  const chooseProject = async () => {
+    const index = await chooseOption(
+      forwards.projectLabel,
+      forwards.projects.map(({ title, selected }) => ({ title, selected })),
+    );
+    const project = forwards.projects[index];
+    if (!project) return;
+    const input = forwards.pick(project.key);
+    if (input)
+      await runAtomCommand(appAtomRegistry, teamsEnvironment.setForwards, { environmentId, input });
+  };
+  return (
+    <GroupedSection separated footer={forwards.details}>
+      <ToggleRow
+        title={forwards.title}
+        description={forwards.description}
+        disabled={disabled || !forwards.canToggle}
+        value={forwards.enabled}
+        onChange={(enabled) =>
+          void runAtomCommand(appAtomRegistry, teamsEnvironment.setForwards, {
+            environmentId,
+            input: forwards.toggle(enabled),
+          })
+        }
+      />
+      <GroupedRow
+        icon="folder"
+        title={forwards.projectLabel}
+        detail={forwards.project}
+        chevron
+        disabled={disabled}
+        onPress={() => void chooseProject()}
+      />
     </GroupedSection>
   );
 }

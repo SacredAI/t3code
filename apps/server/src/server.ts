@@ -294,6 +294,7 @@ import * as ServerActivation from "./serverActivation.ts";
 
 import * as Teams from "./teams/Teams.ts";
 import * as TeamsAlerts from "./teams/TeamsAlerts.ts";
+import * as TeamsForwards from "./teams/TeamsForwards.ts";
 import * as TeamsSignIn from "./teams/TeamsSignIn.ts";
 import * as ThreadAlerts from "./teams/ThreadAlerts.ts";
 import * as TypstPreview from "./typst/TypstPreview.ts";
@@ -1077,7 +1078,7 @@ const layerMakeRoutes = Layer.mergeAll(
     ServerBrowserStream.routeLayer,
     PreviewTunnel.routeLayer,
     ServerHttp.layerStaticAndDevRoute,
-    Ws.layer,
+    Ws.layer.pipe(Layer.provide(TeamsForwards.layer.pipe(Layer.provide(ServerSecretStore.layer)))),
     speechStreamRouteLayer,
     SpeechSynthesisStreams.speechSynthesisAudioRouteLayer,
   ),

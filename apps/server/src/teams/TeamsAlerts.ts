@@ -72,6 +72,10 @@ export class TeamsAlerts extends Context.Service<
   TeamsAlerts,
   {
     readonly isOn: Effect.Effect<boolean, TeamsError>;
+    readonly inbox: Effect.Effect<
+      { readonly chatId: string; readonly recipient: string } | undefined,
+      TeamsError
+    >;
     readonly hasDefaultWebhook: boolean;
     /** Sends the signed-in user a first message, and fails unless it arrives. */
     readonly turnOn: (webhookUrl?: string) => Effect.Effect<void, TeamsError>;
@@ -151,6 +155,14 @@ const make = Effect.gen(function* () {
 
   return TeamsAlerts.of({
     isOn: stored.pipe(Effect.map(Option.isSome), Effect.withSpan("TeamsAlerts.isOn")),
+    inbox: stored.pipe(
+      Effect.map(
+        Option.match({
+          onNone: () => undefined,
+          onSome: ({ chatId, recipient }) => ({ chatId, recipient }),
+        }),
+      ),
+    ),
     hasDefaultWebhook: defaultWebhookUrl !== undefined,
     turnOn: Effect.fn("TeamsAlerts.turnOn")(function* (webhookUrl) {
       const targetUrl = webhookUrl ?? defaultWebhookUrl;

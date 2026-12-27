@@ -260,6 +260,46 @@ export function teamsAccountNote(machine: string | null, resolve: M = mSource): 
       );
 }
 
+export function teamsForwardSetting(
+  status: TeamsStatus | null,
+  chosen: boolean,
+  resolve: M = mSource,
+) {
+  const forwards = status?.forwards;
+  if (!forwards || !chosen || !status.account || !status.alerts) return undefined;
+  const projects = forwards.projects.map(({ id, title, model }) => ({
+    id,
+    key: id === null ? "scratch" : `project:${id}`,
+    title: id === null ? resolve(msg("No project")) : title,
+    model,
+    selected: id === forwards.projectId,
+  }));
+  const selected = projects.find((item) => item.selected);
+  return {
+    title: resolve(msg("Start threads from forwards")),
+    description: resolve(
+      msg(
+        "Forward a message to Workflows. Add a note to give instructions, or the agent will summarize and ask what to do.",
+      ),
+    ),
+    projectLabel: resolve(msg("Project for forwards")),
+    project: selected?.title ?? resolve(msg("Project unavailable")),
+    details: selected?.model
+      ? resolve(msg`${{ model: selected.model }} · Supervised`)
+      : resolve(msg("Choose a project with a model that supports Supervised mode.")),
+    projects,
+    enabled: forwards.enabled,
+    canToggle: forwards.enabled || !!selected?.model,
+    toggle: (enabled: boolean) => ({ enabled, projectId: forwards.projectId }),
+    pick: (key: string | null) => {
+      const choice = projects.find((item) => item.key === key);
+      return !choice || choice.selected
+        ? undefined
+        : { enabled: forwards.enabled, projectId: choice.id };
+    },
+  };
+}
+
 export const TEAMS_ALERTS_TITLE = msg("Alerts when an agent waits");
 export const TEAMS_ALERTS_WEBHOOK_LABEL = msg("Workflow webhook URL");
 

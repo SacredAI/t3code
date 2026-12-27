@@ -14,6 +14,7 @@ import {
   teamsAccountTitle,
   teamsAlertsNote,
   teamsAlertsSetting,
+  teamsForwardSetting,
   teamsMachineReach,
   teamsScopePatchTargets,
   teamsScopeSenders,
@@ -219,6 +220,11 @@ export function TeamsSection(props: {
             chosen={entry.chosen}
             projectScoped={props.projectScoped}
           />
+          <TeamsForwardsSection
+            environmentId={entry.environmentId}
+            chosen={entry.chosen}
+            projectScoped={props.projectScoped}
+          />
         </Fragment>
       ))}
     </>
@@ -418,6 +424,72 @@ function TeamsAlertsSection(props: {
           disabled={!canChange}
           onPress={() => void turnOff({ environmentId, input: {} })}
         />
+      )}
+    </SettingsSection>
+  );
+}
+
+function TeamsForwardsSection(props: {
+  readonly environmentId: EnvironmentId;
+  readonly chosen: boolean;
+  readonly projectScoped: boolean;
+}) {
+  const m = useMessages();
+  const { environmentId, chosen } = props;
+  const status = useEnvironmentQuery(teamsEnvironment.status({ environmentId, input: {} }));
+  const canOperate = useAtomValue(teamsEnvironment.setForwards.permissionAtom(environmentId));
+  const save = useAtomCommand(teamsEnvironment.setForwards);
+  const forwards = teamsForwardSetting(status.data, chosen, m);
+  if (!forwards) return null;
+  const disabled = !canOperate || props.projectScoped;
+  const row = (
+    <ListRowLayout
+      icon="folder"
+      label={forwards.projectLabel}
+      detail={forwards.project}
+      disabled={disabled}
+      accessory={
+        <SymbolView
+          name="chevron.down"
+          size={14}
+          tintColorClassName="accent-chevron"
+          type="monochrome"
+        />
+      }
+    />
+  );
+  return (
+    <SettingsSection separated footer={forwards.details}>
+      <SettingsSwitchRow
+        icon="bubble.left.and.bubble.right"
+        label={forwards.title}
+        subtitle={forwards.description}
+        disabled={disabled || !forwards.canToggle}
+        value={forwards.enabled}
+        onValueChange={(enabled) => void save({ environmentId, input: forwards.toggle(enabled) })}
+      />
+      {disabled ? (
+        row
+      ) : (
+        <Menu
+          actions={forwards.projects.map(({ key, title, selected }) => ({
+            id: key,
+            title,
+            state: selected ? "on" : "off",
+          }))}
+          onPressAction={({ nativeEvent }) => {
+            const input = forwards.pick(nativeEvent.event);
+            if (input) void save({ environmentId, input });
+          }}
+        >
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={forwards.projectLabel}
+            className="active:opacity-70"
+          >
+            {row}
+          </Pressable>
+        </Menu>
       )}
     </SettingsSection>
   );

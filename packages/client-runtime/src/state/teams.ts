@@ -59,6 +59,11 @@ export function createTeamsEnvironmentAtoms<R, E>(
       tag: WS_METHODS.teamsAlertsTurnOn,
       onSuccess: refreshStatus,
     }),
+    setForwards: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:teams:set-forwards",
+      tag: WS_METHODS.teamsSetForwards,
+      onSuccess: refreshStatus,
+    }),
     turnOffAlerts: createEnvironmentRpcCommand(runtime, {
       label: "environment-data:teams:alerts-turn-off",
       tag: WS_METHODS.teamsAlertsTurnOff,

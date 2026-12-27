@@ -77,6 +77,7 @@ export const CLIENT_GUARDED_RPC_SCOPES = {
   [WS_METHODS.teamsSignOut]: AuthSettingsWriteScope,
   [WS_METHODS.teamsAlertsTurnOn]: AuthSettingsWriteScope,
   [WS_METHODS.teamsAlertsTurnOff]: AuthSettingsWriteScope,
+  [WS_METHODS.teamsSetForwards]: AuthOrchestrationOperateScope,
   [WS_METHODS.projectCloneStart]: AuthSourceControlWriteScope,
   [WS_METHODS.projectCloneCancel]: AuthSourceControlWriteScope,
   [WS_METHODS.projectCloneRetry]: AuthSourceControlWriteScope,
@@ -156,6 +157,9 @@ export function clientRpcRequiredScopes(
   }
   if (method === WS_METHODS.guestShareCreate) {
     return [AuthAccessWriteScope, AuthOrchestrationReadScope];
+  }
+  if (method === WS_METHODS.teamsSetForwards) {
+    return [AuthSettingsWriteScope, AuthOrchestrationOperateScope];
   }
   // Checking a secret source resolves a caller-named reference and applies it to providers.
   if (method === WS_METHODS.serverCheckSecretSource) {
