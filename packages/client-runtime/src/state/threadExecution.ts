@@ -35,6 +35,7 @@ import {
 } from "@t3tools/shared/orchestrationV2PendingBackgroundWork";
 import {
   DEFAULT_VARIANT_CHOICE_ID,
+  REASONING_EFFORT_OPTION_IDS,
   getModelSelectionStringOptionValue,
   getProviderOptionCurrentLabel,
   getProviderOptionStatedValue,
@@ -332,17 +333,6 @@ export function deriveReportedModelSelection(
   );
   return providerThread?.nativeMetadata?.modelSelection ?? null;
 }
-
-export const REASONING_EFFORT_OPTION_IDS: ReadonlyArray<string> = [
-  "reasoningEffort",
-  "effort",
-  "reasoning",
-  "variant",
-  "reasoning_effort",
-  "thinking_level",
-  "thought_level",
-  "thinking",
-];
 
 export function formatModelSelectionEffort(
   selection: ModelSelection,
