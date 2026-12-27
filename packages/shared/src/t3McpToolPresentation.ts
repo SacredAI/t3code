@@ -229,6 +229,11 @@ const T3_MCP_TOOL_DEFINITIONS = {
     "merge-pr",
     "pull-request",
   ),
+  pull_request_queue: tool(
+    ["Queue", "Queuing", "Queued", "a pull request"],
+    "merge-pr",
+    "pull-request",
+  ),
   orchestrator_capabilities: tool(
     ["Get", "Getting", "Got", "orchestration capabilities"],
     "capabilities",

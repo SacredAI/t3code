@@ -993,6 +993,24 @@ const MergePullRequestTool = Tool.make("pull_request_merge", {
   .annotate(Tool.OpenWorld, true)
   .annotate(McpSchema.EnabledWhen, McpInvocationContext.hiddenWithoutForge);
 
+const QueuePullRequestTool = Tool.make("pull_request_queue", {
+  description:
+    "Approve a madebyendla/endla PR and add it to its merge queue. Only when the user asks. Refuses if the head moved from expectedHeadSha (headSha in pull_request_read).",
+  parameters: Schema.Struct({
+    ...ThreadPullRequestInput.fields,
+    expectedHeadSha: TrimmedNonEmptyString,
+  }),
+  success: MergePullRequestResult,
+  failure: PullRequestToolError,
+  dependencies: forgeDependencies,
+})
+  .annotate(Tool.Title, "Approve and queue pull request")
+  .annotate(Tool.Readonly, false)
+  .annotate(Tool.Destructive, true)
+  .annotate(Tool.Idempotent, false)
+  .annotate(Tool.OpenWorld, true)
+  .annotate(McpSchema.EnabledWhen, McpInvocationContext.hiddenWithoutForge);
+
 export const CheckLogsResult = Schema.Struct({
   ...PullRequestIdentity,
   checks: Schema.Array(
@@ -1077,4 +1095,5 @@ export const PullRequestsToolkit = Toolkit.make(
   MergePullRequestTool,
   CheckLogsTool,
   RerunChecksTool,
+  QueuePullRequestTool,
 );

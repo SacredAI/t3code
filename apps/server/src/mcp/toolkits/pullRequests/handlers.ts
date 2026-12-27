@@ -106,6 +106,8 @@ import {
 import { INLINE_PATCH_MAX_CHARS, patchFileName, patchFiles, savePatch } from "./patchFile.ts";
 import { shortenStatusComment } from "./shortenStatusComment.ts";
 
+import { approveAndQueue, QUEUED_PULL_REQUEST_NEXT } from "./queuePullRequest.ts";
+
 const ReadCursor = Schema.Union([
   Schema.Struct({ diff: TrimmedNonEmptyString }),
   Schema.Struct({ checks: Schema.Literal("all") }),
@@ -1865,6 +1867,15 @@ const make = Effect.gen(function* () {
             );
         }
         return { ...identityOf(target), checks };
+      }),
+    ),
+    pull_request_queue: McpToolAccess.writesWithCapability((input) =>
+      Effect.gen(function* () {
+        const { target, ref } = yield* locate(input);
+        yield* approveAndQueue(pullRequests, ref, input.expectedHeadSha).pipe(
+          Effect.mapError(forgeFailure),
+        );
+        return { ...identityOf(target), state: "open" as const, next: QUEUED_PULL_REQUEST_NEXT };
       }),
     ),
   } satisfies McpToolAccess.Handlers<typeof PullRequestsToolkit.tools>;

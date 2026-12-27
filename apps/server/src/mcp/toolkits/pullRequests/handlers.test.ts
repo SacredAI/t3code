@@ -1431,6 +1431,55 @@ it.layer(layerBaseSupport)("pull requests toolkit", (it) => {
       }),
     );
 
+    it.effect("approves before queueing, and writes nothing to a PR it must not queue", () =>
+      Effect.gen(function* () {
+        const writes: Array<unknown> = [];
+        let summary = makeSummary({
+          state: "open",
+          headSha: "abc1234def",
+          reviewDecision: "review-required",
+        });
+        let labelled = true;
+        const harness = yield* makeHarness({
+          thread: branchThread,
+          pullRequests: {
+            summary: () => Effect.succeed(summary),
+            submitReview: ({ verdict, expectedHeadSha }) =>
+              Effect.sync(() => void writes.push([verdict, expectedHeadSha])),
+            setLabels: ({ labels, applied }) =>
+              labelled
+                ? Effect.sync(() => void writes.push([labels, applied]))
+                : Effect.fail(
+                    new PullRequestOperationError({ operation: "setLabels", detail: "No access." }),
+                  ),
+          },
+        });
+        const queue = (expectedHeadSha = "abc1234", repository = "madebyendla/endla") =>
+          harness.call("pull_request_queue", { number: 42, repository, expectedHeadSha });
+
+        expect(yield* queue()).toMatchObject({ repository: "madebyendla/endla", state: "open" });
+        expect(writes.splice(0)).toEqual([
+          ["approve", "abc1234"],
+          [["queue"], true],
+        ]);
+
+        labelled = false;
+        expect((yield* queue().pipe(Effect.flip)).message).toContain("approved but not queued");
+        expect(writes.splice(0)).toEqual([["approve", "abc1234"]]);
+
+        labelled = true;
+        summary = { ...summary, reviewDecision: "approved" };
+        yield* queue();
+        expect(writes.splice(0)).toEqual([[["queue"], true]]);
+
+        yield* queue("fffffff").pipe(Effect.flip);
+        yield* queue("abc1234", "t3tools/t3code").pipe(Effect.flip);
+        summary = { ...summary, isDraft: true };
+        yield* queue().pipe(Effect.flip);
+        expect(writes).toEqual([]);
+      }),
+    );
+
     it.effect("a stack merge pins every open layer up to the PR", () =>
       Effect.gen(function* () {
         const actions: Array<PullRequestActionInput> = [];
