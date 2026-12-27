@@ -12640,6 +12640,7 @@
   "313cc4d3493ec0ce": "Start threads from forwards",
   "89a907113910e781": "Forward a message to Workflows. Add a note to give instructions, or the agent will summarize and ask what to do.",
   "62358ce07576674b": "Project for forwards",
+  "2003f5b944812c46": "Run forwards on",
   "8291edd601f8134e": "Project unavailable",
   "5494108762a22ba8": [["model"], " · Supervised"],
   "bd4ebcba9a284fd1": "Choose a project with a model that supports Supervised mode.",

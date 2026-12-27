@@ -29,6 +29,7 @@ import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import { T, useGT, useMessages } from "gt-react";
 import { Fragment, useState } from "react";
 
+import { useClientSettings, useClientSettingsHydrated } from "~/hooks/useSettings";
 import { useLinkedEnvironments } from "~/state/peerLinks";
 import { environmentPresentations } from "~/state/presentation";
 import { useEnvironmentQuery } from "~/state/query";
@@ -444,6 +445,8 @@ function TeamsForwardsRow({
   const status = useEnvironmentQuery(teamsEnvironment.status({ environmentId, input: {} }));
   const canOperate = useAtomValue(teamsEnvironment.setForwards.permissionAtom(environmentId));
   const save = useAtomCommand(teamsEnvironment.setForwards);
+  const weights = useClientSettings((settings) => settings.loadBalancingWeights);
+  const hydrated = useClientSettingsHydrated();
   const forwards = teamsForwardSetting(status.data, chosen, m);
   if (!forwards) return null;
   const disabled = !canOperate;
@@ -456,44 +459,46 @@ function TeamsForwardsRow({
         control={
           <Switch
             checked={forwards.enabled}
-            disabled={disabled || !forwards.canToggle}
+            disabled={disabled || !forwards.canToggle || (!forwards.enabled && !hydrated)}
             aria-label={forwards.title}
             onCheckedChange={(enabled) =>
-              void save({ environmentId, input: forwards.toggle(enabled) })
+              void save({
+                environmentId,
+                input: { ...forwards.toggle(enabled), ...(enabled ? { weights } : {}) },
+              })
             }
           />
         }
       />
-      <SettingsRow
-        serverScoped
-        title={forwards.projectLabel}
-        description={forwards.details}
-        control={
-          <Select
-            value={forwards.projects.find((p) => p.selected)?.key ?? ""}
-            disabled={disabled}
-            onValueChange={(value) => {
-              const input = forwards.pick(value);
-              if (input) void save({ environmentId, input });
-            }}
-          >
-            <SelectTrigger
-              aria-label={forwards.projectLabel}
-              className="min-w-40 max-w-64"
-              size="sm"
+      {forwards.pickers.map(({ label, details, options, key: selected, title, pick }) => (
+        <SettingsRow
+          key={label}
+          serverScoped
+          title={label}
+          description={details}
+          control={
+            <Select
+              value={selected}
+              disabled={disabled || !hydrated}
+              onValueChange={(value) => {
+                const input = pick(value);
+                if (input) void save({ environmentId, input: { ...input, weights } });
+              }}
             >
-              <SelectValue>{forwards.project}</SelectValue>
-            </SelectTrigger>
-            <SelectPopup>
-              {forwards.projects.map(({ key, title }) => (
-                <SelectItem key={key} value={key}>
-                  {title}
-                </SelectItem>
-              ))}
-            </SelectPopup>
-          </Select>
-        }
-      />
+              <SelectTrigger aria-label={label} className="min-w-40 max-w-64" size="sm">
+                <SelectValue>{title}</SelectValue>
+              </SelectTrigger>
+              <SelectPopup>
+                {options.map((item) => (
+                  <SelectItem key={item.key} value={item.key}>
+                    {item.title}
+                  </SelectItem>
+                ))}
+              </SelectPopup>
+            </Select>
+          }
+        />
+      ))}
     </>
   );
 }

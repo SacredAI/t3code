@@ -1,8 +1,8 @@
 import { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
+import { repositoryGroupingKeyOf } from "@t3tools/contracts/environment";
 import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import { HostResourcesSnapshot } from "@t3tools/contracts/resourceTelemetry";
 import { findProviderModel, isProviderRunnable } from "@t3tools/shared/listedModels";
-import { projectsWithRepository } from "@t3tools/shared/repositoryProjects";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
@@ -85,9 +85,15 @@ export const offerForward = Effect.fn("TeamsForwards.offer")(function* (
       cursor: 0,
       limit: Number.MAX_SAFE_INTEGER,
     });
-    const matches = projectsWithRepository(all, query.repository);
+    // Two forks can share an upstream. Match the origin that supplies the worktree.
+    const matches = all.filter(
+      ({ archivedAt, repositoryIdentity }) =>
+        !archivedAt &&
+        repositoryIdentity &&
+        repositoryGroupingKeyOf(repositoryIdentity) === query.repository,
+    );
     const project = matches[0];
-    if (matches.length !== 1 || !project || project.archivedAt) return { target: null };
+    if (matches.length !== 1 || !project) return { target: null };
     const baseRef = yield* projectBase(yield* GitVcsDriver.GitVcsDriver, project.workspaceRoot);
     if (baseRef === null) return { target: null };
     workspace = { projectId: project.id, baseRef };

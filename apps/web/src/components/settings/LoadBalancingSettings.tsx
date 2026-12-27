@@ -6,6 +6,9 @@ import {
   useClientSettingsHydrated,
   updateClientSettings,
 } from "~/hooks/useSettings";
+import { appAtomRegistry } from "~/rpc/atomRegistry";
+import { teamsEnvironment } from "~/state/teams";
+import { useAtomCommand } from "~/state/use-atom-command";
 import type { MessageResolver } from "~/i18n/messages";
 import type { EnvironmentPresentation } from "~/state/environments";
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../ui/select";
@@ -60,6 +63,7 @@ export function LoadBalancingSettings({
     loadBalancingWeights: current.loadBalancingWeights,
   }));
   const settingsHydrated = useClientSettingsHydrated();
+  const saveWeights = useAtomCommand(teamsEnvironment.setForwards);
   const gt = useGT();
   const m = useMessages();
   const items = preferences.map((entry) => ({ ...entry, label: m(entry.label) }));
@@ -106,12 +110,21 @@ export function LoadBalancingSettings({
             disabled={!settingsHydrated || !settings.loadBalancingEnabled}
             onValueChange={(value) => {
               if (value === null) return;
-              updateClientSettings({
-                loadBalancingWeights: {
-                  ...settings.loadBalancingWeights,
-                  [environment.environmentId]: value,
-                },
-              });
+              const weights = {
+                ...settings.loadBalancingWeights,
+                [environment.environmentId]: value,
+              };
+              updateClientSettings({ loadBalancingWeights: weights });
+              // A Teams sender chooses while the app is closed, including for forwards from a phone.
+              for (const { environmentId, serverConfig } of environments) {
+                if (
+                  serverConfig?.environment.capabilities.teams &&
+                  serverConfig.settings.teams.sendFrom === environmentId &&
+                  appAtomRegistry.get(teamsEnvironment.setForwards.permissionAtom(environmentId))
+                ) {
+                  void saveWeights({ environmentId, input: { weights } });
+                }
+              }
             }}
           >
             <SelectTrigger

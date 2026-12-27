@@ -267,14 +267,11 @@ export function teamsForwardSetting(
 ) {
   const forwards = status?.forwards;
   if (!forwards || !chosen || !status.account || !status.alerts) return undefined;
-  const projects = forwards.projects.map(({ id, title, model }) => ({
-    id,
-    key: id === null ? "scratch" : `project:${id}`,
-    title: id === null ? resolve(msg("No project")) : title,
-    model,
-    selected: id === forwards.projectId,
-  }));
-  const selected = projects.find((item) => item.selected);
+  const { enabled, projectId, autoBalance } = forwards;
+  const project = forwards.projects.find((p) => p.id === projectId);
+  const details = project?.model
+    ? resolve(msg`${{ model: project.model }} · Supervised`)
+    : resolve(msg("Choose a project with a model that supports Supervised mode."));
   return {
     title: resolve(msg("Start threads from forwards")),
     description: resolve(
@@ -282,21 +279,44 @@ export function teamsForwardSetting(
         "Forward a message to Workflows. Add a note to give instructions, or the agent will summarize and ask what to do.",
       ),
     ),
-    projectLabel: resolve(msg("Project for forwards")),
-    project: selected?.title ?? resolve(msg("Project unavailable")),
-    details: selected?.model
-      ? resolve(msg`${{ model: selected.model }} · Supervised`)
-      : resolve(msg("Choose a project with a model that supports Supervised mode.")),
-    projects,
-    enabled: forwards.enabled,
-    canToggle: forwards.enabled || !!selected?.model,
-    toggle: (enabled: boolean) => ({ enabled, projectId: forwards.projectId }),
-    pick: (key: string | null) => {
-      const choice = projects.find((item) => item.key === key);
-      return !choice || choice.selected
-        ? undefined
-        : { enabled: forwards.enabled, projectId: choice.id };
-    },
+    enabled,
+    canToggle: enabled || !!project?.model,
+    toggle: (next: boolean) => ({ enabled: next, projectId, autoBalance }),
+    pickers: [
+      {
+        label: resolve(msg("Project for forwards")),
+        icon: "folder" as const,
+        details,
+        options: forwards.projects.map(({ id, title }) => ({
+          key: id === null ? "scratch" : `project:${id}`,
+          title: id === null ? resolve(msg("No project")) : title,
+          selected: id === projectId,
+          input: { enabled, projectId: id, autoBalance },
+        })),
+      },
+      {
+        label: resolve(msg("Run forwards on")),
+        icon: "server.rack" as const,
+        details: undefined,
+        options: [false, true].map((auto) => ({
+          key: auto ? "auto" : "local",
+          title: auto ? resolve(msg("Auto balance")) : resolve(msg("This machine")),
+          selected: auto === autoBalance,
+          input: { enabled, projectId, autoBalance: auto },
+        })),
+      },
+    ].map(({ options, ...picker }) => {
+      const selected = options.find((item) => item.selected);
+      return {
+        ...picker,
+        options,
+        key: selected?.key ?? "",
+        title: selected?.title ?? resolve(msg("Project unavailable")),
+        pick: (key: string | null) =>
+          options.find((item) => item.key === key && !item.selected)?.input,
+      };
+    }),
+    details,
   };
 }
 

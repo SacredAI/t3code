@@ -149,6 +149,28 @@ what to do. Workflows may say it can't respond. Look for the **Open thread** car
   needs a Git remote with a default branch. T3 Code starts a worktree from that branch and runs
   the project's usual setup. Forward only content you can share with the selected model.
 
+### Balance forwards across machines
+
+**Run forwards on** defaults to **This machine**, the signed-in sender. Choose **Auto balance**
+to share the work. Only the sender reads Workflows. It sends the text and your note to the
+chosen machine. The **Open thread** card names a remote machine and links straight to its thread.
+Connect your phone to that machine to open the link.
+
+- Link the sender to each worker with at least Supervised access. For alerts, the worker needs
+  a Full access link back to the sender and **Send from** set to that sender. Only link machines
+  you trust. The thread itself always starts in **Supervised**.
+- Workers need the same provider and model. For a project they also need a single active clone
+  of the same repository with a remote default branch. **No project** needs only scratch space.
+- To use your [load preferences](./remote-access.md#balance-new-threads-across-machines), choose
+  **Auto balance** on web or desktop while connected to the sender. It saves your weights and
+  receives later changes made while connected. Mobile uses the last saved weights. Unset weights
+  count as **Normal**.
+- If no worker qualifies, the sender runs the thread unless it is **Manual only**. In that case
+  T3 sends a card and starts nothing. Change the preference and forward again.
+- Once chosen, the machine stays fixed, even after a restart. If T3 can't confirm the launch, it
+  warns you in Workflows. Check the chosen machine before forwarding again. Leave forwarding on
+  to retry there, or switch it off to abandon pending retries. This won't stop a running thread.
+
 ## Tag a person or chat
 
 Type `@` and part of a name in the composer, then pick the chat. Tagging puts a link to the chat in

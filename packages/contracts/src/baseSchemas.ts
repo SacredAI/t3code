@@ -27,6 +27,11 @@ export const isNonBlank = Schema.makeFilter((value: string) => value.trim().leng
   arbitraryConstraint: { minLength: 1 },
 });
 export const TrimmedNonEmptyString = TrimmedString.check(isNonBlank);
+export const LoadBalancingWeights = Schema.Record(
+  TrimmedNonEmptyString,
+  Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 100 })),
+);
+
 // Keeps edge whitespace. Decoding from plain `String` leaves the check out of JSON Schema, so MCP
 // tool lists stay the size they were with `TrimmedNonEmptyString`.
 export const NonBlankString = Schema.String.pipe(

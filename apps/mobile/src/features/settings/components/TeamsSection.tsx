@@ -442,22 +442,6 @@ function TeamsForwardsSection(props: {
   const forwards = teamsForwardSetting(status.data, chosen, m);
   if (!forwards) return null;
   const disabled = !canOperate || props.projectScoped;
-  const row = (
-    <ListRowLayout
-      icon="folder"
-      label={forwards.projectLabel}
-      detail={forwards.project}
-      disabled={disabled}
-      accessory={
-        <SymbolView
-          name="chevron.down"
-          size={14}
-          tintColorClassName="accent-chevron"
-          type="monochrome"
-        />
-      }
-    />
-  );
   return (
     <SettingsSection separated footer={forwards.details}>
       <SettingsSwitchRow
@@ -468,29 +452,49 @@ function TeamsForwardsSection(props: {
         value={forwards.enabled}
         onValueChange={(enabled) => void save({ environmentId, input: forwards.toggle(enabled) })}
       />
-      {disabled ? (
-        row
-      ) : (
-        <Menu
-          actions={forwards.projects.map(({ key, title, selected }) => ({
-            id: key,
-            title,
-            state: selected ? "on" : "off",
-          }))}
-          onPressAction={({ nativeEvent }) => {
-            const input = forwards.pick(nativeEvent.event);
-            if (input) void save({ environmentId, input });
-          }}
-        >
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={forwards.projectLabel}
-            className="active:opacity-70"
+      {forwards.pickers.map(({ label, title, icon, options, pick }) => {
+        const row = (
+          <ListRowLayout
+            key={label}
+            icon={icon}
+            label={label}
+            detail={title}
+            disabled={disabled}
+            accessory={
+              <SymbolView
+                name="chevron.down"
+                size={14}
+                tintColorClassName="accent-chevron"
+                type="monochrome"
+              />
+            }
+          />
+        );
+        return disabled ? (
+          row
+        ) : (
+          <Menu
+            key={label}
+            actions={options.map(({ key, title, selected }) => ({
+              id: key,
+              title,
+              state: selected ? "on" : "off",
+            }))}
+            onPressAction={({ nativeEvent }) => {
+              const input = pick(nativeEvent.event);
+              if (input) void save({ environmentId, input });
+            }}
           >
-            {row}
-          </Pressable>
-        </Menu>
-      )}
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={label}
+              className="active:opacity-70"
+            >
+              {row}
+            </Pressable>
+          </Menu>
+        );
+      })}
     </SettingsSection>
   );
 }
