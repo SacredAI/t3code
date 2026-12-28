@@ -654,7 +654,6 @@
   "ae183d0f5f35342f": "Route",
   "bb65b41e1b95fb8b": "Direct",
   "d9f6965d342cec70": "App version",
-  "575601234743a0b1": "Host version",
   "7ce5c72d71db3d27": "Error",
   "66185fb44d236449": "Trace ID",
   "1a0b465bc6ae14a6": [["host"], " did not answer on any saved route."],
@@ -12766,5 +12765,7 @@
   "0f50fb9f56cfb67d": "Create a link on a machine: Settings → Sharing & access → Clients → Create link, then paste its code here.",
   "2dda864ac26b7a41": ["Create a link on ", { "i": 1, "v": "v" }, ": Settings → Sharing & access → Clients → Create link, then paste its code here."],
   "b69a52f49e86a2bd": ["Could not check for provider updates: ", ["machines"]],
-  "f644a73f0a47810d": "New threads use the current thread’s model or your last pick, then the model shown here. Projects can override this."
+  "f644a73f0a47810d": "New threads use the current thread’s model or your last pick, then the model shown here. Projects can override this.",
+  "b75cd15ebeeef2b5": "Last known host version",
+  "75b83f2e72610e07": ["Last known host version ", ["version"]]
 }

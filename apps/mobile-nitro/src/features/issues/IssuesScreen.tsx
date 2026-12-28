@@ -50,7 +50,7 @@ import {
   mergedIssueLists,
 } from "../../state/forge.ts";
 import { appAtomRegistry } from "../../state/registry.ts";
-import { environmentProjects } from "../../state/threads.ts";
+import { appReturningAtom, environmentProjects } from "../../state/threads.ts";
 import { Icon } from "../../ui/Icon.tsx";
 import { ButtonChip, ChipRow, FilterMenuChip } from "../../ui/MenuChips.tsx";
 import { filterGroup, NavigationBar } from "../../ui/NavigationBar.tsx";
@@ -192,6 +192,8 @@ function issueListModel(input: {
   readonly project: IssueProjectFilter | null;
   readonly query: string;
   readonly sort: IssueListSort;
+  /** The app was just opened, so a machine without a connection is probably connecting. */
+  readonly returning: boolean;
   readonly resolve: MessageResolver;
 }) {
   const { held, list, environments, project, query, sort, resolve: m } = input;
@@ -266,7 +268,9 @@ function issueListModel(input: {
     entries,
     notices,
     emptyMessage,
-    loadingFirst: list.awaitingFirstAnswer && list.answers.length === 0,
+    loadingFirst:
+      (list.awaitingFirstAnswer && list.answers.length === 0) ||
+      (input.returning && scopedCapable.length > 0 && scopedReachable.length === 0),
     moreFailure,
     continuable: [...held.values()].some((page) => Object.keys(page.nextCursors).length > 0),
   };
@@ -317,6 +321,7 @@ export function IssuesScreen() {
     )
     .map((environment) => ({ environmentId: environment.environmentId, input }));
   const list = useAtomValue(mergedIssueLists.atom(targets));
+  const returning = useAtomValue(appReturningAtom);
   // The pull-to-refresh spinner follows the reads it started.
   if (pulled && !list.isPending) setPulled(false);
 
@@ -413,9 +418,10 @@ export function IssuesScreen() {
         project,
         query,
         sort,
+        returning,
         resolve: m,
       }),
-    [environments, held, list, m, project, query, scopedProjects, sort],
+    [environments, held, list, m, project, query, returning, scopedProjects, sort],
   );
 
   const resetPages = () =>

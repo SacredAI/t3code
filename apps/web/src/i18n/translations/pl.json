@@ -960,7 +960,6 @@
   "ae183d0f5f35342f": "Trasa",
   "bb65b41e1b95fb8b": "Bezpośrednio",
   "d9f6965d342cec70": "Wersja aplikacji",
-  "575601234743a0b1": "Wersja hosta",
   "7ce5c72d71db3d27": "Błąd",
   "66185fb44d236449": "Trace ID",
   "1a0b465bc6ae14a6": [["host"], " nie odpowiedział na żadnej zapisanej trasie."],
@@ -14122,5 +14121,7 @@
   "0f50fb9f56cfb67d": "Utwórz link parowania na komputerze: Ustawienia → Udostępnianie i dostęp → Klienci → Utwórz link parowania, a potem wklej tutaj jego kod.",
   "2dda864ac26b7a41": ["Utwórz link parowania na ", { "i": 1, "v": "v" }, ": Ustawienia → Udostępnianie i dostęp → Klienci → Utwórz link parowania, a potem wklej tutaj jego kod."],
   "b69a52f49e86a2bd": ["Nie udało się sprawdzić aktualizacji dostawców: ", ["machines"]],
-  "f644a73f0a47810d": "Nowe wątki używają modelu z bieżącego wątku lub ostatnio wybranego modelu. W przeciwnym razie używają modelu widocznego tutaj. Projekty mogą zastąpić to ustawienie."
+  "f644a73f0a47810d": "Nowe wątki używają modelu z bieżącego wątku lub ostatnio wybranego modelu. W przeciwnym razie używają modelu widocznego tutaj. Projekty mogą zastąpić to ustawienie.",
+  "b75cd15ebeeef2b5": "Ostatnia znana wersja hosta",
+  "75b83f2e72610e07": ["Ostatnia znana wersja hosta: ", ["version"]]
 }

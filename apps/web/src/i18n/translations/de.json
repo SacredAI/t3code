@@ -663,7 +663,6 @@
   "ae183d0f5f35342f": "Route",
   "bb65b41e1b95fb8b": "Direkt",
   "d9f6965d342cec70": "App-Version",
-  "575601234743a0b1": "Host-Version",
   "7ce5c72d71db3d27": "Fehler",
   "66185fb44d236449": "Trace-ID",
   "1a0b465bc6ae14a6": [["host"], " hat auf keiner gespeicherten Route geantwortet."],
@@ -11553,8 +11552,8 @@
   "29a6a6d521123af2": "CLIProxyAPI-Hub",
   "a7176246592abe76": "Nur ansehen",
   "12be08143e973c23": "Aus",
-  "e057f123111a678b": [["count", "plural", { "one": ["Jede Minute"], "other": ["Alle ", ["count"], " Minuten"] }]],
-  "f0dc72d44eabad5a": [["count", "plural", { "one": ["Jede Sekunde"], "other": ["Alle ", ["count"], " Sekunden"] }]],
+  "e057f123111a678b": [["count", "plural", { "one": "Jede Minute", "other": ["Alle ", ["count"], " Minuten"] }]],
+  "f0dc72d44eabad5a": [["count", "plural", { "one": "Jede Sekunde", "other": ["Alle ", ["count"], " Sekunden"] }]],
   "bed764f3d7060bcc": "Vor Ablauf des Caches",
   "f20ee2c76af24213": "Gib die Adresse ein.",
   "c020430e7b7833a0": "Gib eine http://- oder https://-URL ohne Benutzernamen und Passwort ein.",
@@ -13554,5 +13553,7 @@
   "0f50fb9f56cfb67d": "Erstelle auf einem Rechner einen Link: Einstellungen → Freigabe & Zugriff → Clients → Link erstellen, und füge dann seinen Code hier ein.",
   "2dda864ac26b7a41": ["Erstelle einen Link auf ", { "i": 1, "v": "v" }, ": Einstellungen → Freigabe & Zugriff → Clients → Link erstellen, und füge den Code dann hier ein."],
   "b69a52f49e86a2bd": ["Anbieter-Updates konnten nicht geprüft werden: ", ["machines"]],
-  "f644a73f0a47810d": "Neue Threads verwenden das Modell des aktuellen Threads oder deine letzte Auswahl, sonst das hier angezeigte Modell. Projekte können diese Einstellung überschreiben."
+  "f644a73f0a47810d": "Neue Threads verwenden das Modell des aktuellen Threads oder deine letzte Auswahl, sonst das hier angezeigte Modell. Projekte können diese Einstellung überschreiben.",
+  "b75cd15ebeeef2b5": "Zuletzt bekannte Host-Version",
+  "75b83f2e72610e07": ["Zuletzt bekannte Host-Version ", ["version"]]
 }

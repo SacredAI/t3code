@@ -4083,7 +4083,6 @@
   "ae183d0f5f35342f": "Trasa",
   "bb65b41e1b95fb8b": "Bezpośrednio",
   "d9f6965d342cec70": "Wersja aplikacji",
-  "575601234743a0b1": "Wersja hosta",
   "7ce5c72d71db3d27": "Błąd",
   "66185fb44d236449": "Identyfikator trace'a",
   "1a0b465bc6ae14a6": [["host"], " nie odpowiedział na żadnej zapisanej trasie."],
@@ -9009,5 +9008,7 @@
   "4627b6cd779e19d8": ["Utwórz link na ", ["targetName"], ": Ustawienia → Udostępnianie i dostęp → Klienci → Utwórz link, a następnie wklej tutaj jego kod."],
   "3ef224a6d1edb064": "Nie udało się sprawdzić aktualizacji",
   "0408f69f10dfe816": "Ta maszyna nie mogła sprawdzić najnowszej wersji. Może być dostępna nowsza.",
-  "b69a52f49e86a2bd": ["Nie udało się sprawdzić aktualizacji dostawców: ", ["machines"]]
+  "b69a52f49e86a2bd": ["Nie udało się sprawdzić aktualizacji dostawców: ", ["machines"]],
+  "75b83f2e72610e07": ["Ostatnia znana wersja hosta: ", ["version"]],
+  "b75cd15ebeeef2b5": "Ostatnia znana wersja hosta"
 }

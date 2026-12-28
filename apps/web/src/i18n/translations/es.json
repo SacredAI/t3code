@@ -653,7 +653,6 @@
   "ae183d0f5f35342f": "Ruta",
   "bb65b41e1b95fb8b": "Directo",
   "d9f6965d342cec70": "Versión de la app",
-  "575601234743a0b1": "Versión del host",
   "7ce5c72d71db3d27": "Error",
   "66185fb44d236449": "ID de traza",
   "1a0b465bc6ae14a6": [["host"], " no respondió en ninguna de las rutas guardadas."],
@@ -13300,5 +13299,7 @@
   "0f50fb9f56cfb67d": "Crea un enlace en una máquina: Ajustes → Compartir y acceso → Clientes → Crear enlace, y pega aquí su código.",
   "2dda864ac26b7a41": ["Crea un enlace en ", { "i": 1, "v": "v" }, ": Ajustes → Compartir y acceso → Clientes → Crear enlace, y pega aquí su código."],
   "b69a52f49e86a2bd": ["No se pudieron comprobar las actualizaciones de proveedores: ", ["machines"]],
-  "f644a73f0a47810d": "Los nuevos hilos usan el modelo del hilo actual o tu última elección. Si no hay ninguno, usan el modelo que se muestra aquí. Los proyectos pueden cambiar este ajuste."
+  "f644a73f0a47810d": "Los nuevos hilos usan el modelo del hilo actual o tu última elección. Si no hay ninguno, usan el modelo que se muestra aquí. Los proyectos pueden cambiar este ajuste.",
+  "b75cd15ebeeef2b5": "Última versión conocida del host",
+  "75b83f2e72610e07": ["Última versión conocida del host: ", ["version"]]
 }

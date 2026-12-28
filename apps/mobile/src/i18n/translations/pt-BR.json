@@ -3794,7 +3794,6 @@
   "ae183d0f5f35342f": "Rota",
   "bb65b41e1b95fb8b": "Direta",
   "d9f6965d342cec70": "Versão do app",
-  "575601234743a0b1": "Versão do host",
   "7ce5c72d71db3d27": "Erro",
   "66185fb44d236449": "ID de rastreamento",
   "1a0b465bc6ae14a6": [["host"], " não respondeu em nenhuma rota salva."],
@@ -8331,5 +8330,7 @@
   "4627b6cd779e19d8": ["Crie um link em ", ["targetName"], ": Configurações → Compartilhamento e acesso → Clientes → Criar link, depois cole o código aqui."],
   "3ef224a6d1edb064": "Não foi possível verificar atualizações",
   "0408f69f10dfe816": "Esta máquina não conseguiu consultar a versão mais recente. Pode haver uma mais nova.",
-  "b69a52f49e86a2bd": ["Não foi possível verificar atualizações dos provedores: ", ["machines"]]
+  "b69a52f49e86a2bd": ["Não foi possível verificar atualizações dos provedores: ", ["machines"]],
+  "75b83f2e72610e07": ["Última versão conhecida do host: ", ["version"]],
+  "b75cd15ebeeef2b5": "Última versão conhecida do host"
 }

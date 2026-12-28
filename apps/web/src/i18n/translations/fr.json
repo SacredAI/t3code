@@ -656,7 +656,6 @@
   "ae183d0f5f35342f": "Route",
   "bb65b41e1b95fb8b": "Directe",
   "d9f6965d342cec70": "Version de l’app",
-  "575601234743a0b1": "Version de l’hôte",
   "7ce5c72d71db3d27": "Erreur",
   "66185fb44d236449": "ID de trace",
   "1a0b465bc6ae14a6": [["host"], " n’a répondu sur aucune route enregistrée."],
@@ -13359,5 +13358,7 @@
   "0f50fb9f56cfb67d": "Créez un lien sur une machine : Paramètres → Partage et accès → Clients → Créer un lien, puis collez son code ici.",
   "2dda864ac26b7a41": ["Créez un lien sur ", { "i": 1, "v": "v" }, " : Paramètres → Partage et accès → Clients → Créer un lien, puis collez son code ici."],
   "b69a52f49e86a2bd": ["Impossible de vérifier les mises à jour des fournisseurs : ", ["machines"]],
-  "f644a73f0a47810d": "Les nouveaux fils utilisent le modèle du fil actuel ou votre dernier choix. À défaut, ils utilisent le modèle affiché ici. Les projets peuvent remplacer ce réglage."
+  "f644a73f0a47810d": "Les nouveaux fils utilisent le modèle du fil actuel ou votre dernier choix. À défaut, ils utilisent le modèle affiché ici. Les projets peuvent remplacer ce réglage.",
+  "b75cd15ebeeef2b5": "Dernière version connue de l’hôte",
+  "75b83f2e72610e07": ["Dernière version connue de l’hôte : ", ["version"]]
 }
