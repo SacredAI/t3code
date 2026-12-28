@@ -7891,7 +7891,6 @@
   "aabe73827bb155fc": "Mostrado no seletor",
   "f96e428a9455fea1": "Redefinir",
   "414fa5c5df73621c": "Nenhum provedor configurado.",
-  "09455633d6d8eb3a": "Cor de destaque",
   "f817505ada9990ba": "As configurações abaixo se aplicam a todo o ambiente. Selecione Todos os projetos para alterá-las.",
   "c2beebce85252a36": "Nome de exibição",
   "612826ff2fa83b90": "Opções mostradas no editor de mensagens",
@@ -8119,8 +8118,6 @@
   "e99d1c1b9af739ef": "Ao adicionar, o agente é baixado para cada ambiente que você escolheu, o que pode levar alguns minutos.",
   "92dc35c84197a455": "Cor de destaque",
   "96e93f6b3214eaaf": "Origem",
-  "340fc68974240080": "Cor de destaque hexadecimal personalizada",
-  "0c2070457f10893f": "Limpar cor",
   "d625821545e3ae43": "Sessões nativas",
   "fc45acbd69f5f629": "Use a CLI existente para definir você mesmo o caminho e a pasta inicial.",
   "69e76525c4ea77a0": ["Remover argumento ", ["number"]],
@@ -8333,5 +8330,6 @@
   "b69a52f49e86a2bd": ["Não foi possível verificar atualizações dos provedores: ", ["machines"]],
   "75b83f2e72610e07": ["Última versão conhecida do host: ", ["version"]],
   "b75cd15ebeeef2b5": "Última versão conhecida do host",
-  "3945bcdfea44d57c": "O T3 Connect pode estar lento agora, ou sua rede pode estar bloqueando-o. Tente novamente em alguns minutos ou tente outra rede."
+  "3945bcdfea44d57c": "O T3 Connect pode estar lento agora, ou sua rede pode estar bloqueando-o. Tente novamente em alguns minutos ou tente outra rede.",
+  "1d2712edba0b66f1": "Padrão"
 }

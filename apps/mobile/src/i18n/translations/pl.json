@@ -8536,7 +8536,6 @@
   "aabe73827bb155fc": "Pokazywane w selektorze",
   "f96e428a9455fea1": "Resetuj",
   "414fa5c5df73621c": "Brak skonfigurowanych dostawców.",
-  "09455633d6d8eb3a": "Kolor akcentu",
   "f817505ada9990ba": "Poniższe ustawienia dotyczą całego środowiska. Wybierz Wszystkie projekty, aby je zmienić.",
   "c2beebce85252a36": "Nazwa wyświetlana",
   "612826ff2fa83b90": "Opcje pokazywane w composerze",
@@ -8781,8 +8780,6 @@
   "e99d1c1b9af739ef": "Dodanie pobiera agenta do każdego wybranego środowiska, co może potrwać kilka minut.",
   "92dc35c84197a455": "Kolor akcentu",
   "96e93f6b3214eaaf": "Źródło",
-  "340fc68974240080": "Niestandardowy kolor akcentu (hex)",
-  "0c2070457f10893f": "Wyczyść kolor",
   "d625821545e3ae43": "Sesje natywne",
   "fc45acbd69f5f629": "Użyj istniejącego CLI, aby samodzielnie ustawić ścieżkę i folder domowy.",
   "69e76525c4ea77a0": ["Usuń argument ", ["number"]],
@@ -9011,5 +9008,6 @@
   "b69a52f49e86a2bd": ["Nie udało się sprawdzić aktualizacji dostawców: ", ["machines"]],
   "75b83f2e72610e07": ["Ostatnia znana wersja hosta: ", ["version"]],
   "b75cd15ebeeef2b5": "Ostatnia znana wersja hosta",
-  "3945bcdfea44d57c": "T3 Connect może teraz działać wolno albo Twoja sieć może go blokować. Spróbuj ponownie za kilka minut lub użyj innej sieci."
+  "3945bcdfea44d57c": "T3 Connect może teraz działać wolno albo Twoja sieć może go blokować. Spróbuj ponownie za kilka minut lub użyj innej sieci.",
+  "1d2712edba0b66f1": "Domyślny"
 }

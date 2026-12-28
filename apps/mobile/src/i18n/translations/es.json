@@ -7927,7 +7927,6 @@
   "aabe73827bb155fc": "Visible en el selector",
   "f96e428a9455fea1": "Restablecer",
   "414fa5c5df73621c": "No hay proveedores configurados.",
-  "09455633d6d8eb3a": "Color de acento",
   "f817505ada9990ba": "Los ajustes siguientes se aplican a todo el entorno. Selecciona Todos los proyectos para cambiarlos.",
   "c2beebce85252a36": "Nombre visible",
   "612826ff2fa83b90": "Opciones que se muestran en el cuadro de mensaje",
@@ -8155,8 +8154,6 @@
   "e99d1c1b9af739ef": "Al añadirlo, el agente se descarga en cada entorno que elegiste, lo que puede tardar unos minutos.",
   "92dc35c84197a455": "Color de acento",
   "96e93f6b3214eaaf": "Origen",
-  "340fc68974240080": "Color de acento hexadecimal personalizado",
-  "0c2070457f10893f": "Borrar color",
   "d625821545e3ae43": "Sesiones nativas",
   "fc45acbd69f5f629": "Usa la CLI existente para definir tú la ruta y la carpeta de inicio.",
   "69e76525c4ea77a0": ["Quitar argumento ", ["number"]],
@@ -8369,5 +8366,6 @@
   "b69a52f49e86a2bd": ["No se pudieron comprobar las actualizaciones de proveedores: ", ["machines"]],
   "75b83f2e72610e07": ["Última versión conocida del host: ", ["version"]],
   "b75cd15ebeeef2b5": "Última versión conocida del host",
-  "3945bcdfea44d57c": "Puede que T3 Connect vaya lento en este momento o que tu red lo esté bloqueando. Vuelve a intentarlo en unos minutos o prueba con otra red."
+  "3945bcdfea44d57c": "Puede que T3 Connect vaya lento en este momento o que tu red lo esté bloqueando. Vuelve a intentarlo en unos minutos o prueba con otra red.",
+  "1d2712edba0b66f1": "Predeterminado"
 }

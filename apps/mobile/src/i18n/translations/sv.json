@@ -7687,7 +7687,6 @@
   "aabe73827bb155fc": "Visas i väljaren",
   "f96e428a9455fea1": "Återställ",
   "414fa5c5df73621c": "Inga leverantörer konfigurerade.",
-  "09455633d6d8eb3a": "Accentfärg",
   "f817505ada9990ba": "Inställningarna nedan gäller hela miljön. Välj Alla projekt för att ändra dem.",
   "c2beebce85252a36": "Visningsnamn",
   "612826ff2fa83b90": "Alternativ som visas i inmatningsfältet",
@@ -7915,8 +7914,6 @@
   "e99d1c1b9af739ef": "När du lägger till agenten laddas den ned till varje miljö du valt, vilket kan ta några minuter.",
   "92dc35c84197a455": "Accentfärg",
   "96e93f6b3214eaaf": "Källa",
-  "340fc68974240080": "Anpassad hexadecimal accentfärg",
-  "0c2070457f10893f": "Rensa färg",
   "d625821545e3ae43": "Inbyggda sessioner",
   "fc45acbd69f5f629": "Använd befintlig CLI för att själv ange sökväg och hemmapp.",
   "69e76525c4ea77a0": ["Ta bort argument ", ["number"]],
@@ -8129,5 +8126,6 @@
   "b69a52f49e86a2bd": ["Kunde inte söka efter leverantörsuppdateringar: ", ["machines"]],
   "75b83f2e72610e07": ["Senast kända värdversion ", ["version"]],
   "b75cd15ebeeef2b5": "Senast kända värdversion",
-  "3945bcdfea44d57c": "T3 Connect kan vara långsamt just nu, eller så kanske ditt nätverk blockerar det. Försök igen om några minuter eller prova ett annat nätverk."
+  "3945bcdfea44d57c": "T3 Connect kan vara långsamt just nu, eller så kanske ditt nätverk blockerar det. Försök igen om några minuter eller prova ett annat nätverk.",
+  "1d2712edba0b66f1": "Standard"
 }
