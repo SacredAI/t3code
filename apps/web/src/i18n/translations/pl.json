@@ -14123,5 +14123,6 @@
   "b69a52f49e86a2bd": ["Nie udało się sprawdzić aktualizacji dostawców: ", ["machines"]],
   "f644a73f0a47810d": "Nowe wątki używają modelu z bieżącego wątku lub ostatnio wybranego modelu. W przeciwnym razie używają modelu widocznego tutaj. Projekty mogą zastąpić to ustawienie.",
   "b75cd15ebeeef2b5": "Ostatnia znana wersja hosta",
-  "75b83f2e72610e07": ["Ostatnia znana wersja hosta: ", ["version"]]
+  "75b83f2e72610e07": ["Ostatnia znana wersja hosta: ", ["version"]],
+  "3945bcdfea44d57c": "T3 Connect może teraz działać wolno albo Twoja sieć może go blokować. Spróbuj ponownie za kilka minut lub użyj innej sieci."
 }

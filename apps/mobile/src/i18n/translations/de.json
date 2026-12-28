@@ -8528,5 +8528,6 @@
   "0408f69f10dfe816": "Dieser Rechner konnte die neueste Version nicht abfragen. Möglicherweise gibt es eine neuere.",
   "b69a52f49e86a2bd": ["Anbieter-Updates konnten nicht geprüft werden: ", ["machines"]],
   "75b83f2e72610e07": ["Zuletzt bekannte Host-Version ", ["version"]],
-  "b75cd15ebeeef2b5": "Zuletzt bekannte Host-Version"
+  "b75cd15ebeeef2b5": "Zuletzt bekannte Host-Version",
+  "3945bcdfea44d57c": "T3 Connect ist gerade möglicherweise langsam, oder dein Netzwerk blockiert es möglicherweise. Versuche es in ein paar Minuten erneut oder probiere ein anderes Netzwerk."
 }

@@ -7876,5 +7876,6 @@
   "0408f69f10dfe816": "This machine could not look up the latest version. A newer one may be out.",
   "b69a52f49e86a2bd": ["Could not check for provider updates: ", ["machines"]],
   "75b83f2e72610e07": ["Last known host version ", ["version"]],
-  "b75cd15ebeeef2b5": "Last known host version"
+  "b75cd15ebeeef2b5": "Last known host version",
+  "3945bcdfea44d57c": "T3 Connect may be slow right now, or your network may be blocking it. Try again in a few minutes, or try another network."
 }

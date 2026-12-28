@@ -13555,5 +13555,6 @@
   "b69a52f49e86a2bd": ["Anbieter-Updates konnten nicht geprüft werden: ", ["machines"]],
   "f644a73f0a47810d": "Neue Threads verwenden das Modell des aktuellen Threads oder deine letzte Auswahl, sonst das hier angezeigte Modell. Projekte können diese Einstellung überschreiben.",
   "b75cd15ebeeef2b5": "Zuletzt bekannte Host-Version",
-  "75b83f2e72610e07": ["Zuletzt bekannte Host-Version ", ["version"]]
+  "75b83f2e72610e07": ["Zuletzt bekannte Host-Version ", ["version"]],
+  "3945bcdfea44d57c": "T3 Connect ist gerade möglicherweise langsam, oder dein Netzwerk blockiert es möglicherweise. Versuche es in ein paar Minuten erneut oder probiere ein anderes Netzwerk."
 }

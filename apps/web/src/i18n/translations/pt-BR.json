@@ -13261,5 +13261,6 @@
   "b69a52f49e86a2bd": ["Não foi possível verificar atualizações dos provedores: ", ["machines"]],
   "f644a73f0a47810d": "Novas threads usam o modelo da thread atual ou sua última escolha. Se nenhum estiver disponível, usam o modelo exibido aqui. Os projetos podem substituir essa configuração.",
   "b75cd15ebeeef2b5": "Última versão conhecida do host",
-  "75b83f2e72610e07": ["Última versão conhecida do host: ", ["version"]]
+  "75b83f2e72610e07": ["Última versão conhecida do host: ", ["version"]],
+  "3945bcdfea44d57c": "O T3 Connect pode estar lento agora, ou sua rede pode estar bloqueando-o. Tente novamente em alguns minutos ou tente outra rede."
 }

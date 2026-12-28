@@ -12767,5 +12767,6 @@
   "b69a52f49e86a2bd": ["Could not check for provider updates: ", ["machines"]],
   "f644a73f0a47810d": "New threads use the current thread’s model or your last pick, then the model shown here. Projects can override this.",
   "b75cd15ebeeef2b5": "Last known host version",
-  "75b83f2e72610e07": ["Last known host version ", ["version"]]
+  "75b83f2e72610e07": ["Last known host version ", ["version"]],
+  "3945bcdfea44d57c": "T3 Connect may be slow right now, or your network may be blocking it. Try again in a few minutes, or try another network."
 }

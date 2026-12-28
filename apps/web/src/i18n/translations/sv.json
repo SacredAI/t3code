@@ -13041,5 +13041,6 @@
   "b69a52f49e86a2bd": ["Kunde inte söka efter leverantörsuppdateringar: ", ["machines"]],
   "f644a73f0a47810d": "Nya trådar använder modellen från den aktuella tråden eller ditt senaste val. Annars används modellen som visas här. Projekt kan åsidosätta inställningen.",
   "b75cd15ebeeef2b5": "Senast kända värdversion",
-  "75b83f2e72610e07": ["Senast kända värdversion ", ["version"]]
+  "75b83f2e72610e07": ["Senast kända värdversion ", ["version"]],
+  "3945bcdfea44d57c": "T3 Connect kan vara långsamt just nu, eller så kanske ditt nätverk blockerar det. Försök igen om några minuter eller prova ett annat nätverk."
 }

@@ -13301,5 +13301,6 @@
   "b69a52f49e86a2bd": ["No se pudieron comprobar las actualizaciones de proveedores: ", ["machines"]],
   "f644a73f0a47810d": "Los nuevos hilos usan el modelo del hilo actual o tu última elección. Si no hay ninguno, usan el modelo que se muestra aquí. Los proyectos pueden cambiar este ajuste.",
   "b75cd15ebeeef2b5": "Última versión conocida del host",
-  "75b83f2e72610e07": ["Última versión conocida del host: ", ["version"]]
+  "75b83f2e72610e07": ["Última versión conocida del host: ", ["version"]],
+  "3945bcdfea44d57c": "Puede que T3 Connect vaya lento en este momento o que tu red lo esté bloqueando. Vuelve a intentarlo en unos minutos o prueba con otra red."
 }

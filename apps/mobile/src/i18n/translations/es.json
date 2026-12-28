@@ -8368,5 +8368,6 @@
   "0408f69f10dfe816": "Esta máquina no pudo consultar la última versión. Puede que haya una más reciente.",
   "b69a52f49e86a2bd": ["No se pudieron comprobar las actualizaciones de proveedores: ", ["machines"]],
   "75b83f2e72610e07": ["Última versión conocida del host: ", ["version"]],
-  "b75cd15ebeeef2b5": "Última versión conocida del host"
+  "b75cd15ebeeef2b5": "Última versión conocida del host",
+  "3945bcdfea44d57c": "Puede que T3 Connect vaya lento en este momento o que tu red lo esté bloqueando. Vuelve a intentarlo en unos minutos o prueba con otra red."
 }

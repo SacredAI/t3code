@@ -8128,5 +8128,6 @@
   "0408f69f10dfe816": "Den här datorn kunde inte slå upp den senaste versionen. Det kan finnas en nyare.",
   "b69a52f49e86a2bd": ["Kunde inte söka efter leverantörsuppdateringar: ", ["machines"]],
   "75b83f2e72610e07": ["Senast kända värdversion ", ["version"]],
-  "b75cd15ebeeef2b5": "Senast kända värdversion"
+  "b75cd15ebeeef2b5": "Senast kända värdversion",
+  "3945bcdfea44d57c": "T3 Connect kan vara långsamt just nu, eller så kanske ditt nätverk blockerar det. Försök igen om några minuter eller prova ett annat nätverk."
 }

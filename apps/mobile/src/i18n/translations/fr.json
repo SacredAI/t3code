@@ -8388,5 +8388,6 @@
   "0408f69f10dfe816": "Cette machine n’a pas pu rechercher la dernière version. Une version plus récente existe peut-être.",
   "b69a52f49e86a2bd": ["Impossible de vérifier les mises à jour des fournisseurs : ", ["machines"]],
   "75b83f2e72610e07": ["Dernière version connue de l’hôte : ", ["version"]],
-  "b75cd15ebeeef2b5": "Dernière version connue de l’hôte"
+  "b75cd15ebeeef2b5": "Dernière version connue de l’hôte",
+  "3945bcdfea44d57c": "T3 Connect est peut-être lent en ce moment, ou votre réseau le bloque peut-être. Réessayez dans quelques minutes ou essayez un autre réseau."
 }
