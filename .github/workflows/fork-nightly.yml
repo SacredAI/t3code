@@ -24,7 +24,7 @@ concurrency:
 
 env:
   # The paths whose changes reach a release.
-  SHIPPED: . :(exclude).github :(exclude)docs
+  SHIPPED: . :(exclude).github :(exclude).source :(exclude)docs
 
 jobs:
   check:

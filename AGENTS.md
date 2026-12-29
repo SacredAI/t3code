@@ -163,4 +163,5 @@ Read the matching doc before changing code in that area; code review enforces th
 
 - Merge a fetched upstream nightly locally with `.github/scripts/fork-merge.sh --into-fork <ref>`. This uses the release workflow's three-way catalog merge. After resolving conflicts, regenerate and format web, mobile and desktop catalogs.
 - Group imports of fork-only modules after upstream imports. Keep fork-specific logic in those modules.
+- `origin` is TanStack Source and `github` is GitHub. Source syncs `main` both ways, so push to `origin`. Builds and releases stay on GitHub: read them with `gh -R SacredAI/t3code`. `.source/workflows` only starts them.
 - Record extra MCP tool bytes in `forkAgentContextBudget.json`. Leave `agentContextBudget.json` at upstream's values.
