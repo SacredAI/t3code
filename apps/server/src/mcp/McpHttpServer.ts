@@ -34,6 +34,7 @@ import {
   AuthSessionId,
   type EnvironmentId,
   ThreadId,
+  type ProjectId,
   type RunId,
 } from "@t3tools/contracts/baseSchemas";
 import { DeviceToolError } from "@t3tools/contracts/device";
@@ -424,18 +425,32 @@ const makeMcpAuthMiddleware = Effect.gen(function* () {
     );
   };
   const lookupScope = yield* Effect.scope;
+  // Sibling threads can connect together. Share the running project check, never its
+  // completed answer. Retire the shared handle after one wait so a hung CLI cannot
+  // strand every new thread in that project.
+  const projectChecks = yield* Cache.make({
+    capacity: 1_000,
+    timeToLive: FORGE_LOOKUP_WAIT,
+    lookup: (projectId: ProjectId) =>
+      Effect.cachedWithTTL(
+        Option.isSome(pullRequests)
+          ? pullRequests.value.servesProject(projectId)
+          : Effect.undefined,
+        Duration.zero,
+      ),
+  });
   // Every request reads it, and a remote added mid-thread shows the tools within a minute.
   const forgeOfThread = yield* Cache.make({
     capacity: 1_000,
     timeToLive: Duration.minutes(1),
     lookup: (threadId: ThreadId): Effect.Effect<boolean | undefined> =>
-      Option.isNone(pullRequests) || Option.isNone(projections)
+      Option.isNone(projections)
         ? Effect.undefined
         : projections.value.getThreadShell(threadId).pipe(
             Effect.flatMap((thread) =>
               thread === null
                 ? Effect.undefined
-                : pullRequests.value.servesProject(thread.projectId),
+                : Cache.get(projectChecks, thread.projectId).pipe(Effect.flatten),
             ),
             Effect.orElseSucceed(() => undefined),
           ),

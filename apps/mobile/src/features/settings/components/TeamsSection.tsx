@@ -458,7 +458,6 @@ export function TeamsForwardModelScreen({
       providerGroups={groupByProvider(buildModelOptions(config, selection, undefined, projectId))}
       selectedModel={selection}
       prompt=""
-      runtimeMode="approval-required"
       onClose={() => navigation.goBack()}
       onSelectModel={(option) => void save({ environmentId, input: setModel(option.selection) })}
       onUpdateOptionSelections={(options) => {

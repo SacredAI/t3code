@@ -501,7 +501,6 @@ function TeamsForwardsSection(props: {
             ),
             projectId: forwards.projectId,
             selection: forwards.selection,
-            runtimeMode: "approval-required",
             onSelectModel: (selection) =>
               void runAtomCommand(appAtomRegistry, teamsEnvironment.setForwards, {
                 environmentId,
