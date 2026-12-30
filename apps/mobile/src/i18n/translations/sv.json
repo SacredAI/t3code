@@ -8404,5 +8404,7 @@
   "090873a9148d7a14": "Använd högst 48 tecken.",
   "e16b34af251301d1": "Ett annat tema har redan det namnet.",
   "b1735c6043d3add0": ["Ange en färg, till exempel ", ["example"], "."],
-  "3bc863e1b606f92e": "Klistra in JSON"
+  "3bc863e1b606f92e": "Klistra in JSON",
+  "10fc810bc2db5c6f": [["term", "select", { "cr": "Ändringsbegäranden i stacken", "mr": "Merge requests i stacken", "other": "Pull requests i stacken" }], ": ", ["count"]],
+  "14068ea29f98b30d": [["term", "select", { "cr": "Ändringsbegäranden", "mr": "Merge requests", "other": "Pull requests" }], ": ", ["count"]]
 }

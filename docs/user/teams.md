@@ -101,7 +101,7 @@ Questions pass through that workflow. Alerts never show the command an agent wan
 off** removes the URL from T3 Code.
 
 An agent that ends its turn with a question in plain text isn't stuck, so it sends no alert.
-[Notifications](./mobile-notifications.md) cover finished turns.
+[Notifications](./remote-access.md#mobile-notifications) cover finished turns.
 
 ### Create the alerts workflow
 

@@ -13422,5 +13422,7 @@
   "288053c2606e44d6": "Contrae actualizaciones breves de subagentes y PR al llegar una respuesta más reciente.",
   "1e9a035939d073a1": "Abre cualquier hilo en su propia ventana desde la cabecera o el menú contextual.",
   "9690c2d52c75b8dc": "Permite que invitados vean y sugieran mensajes. Inicia sesión en T3 Connect para activar.",
-  "c3bfffbc4ec4132e": "Permite que invitados vean y sugieran mensajes."
+  "c3bfffbc4ec4132e": "Permite que invitados vean y sugieran mensajes.",
+  "10fc810bc2db5c6f": [["term", "select", { "cr": "Solicitudes de cambios en la pila", "mr": "Merge requests en la pila", "other": "Pull requests en la pila" }], ": ", ["count"]],
+  "14068ea29f98b30d": [["term", "select", { "cr": "Solicitudes de cambios", "mr": "Merge requests", "other": "Pull requests" }], ": ", ["count"]]
 }

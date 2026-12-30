@@ -13162,5 +13162,7 @@
   "288053c2606e44d6": "Fäll ihop korta uppdateringar från underagenter och PR när ett nyare svar kommer.",
   "1e9a035939d073a1": "Öppna valfri tråd i ett eget fönster från rubriken eller högerklicksmenyn.",
   "9690c2d52c75b8dc": "Låt gäster följa med och föreslå meddelanden. Logga in på T3 Connect för att aktivera.",
-  "c3bfffbc4ec4132e": "Låt gäster följa med och föreslå meddelanden."
+  "c3bfffbc4ec4132e": "Låt gäster följa med och föreslå meddelanden.",
+  "10fc810bc2db5c6f": [["term", "select", { "cr": "Ändringsbegäranden i stacken", "mr": "Merge requests i stacken", "other": "Pull requests i stacken" }], ": ", ["count"]],
+  "14068ea29f98b30d": [["term", "select", { "cr": "Ändringsbegäranden", "mr": "Merge requests", "other": "Pull requests" }], ": ", ["count"]]
 }

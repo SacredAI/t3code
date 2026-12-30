@@ -13475,5 +13475,7 @@
   "288053c2606e44d6": "Replie les courtes mises à jour de sous-agents et de PR dès qu'une réponse plus récente arrive.",
   "1e9a035939d073a1": "Ouvre n'importe quel fil dans sa propre fenêtre depuis l'en-tête ou le menu contextuel.",
   "9690c2d52c75b8dc": "Laisse les invités regarder et suggérer des messages. Connectez-vous à T3 Connect pour activer.",
-  "c3bfffbc4ec4132e": "Laisse les invités regarder et suggérer des messages."
+  "c3bfffbc4ec4132e": "Laisse les invités regarder et suggérer des messages.",
+  "10fc810bc2db5c6f": [["term", "select", { "cr": "Demandes de modification dans la pile", "mr": "Merge requests dans la pile", "other": "Pull requests dans la pile" }], " : ", ["count"]],
+  "14068ea29f98b30d": [["term", "select", { "cr": "Demandes de modification", "mr": "Merge requests", "other": "Pull requests" }], " : ", ["count"]]
 }

@@ -13670,5 +13670,7 @@
   "288053c2606e44d6": "Klappe kurze Subagenten- und PR-Updates ein, sobald eine neuere Antwort eintrifft.",
   "1e9a035939d073a1": "Öffne jeden Thread in einem eigenen Fenster über die Kopfzeile oder das Kontextmenü.",
   "9690c2d52c75b8dc": "Lasse Gäste zusehen und Nachrichten vorschlagen. Melde dich bei T3 Connect an.",
-  "c3bfffbc4ec4132e": "Lasse Gäste zusehen und Nachrichten vorschlagen."
+  "c3bfffbc4ec4132e": "Lasse Gäste zusehen und Nachrichten vorschlagen.",
+  "10fc810bc2db5c6f": [["term", "select", { "cr": "Änderungsanfragen im Stack", "mr": "Merge Requests im Stack", "other": "Pull Requests im Stack" }], ": ", ["count"]],
+  "14068ea29f98b30d": [["term", "select", { "cr": "Änderungsanfragen", "mr": "Merge Requests", "other": "Pull Requests" }], ": ", ["count"]]
 }

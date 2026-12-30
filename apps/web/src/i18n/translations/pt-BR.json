@@ -13376,5 +13376,7 @@
   "288053c2606e44d6": "Recolha atualizações curtas de subagentes e PRs quando chegar uma nova resposta.",
   "1e9a035939d073a1": "Abra qualquer thread em uma janela própria pelo cabeçalho ou menu de clique direito.",
   "9690c2d52c75b8dc": "Deixe convidados acompanharem e sugerirem mensagens. Entre no T3 Connect para ativar.",
-  "c3bfffbc4ec4132e": "Deixe convidados acompanharem e sugerirem mensagens."
+  "c3bfffbc4ec4132e": "Deixe convidados acompanharem e sugerirem mensagens.",
+  "10fc810bc2db5c6f": [["term", "select", { "cr": "Solicitações de alteração na pilha", "mr": "Merge requests na pilha", "other": "Pull requests na pilha" }], ": ", ["count"]],
+  "14068ea29f98b30d": [["term", "select", { "cr": "Solicitações de alteração", "mr": "Merge requests", "other": "Pull requests" }], ": ", ["count"]]
 }
