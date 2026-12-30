@@ -789,6 +789,12 @@ const SETTINGS_ROWS = [
     ],
   },
   {
+    id: "speech-cleanup-instructions",
+    title: msg("Cleanup instructions"),
+    to: "/settings/voice",
+    searchTerms: [msg("Custom cleanup instructions")],
+  },
+  {
     id: "speech-post-processing-model",
     title: msg("Cleanup model"),
     to: "/settings/voice",
@@ -799,7 +805,7 @@ const SETTINGS_ROWS = [
     id: "speech-correction-word",
     title: msg("Correction cue"),
     to: "/settings/voice",
-    searchTerms: [msg("speech voice cleanup sorry scratch that fix mistake")],
+    searchTerms: [msg("Cleanup"), msg("speech voice cleanup sorry scratch that fix mistake")],
   },
   {
     id: "speech-silence-filtering",
@@ -2052,6 +2058,7 @@ const SETTINGS_SUBSECTIONS = {
       "speech-models",
       "transcription-test",
       "speech-project-dictionary",
+      "speech-cleanup-instructions",
       "speech-post-processing-model",
       "speech-correction-word",
     ],

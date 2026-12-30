@@ -1073,6 +1073,8 @@ export function PreviewView({
   const desktopSlotShown = Boolean(
     runtimeTabId && snapshot && !isServerTab && !showEmptyState && previewBridge,
   );
+  const pageUnavailable =
+    showEmptyState || isUnreachable || (!isServerTab && !desktopOverlay?.hasWebContents);
   const pageOverlays = (
     <>
       {runtimeTabId &&
@@ -1127,17 +1129,15 @@ export function PreviewView({
         onSubmit={(next) => void handleSubmitUrl(next)}
         onOpenInBrowser={tabId ? handleOpenInBrowser : undefined}
         onCapture={previewBridge && tabId && !isServerTab ? handleCapture : undefined}
-        captureDisabled={recordingRuntimeTabId === null && (!desktopOverlay || isUnreachable)}
+        captureDisabled={recordingRuntimeTabId === null && pageUnavailable}
         recording={recordingRuntimeTabId !== null}
         onPictureInPicture={
           tabId && (isServerTab || previewBridge) ? handlePictureInPicture : undefined
         }
-        pictureInPictureDisabled={
-          showEmptyState || isUnreachable || (!isServerTab && !desktopOverlay?.hasWebContents)
-        }
+        pictureInPictureDisabled={pageUnavailable}
         onPickElement={tabId && canAnnotate ? handlePickElement : undefined}
         pickActive={pickActive}
-        pickDisabled={!tabId || isUnreachable || control?.controller === "another-viewer"}
+        pickDisabled={!pickActive && (pageUnavailable || control?.controller === "another-viewer")}
         pickDisabledReason={
           isUnreachable
             ? gt`Page didn't load. Pick is unavailable until the page renders`
