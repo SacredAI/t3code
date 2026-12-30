@@ -12432,6 +12432,7 @@
   "6fdcbaab6c868bb4": "Shift-click to select a range",
   "2199a1a191871ef5": "PR checklist",
   "93f4aac81b25d992": "Approve & merge",
+  "67fe62be16cbbb3d": "병합할 모든 레이어가 열려 있고 검토 준비가 완료되어야 하며 릴리스가 아니어야 합니다.",
   "5175b0f90d94f6e8": "Update the description",
   "24ff6e28ea6ca5e4": [["count", "plural", { "=1": ["Add the ", ["labels"], " label"], "other": ["Add the ", ["labels"], " labels"] }]],
   "522968ae06a14f2c": "Enable rebase auto-merge",

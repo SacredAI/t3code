@@ -71,11 +71,16 @@ describe("pull request checklists", () => {
 });
 
 describe("stackLayersLandingWith", () => {
-  const layer = (number: number, state: "open" | "closed" | "merged", isDraft = false) => ({
+  const layer = (
+    number: number,
+    state: "open" | "closed" | "merged",
+    isDraft = false,
+    headBranch = `layer-${number}`,
+  ) => ({
     number,
     state,
     isDraft,
-    headBranch: `layer-${number}`,
+    headBranch,
     headSha: `head-${number}`,
   });
   const stack = (...layers: ReadonlyArray<ReturnType<typeof layer>>) => ({
@@ -95,10 +100,23 @@ describe("stackLayersLandingWith", () => {
     ]);
   });
 
-  it.each([layer(11, "open", true), layer(11, "closed")])(
-    "refuses a stack with a lower layer the host will not merge",
-    (blocked) => {
-      expect(stackLayersLandingWith(stack(blocked, layer(12, "open")), 12)).toBeNull();
-    },
-  );
+  it.each([
+    ["a draft", layer(11, "open", true)],
+    ["closed", layer(11, "closed")],
+    ["a release promotion", layer(11, "open", false, "rc")],
+  ])("lands nothing when a lower layer is %s", (_case, blocked) => {
+    const blockedStack = stack(blocked, layer(12, "open"));
+
+    expect(stackLayersLandingWith(blockedStack, 12)).toBeNull();
+    expect(stackLayersLandingWith(blockedStack, 12, { markedReady: true })).toBeNull();
+  });
+
+  it("lands a draft only once it is marked ready", () => {
+    const draft = stack(layer(12, "open", true));
+
+    expect(stackLayersLandingWith(draft, 12)).toBeNull();
+    expect(stackLayersLandingWith(draft, 12, { markedReady: true })).toEqual([
+      { number: 12, headSha: "head-12" },
+    ]);
+  });
 });

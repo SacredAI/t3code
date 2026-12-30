@@ -115,10 +115,11 @@ export function PullRequestChecklistActions({
   const isAuthor = detail.viewer === undefined || detail.author?.login === detail.viewer;
   // GitHub refuses approvals from the author.
   const canApprove = detail.viewerPermissions.verdicts.includes("approve");
-  const disabled = !canWrite || running !== null;
+  const disabled = !canWrite || running !== null || stackPending;
   const shown: Layer = { reference, detail, activity: detail, headSha: shownHeadSha };
   const landing = stack === null ? null : stackLayersLandingWith(stack, reference.number);
   const stacked = landing !== null && landing.length > 1;
+  const cannotLand = gt`Every layer being merged must be open, ready for review and not a release.`;
 
   const layerNumbers = (heads: ReadonlyArray<PullRequestStackHead>) =>
     new Intl.ListFormat(locale, { type: "conjunction" }).format(
@@ -157,31 +158,26 @@ export function PullRequestChecklistActions({
           },
         ];
   };
-  const enableRebaseAutoMerge = (heads: ReadonlyArray<PullRequestStackHead> | null): Step[] =>
-    detail.autoMergeEnabled === true
-      ? []
-      : [
-          {
-            label: gt`Enable rebase auto-merge`,
-            run: () =>
-              runAction({
-                environmentId,
-                input: {
-                  ...reference,
-                  action: "enable-auto-merge",
-                  mergeMethod: "rebase",
-                  // GitHub refuses to arm a stacked pull request without its stack.
-                  ...(stack === null || heads === null
-                    ? {}
-                    : {
-                        stackNumber: stack.number,
-                        expectedStackHeads: heads,
-                        ...mergeHeadPin("enable-auto-merge", shownHeadSha),
-                      }),
-                },
+  const enableRebaseAutoMerge = (heads: ReadonlyArray<PullRequestStackHead> | null): Step => ({
+    label: gt`Enable rebase auto-merge`,
+    run: () =>
+      runAction({
+        environmentId,
+        input: {
+          ...reference,
+          action: "enable-auto-merge",
+          mergeMethod: "rebase",
+          // GitHub refuses to arm a stacked pull request without its stack.
+          ...(stack === null || heads === null
+            ? {}
+            : {
+                stackNumber: stack.number,
+                expectedStackHeads: heads,
+                ...mergeHeadPin("enable-auto-merge", shownHeadSha),
               }),
-          },
-        ];
+        },
+      }),
+  });
 
   const stopAt = (flow: Flow, step: string, description: string) => {
     setRunning(null);
@@ -217,6 +213,11 @@ export function PullRequestChecklistActions({
   const runChecklist = async (risk: ChecklistRisk | null) => {
     // Copy before the first await: browsers allow clipboard writes only close to the click.
     const link = `rfr - ${detail.url}`;
+    const heads =
+      stack === null
+        ? null
+        : stackLayersLandingWith(stack, reference.number, { markedReady: true });
+    const arms = allowsAutoMerge(detail.headBranch) && detail.autoMergeEnabled !== true;
     const copied = await writeTextToClipboard(link, namedClipboardTarget("review link")).catch(
       () => false,
     );
@@ -234,9 +235,11 @@ export function PullRequestChecklistActions({
             },
           ]
         : []),
-      ...(allowsAutoMerge(detail.headBranch) ? enableRebaseAutoMerge(null) : []),
+      ...(arms && (stack === null || heads !== null) ? [enableRebaseAutoMerge(heads)] : []),
     ]);
-    if (done) {
+    if (done && arms && stack !== null && heads === null) {
+      stopAt("checklist", enableRebaseAutoMerge(heads).label, cannotLand);
+    } else if (done) {
       toastManager.add({
         type: "success",
         title: gt`PR checklist done`,
@@ -320,7 +323,9 @@ export function PullRequestChecklistActions({
     const done = await runSteps("approve", [
       ...layers.flatMap((layer) => named(layer, approve(layer))),
       // The queue lands a stack one layer at a time and arms each itself.
-      ...(landing !== null && choice.target === "queue" ? [] : enableRebaseAutoMerge(landing)),
+      ...(detail.autoMergeEnabled === true || (landing !== null && choice.target === "queue")
+        ? []
+        : [enableRebaseAutoMerge(landing)]),
       // Lowest first: the queue denies a layer whose lower neighbour is not queued.
       ...layers.flatMap((layer, index) =>
         named(
@@ -393,7 +398,7 @@ export function PullRequestChecklistActions({
       {canApprove ? (
         <Menu>
           <MenuTrigger
-            disabled={disabled || stackPending}
+            disabled={disabled}
             render={
               <Button size="xs" variant="outline" aria-label={approveLabel}>
                 <PullRequestGlyph.merged aria-hidden className="size-3.5" />
@@ -404,9 +409,7 @@ export function PullRequestChecklistActions({
           />
           <MenuPopup align="end" side="bottom">
             {stack !== null && landing === null ? (
-              <p className="px-2 py-1 text-xs text-muted-foreground">
-                <T>Every layer being merged must be open and ready for review.</T>
-              </p>
+              <p className="px-2 py-1 text-xs text-muted-foreground">{cannotLand}</p>
             ) : (
               <MenuGroup>
                 {stacked ? (

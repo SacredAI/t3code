@@ -1,7 +1,7 @@
 import type { PullRequestStack, PullRequestStackHead } from "@t3tools/contracts/pullRequest";
 import { msg, type Msg } from "gt-react";
 
-/** Head branches that deploy, so the checklist never arms auto-merge on them. */
+/** Head branches that deploy, so nothing arms auto-merge on them unasked. */
 const PROTECTED_HEAD_BRANCHES = new Set(["develop", "demo", "rc", "master"]);
 
 export const CHECKLIST_RISKS = ["Low", "Medium", "High", "Very High"] as const;
@@ -51,15 +51,23 @@ export function allowsAutoMerge(headBranch: string): boolean {
   return !PROTECTED_HEAD_BRANCHES.has(headBranch);
 }
 
-/** The unmerged layers that land with `number`, lowest first, or null when the host would refuse one. */
+/**
+ * The unmerged layers that land with `number`, lowest first. Null when the host would refuse one,
+ * or when one below is a release promotion: a hotfix can be stacked on it.
+ */
 export function stackLayersLandingWith(
   stack: PullRequestStack,
   number: number,
+  { markedReady = false }: { readonly markedReady?: boolean } = {},
 ): ReadonlyArray<PullRequestStackHead> | null {
   const position = stack.layers.findIndex((layer) => layer.number === number);
   const unmerged = stack.layers.slice(0, position + 1).filter((layer) => layer.state !== "merged");
   const heads = unmerged.flatMap((layer) =>
-    layer.state === "open" && layer.isDraft !== true && layer.headSha !== undefined
+    layer.state === "open" &&
+    layer.headSha !== undefined &&
+    (layer.number === number
+      ? markedReady || layer.isDraft !== true
+      : layer.isDraft !== true && allowsAutoMerge(layer.headBranch))
       ? [{ number: layer.number, headSha: layer.headSha }]
       : [],
   );

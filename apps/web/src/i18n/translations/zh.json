@@ -12219,6 +12219,7 @@
   "6fdcbaab6c868bb4": "Shift-click to select a range",
   "2199a1a191871ef5": "PR checklist",
   "93f4aac81b25d992": "Approve & merge",
+  "67fe62be16cbbb3d": "要合并的每一层都必须处于开放状态、已准备好接受审查，且不是发布版本。",
   "5175b0f90d94f6e8": "Update the description",
   "24ff6e28ea6ca5e4": [["count", "plural", { "=1": ["Add the ", ["labels"], " label"], "other": ["Add the ", ["labels"], " labels"] }]],
   "522968ae06a14f2c": "Enable rebase auto-merge",
