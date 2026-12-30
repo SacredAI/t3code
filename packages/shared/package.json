@@ -244,7 +244,6 @@
     "gt-i18n": "12.0.0",
     "hast-util-sanitize": "^5.0.2",
     "hast-util-to-html": "^9.0.5",
-    "jsonc-parser": "catalog:",
     "jszip": "catalog:",
     "mdast-util-directive": "catalog:",
     "mdast-util-to-hast": "^13.2.1",

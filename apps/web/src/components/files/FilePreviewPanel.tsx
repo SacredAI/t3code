@@ -1298,7 +1298,7 @@ function EditableFileSurface({
             startLine: entry.startLine,
             endLine: entry.endLine,
             text: entry.text,
-            contents: nextContents,
+            contents: editedText,
           }),
         );
       }
@@ -2597,7 +2597,7 @@ function FilePreviewPanelContent({
             ) : (
               <DiffWorkerPoolProvider>
                 <EditableFileSurface
-                  key={`${threadRef.threadId}:${relativePath}:${resolvedTheme}`}
+                  key={`${threadRef.threadId}:${relativePath}`}
                   environmentId={environmentId}
                   projectId={projectId}
                   cwd={cwd}
