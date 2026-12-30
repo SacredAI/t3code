@@ -6989,7 +6989,6 @@
   "980ec2f26bf88a09": "Tente copiar este contexto novamente.",
   "0cd2f28e806054ac": "Copiar skill",
   "173bb3a942561a0e": "Nova sessão",
-  "e068ab7312d3a55a": "Transferência de contexto pendente",
   "0eacc25529bfcee6": "Carregando atividade ignorada…",
   "b305d7ec9afe74c5": "Carregar atividade ignorada",
   "ded43a280aed9f20": "Abrir thread",
@@ -7394,7 +7393,6 @@
   "ed5a32eddd489a9d": "Aguardando a máquina se conectar",
   "60886391b6fa0380": "A chave desta solicitação não corresponde. Rejeite-a.",
   "305873990baf4738": "Agrupa as threads da barra lateral em pastas de projeto. As threads fixadas ficam no topo, e Adiadas e Concluídas ficam abaixo das pastas.",
-  "76d55f86413808ad": "Fundo com a cor do grupo",
   "36cb362e5532a52c": "Desativar a barra lateral sem graça",
   "2538540e3b2f58ed": "Ativar a barra lateral sem graça",
   "ccc1e5c173b087a2": "Barra lateral sem graça (agrupar por projeto)",
@@ -8549,5 +8547,9 @@
   "9ccddfede1724878": "espaços em branco",
   "e3b04ad131fd5924": "recolher arquivos",
   "427c3fd406560dff": "daltonismo",
-  "3e97b85dbe7cd3ff": "revisão"
+  "3e97b85dbe7cd3ff": "revisão",
+  "d8bb2665ca5ebee9": "Slop",
+  "db2ab9179ba7afa9": "Não foi possível parar o servidor",
+  "09756246b4f00416": ["Parar localhost:", ["port"]],
+  "4bbbaafe1ee73673": "Ocultar novamente"
 }

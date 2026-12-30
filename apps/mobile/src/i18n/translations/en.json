@@ -6541,7 +6541,6 @@
   "980ec2f26bf88a09": "Try copying this context again.",
   "0cd2f28e806054ac": "Copy skill",
   "173bb3a942561a0e": "New session",
-  "e068ab7312d3a55a": "Context handoff pending",
   "0eacc25529bfcee6": "Loading skipped activity…",
   "b305d7ec9afe74c5": "Load skipped activity",
   "ded43a280aed9f20": "Open thread",
@@ -6940,7 +6939,6 @@
   "ed5a32eddd489a9d": "Waiting for the machine to connect",
   "60886391b6fa0380": "This request's key does not match. Reject it.",
   "305873990baf4738": "Group sidebar threads into project folders. Pinned threads stay on top, and Snoozed and Settled stay below the folders.",
-  "76d55f86413808ad": "Group color background",
   "36cb362e5532a52c": "Turn off boring sidebar",
   "2538540e3b2f58ed": "Turn on boring sidebar",
   "ccc1e5c173b087a2": "Boring sidebar (group by project)",
@@ -8093,5 +8091,9 @@
   "9ccddfede1724878": "whitespace",
   "e3b04ad131fd5924": "collapse files",
   "427c3fd406560dff": "colorblind",
-  "3e97b85dbe7cd3ff": "review"
+  "3e97b85dbe7cd3ff": "review",
+  "d8bb2665ca5ebee9": "Slop",
+  "db2ab9179ba7afa9": "Could not stop server",
+  "09756246b4f00416": ["Stop localhost:", ["port"]],
+  "4bbbaafe1ee73673": "Hide again"
 }

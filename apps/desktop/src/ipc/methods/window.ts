@@ -603,7 +603,7 @@ export const revealWindow = DesktopIpc.makeIpcMethod({
     ) {
       return;
     }
-    // Not ElectronWindow.reveal: a window that has stayed hidden since launch is set up on its first reveal.
+    // Unlike a plain reveal, this waits for the first paint of a window that is still loading.
     yield* (yield* DesktopWindow.DesktopWindow).activate;
   }),
 });

@@ -7183,7 +7183,6 @@
   "980ec2f26bf88a09": "Versuch erneut, diesen Kontext zu kopieren.",
   "0cd2f28e806054ac": "Skill kopieren",
   "173bb3a942561a0e": "Neue Sitzung",
-  "e068ab7312d3a55a": "Kontextübergabe ausstehend",
   "0eacc25529bfcee6": "Übersprungene Aktivität wird geladen…",
   "b305d7ec9afe74c5": "Übersprungene Aktivität laden",
   "ded43a280aed9f20": "Thread öffnen",
@@ -7588,7 +7587,6 @@
   "ed5a32eddd489a9d": "Warten auf die Verbindung des Rechners",
   "60886391b6fa0380": "Der Schlüssel dieser Anfrage passt nicht. Lehne sie ab.",
   "305873990baf4738": "Threads in der Seitenleiste in Projektordnern gruppieren. Angeheftete Threads bleiben oben, Zurückgestellte und Erledigte bleiben unter den Ordnern.",
-  "76d55f86413808ad": "Gruppenfarbe als Hintergrund",
   "36cb362e5532a52c": "Schlichte Seitenleiste ausschalten",
   "2538540e3b2f58ed": "Schlichte Seitenleiste einschalten",
   "ccc1e5c173b087a2": "Schlichte Seitenleiste (nach Projekt gruppieren)",
@@ -8745,5 +8743,9 @@
   "9ccddfede1724878": "Leerzeichen",
   "e3b04ad131fd5924": "Dateien einklappen",
   "427c3fd406560dff": "farbenblind",
-  "3e97b85dbe7cd3ff": "Review"
+  "3e97b85dbe7cd3ff": "Review",
+  "d8bb2665ca5ebee9": "Slop",
+  "db2ab9179ba7afa9": "Server konnte nicht gestoppt werden",
+  "09756246b4f00416": ["localhost:", ["port"], " stoppen"],
+  "4bbbaafe1ee73673": "Wieder ausblenden"
 }

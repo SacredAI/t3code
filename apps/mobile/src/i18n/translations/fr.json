@@ -7051,7 +7051,6 @@
   "980ec2f26bf88a09": "Essayez de copier à nouveau ce contexte.",
   "0cd2f28e806054ac": "Copier le skill",
   "173bb3a942561a0e": "Nouvelle session",
-  "e068ab7312d3a55a": "Transfert de contexte en attente",
   "0eacc25529bfcee6": "Chargement de l’activité ignorée…",
   "b305d7ec9afe74c5": "Charger l’activité ignorée",
   "ded43a280aed9f20": "Ouvrir le fil",
@@ -7452,7 +7451,6 @@
   "ed5a32eddd489a9d": "En attente de la connexion de la machine",
   "60886391b6fa0380": "La clé de cette demande ne correspond pas. Refusez-la.",
   "305873990baf4738": "Regroupe les fils de la barre latérale dans des dossiers de projet. Les fils épinglés restent en haut, les fils reportés et clos restent sous les dossiers.",
-  "76d55f86413808ad": "Fond à la couleur du groupe",
   "36cb362e5532a52c": "Désactiver la barre latérale classique",
   "2538540e3b2f58ed": "Activer la barre latérale classique",
   "ccc1e5c173b087a2": "Barre latérale classique (regrouper par projet)",
@@ -8605,5 +8603,9 @@
   "9ccddfede1724878": "espaces",
   "e3b04ad131fd5924": "réduire les fichiers",
   "427c3fd406560dff": "daltonisme",
-  "3e97b85dbe7cd3ff": "revue"
+  "3e97b85dbe7cd3ff": "revue",
+  "d8bb2665ca5ebee9": "Slop",
+  "db2ab9179ba7afa9": "Impossible d’arrêter le serveur",
+  "09756246b4f00416": ["Arrêter localhost:", ["port"]],
+  "4bbbaafe1ee73673": "Masquer à nouveau"
 }

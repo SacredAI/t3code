@@ -6793,7 +6793,6 @@
   "980ec2f26bf88a09": "Försök kopiera kontexten igen.",
   "0cd2f28e806054ac": "Kopiera färdighet",
   "173bb3a942561a0e": "Ny session",
-  "e068ab7312d3a55a": "Kontextöverlämning väntar",
   "0eacc25529bfcee6": "Läser in överhoppad aktivitet…",
   "b305d7ec9afe74c5": "Läs in överhoppad aktivitet",
   "ded43a280aed9f20": "Öppna tråd",
@@ -7192,7 +7191,6 @@
   "ed5a32eddd489a9d": "Väntar på att datorn ansluter",
   "60886391b6fa0380": "Nyckeln i begäran matchar inte. Avvisa den.",
   "305873990baf4738": "Gruppera trådar i sidofältet i projektmappar. Fästa trådar ligger överst, och Snoozade och Klara ligger under mapparna.",
-  "76d55f86413808ad": "Gruppfärg som bakgrund",
   "36cb362e5532a52c": "Stäng av enkelt sidofält",
   "2538540e3b2f58ed": "Slå på enkelt sidofält",
   "ccc1e5c173b087a2": "Enkelt sidofält (gruppera per projekt)",
@@ -8345,5 +8343,9 @@
   "9ccddfede1724878": "blanksteg",
   "e3b04ad131fd5924": "fäll ihop filer",
   "427c3fd406560dff": "färgblind",
-  "3e97b85dbe7cd3ff": "granskning"
+  "3e97b85dbe7cd3ff": "granskning",
+  "d8bb2665ca5ebee9": "Slop",
+  "db2ab9179ba7afa9": "Kunde inte stoppa servern",
+  "09756246b4f00416": ["Stoppa localhost:", ["port"]],
+  "4bbbaafe1ee73673": "Dölj igen"
 }
