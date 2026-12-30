@@ -1,4 +1,5 @@
-import { msg } from "gt-react";
+import type { PullRequestStack, PullRequestStackHead } from "@t3tools/contracts/pullRequest";
+import { msg, type Msg } from "gt-react";
 
 /** Head branches that deploy, so the checklist never arms auto-merge on them. */
 const PROTECTED_HEAD_BRANCHES = new Set(["develop", "demo", "rc", "master"]);
@@ -6,29 +7,41 @@ const PROTECTED_HEAD_BRANCHES = new Set(["develop", "demo", "rc", "master"]);
 export const CHECKLIST_RISKS = ["Low", "Medium", "High", "Very High"] as const;
 export type ChecklistRisk = (typeof CHECKLIST_RISKS)[number];
 
-export const MERGE_CHOICES = [
+export interface MergeChoice {
+  readonly label: string | Msg;
+  readonly detail: string;
+  readonly stackDetail?: string;
+  readonly target: "merge" | "queue";
+  /** In a stack only the lowest layer gets it: the queue denies a layer it moves past the one below. */
+  readonly priority?: "urgent" | "super-urgent";
+}
+
+export const MERGE_CHOICES: ReadonlyArray<MergeChoice> = [
   {
     label: msg({ context: "verb, merge a pull request" })`Merge`,
     detail: msg("Adds the merge label"),
-    labels: ["merge"],
+    target: "merge",
   },
   {
     label: msg({ context: "verb, add a pull request to the merge queue" })`Queue`,
     detail: msg("Adds the queue label"),
-    labels: ["queue"],
+    target: "queue",
   },
   {
     label: msg("Queue as urgent"),
     detail: msg("Adds the queue and urgent labels"),
-    labels: ["queue", "urgent"],
+    stackDetail: msg("Adds the queue label, and urgent to the lowest"),
+    target: "queue",
+    priority: "urgent",
   },
   {
     label: msg("Queue as super-urgent"),
     detail: msg("Adds the queue and super-urgent labels"),
-    labels: ["queue", "super-urgent"],
+    stackDetail: msg("Adds the queue label, and super-urgent to the lowest"),
+    target: "queue",
+    priority: "super-urgent",
   },
-] as const;
-export type MergeChoice = (typeof MERGE_CHOICES)[number];
+];
 
 const RISK_LINE = /^\s*-\s+\*\*Final assessed risk\*\*/;
 const REVIEWER_HEADING = /^##\s+Reviewer(\s|$)/;
@@ -36,6 +49,21 @@ const UNCHECKED_ITEM = /^(\s*[-*]\s+)\[ \]/;
 
 export function allowsAutoMerge(headBranch: string): boolean {
   return !PROTECTED_HEAD_BRANCHES.has(headBranch);
+}
+
+/** The unmerged layers that land with `number`, lowest first, or null when the host would refuse one. */
+export function stackLayersLandingWith(
+  stack: PullRequestStack,
+  number: number,
+): ReadonlyArray<PullRequestStackHead> | null {
+  const position = stack.layers.findIndex((layer) => layer.number === number);
+  const unmerged = stack.layers.slice(0, position + 1).filter((layer) => layer.state !== "merged");
+  const heads = unmerged.flatMap((layer) =>
+    layer.state === "open" && layer.isDraft !== true && layer.headSha !== undefined
+      ? [{ number: layer.number, headSha: layer.headSha }]
+      : [],
+  );
+  return heads.length > 0 && heads.length === unmerged.length ? heads : null;
 }
 
 export function hasRiskField(body: string): boolean {

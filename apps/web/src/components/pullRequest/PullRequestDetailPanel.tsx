@@ -1915,6 +1915,9 @@ export function PullRequestDetailPanel({
                 environmentId={environmentId}
                 reference={reference}
                 detail={detail}
+                shownHeadSha={shownHeadSha}
+                stack={supportsStackActions ? nativeStack : null}
+                stackPending={supportsStackActions && !nativeStackQuery.isFresh}
                 onActed={refreshDetail}
               />
               {checkoutControl}
