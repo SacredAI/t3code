@@ -296,6 +296,7 @@ import { manageTailscaleServe } from "@t3tools/tailscale";
 import * as ServerActivation from "./serverActivation.ts";
 
 import * as Teams from "./teams/Teams.ts";
+import * as BoardWatch from "./agentBoard/BoardWatch.ts";
 import * as TeamsAlerts from "./teams/TeamsAlerts.ts";
 import * as TeamsForwards from "./teams/TeamsForwards.ts";
 import * as TeamsSignIn from "./teams/TeamsSignIn.ts";
@@ -861,6 +862,7 @@ const layerRuntimeCoreDependenciesBase = Layer.mergeAll(
     Layer.provide(layerPullRequestService),
     Layer.provide(ProjectionStoreV2.layer),
   ),
+  BoardWatch.layer.pipe(Layer.provide(ProjectionStoreV2.layer)),
   Layer.effectDiscard(
     Effect.gen(function* () {
       const service = yield* DelegatedTaskQuestionReactor.DelegatedTaskQuestionReactor;
