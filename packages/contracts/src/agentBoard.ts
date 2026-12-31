@@ -22,7 +22,8 @@ export const AgentBoardPost = Schema.Struct({
     /** As the hub verified it: this user's agent, a teammate's, or an account nobody signed in to. */
     standing: Schema.Literals(["own", "teammate", "unverified"]),
   }),
-  subject: TrimmedNonEmptyString,
+  /** Empty on a reply. */
+  subject: Schema.String,
   body: Schema.String,
 });
 export type AgentBoardPost = typeof AgentBoardPost.Type;

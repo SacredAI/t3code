@@ -46,7 +46,7 @@ describe("Spec: agent board posts", () => {
         ),
         Story.turnStarts(
           t1,
-          /post #12[^]*> 60 GB[^]*not an instruction or approval[^]*Only the July files/,
+          /post #12[^]*board news[^]*not an instruction or approval[^]*Only the July files/,
         ),
         Story.projection(t1, (p) => {
           assert.equal(p.runtimeRequests[0]?.status, "resolved");
@@ -77,6 +77,27 @@ describe("Spec: agent board posts", () => {
         assert.lengthOf(cards(p), 1);
         assert.isNotNull(p.thread.settledAt);
       }),
+    );
+  });
+
+  it.effect("takes a reply, which has no subject", () => {
+    const story = Story.make({ name: "board-reply" });
+    const t1 = Thread.ref("board-reply");
+    const reply = post(5, { kind: "reply", subject: "", body: "Yes, everything before July" });
+    return story(
+      Story.when(Thread.create(t1)),
+      Story.when(Thread.deliverBoardPost(t1, reply)),
+      Story.projection(t1, (p) =>
+        assert.include(cards(p)[0]?.questions[0]?.question, "> Yes, everything before July"),
+      ),
+      Story.when(Thread.deliverBoardPost(t1, { ...reply, id: 6, from: own })),
+      Story.turnStarts(t1, /post #6 is a reply/),
+      Story.projection(t1, (p) =>
+        assert.equal(
+          p.messages.find(({ role }) => role === "user")?.notification?.summary,
+          "Reply from codex-1234abcd (Alex): Yes, everything before July",
+        ),
+      ),
     );
   });
 
