@@ -13,6 +13,8 @@ When you set **Send from**, Codex uses T3 Code's Teams tools for both reading an
 Setting it to **Off** restores your usual Codex connector settings. Changes apply on the next turn.
 
 - Messages go out as a card with an optional title. Ask for a plain message if you'd rather not.
+- Messages are short by default, with a picture or video and the pull request link if there are any.
+  Ask for more detail when you want it.
 - "Send Riley a screenshot of this" works with PNG, JPEG and GIF pictures.
 - "Send Riley the demo video" adds a local MP4 to a new card. Videos can total up to 50 MiB per card.
 - "Reply to Riley’s question about the build" quotes that message. You see the original with your

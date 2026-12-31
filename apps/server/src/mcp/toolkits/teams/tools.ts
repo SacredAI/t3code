@@ -178,7 +178,7 @@ const TeamsSendTool = Tool.make("teams_send", {
     ServerConfig.ServerConfig,
   ],
   description:
-    "Send, reply or edit on Microsoft Teams as the user only when asked. This sends at once. If they want to see the message first, don't call this yet: show it in your reply and wait for their yes. Otherwise don't ask in chat; T3 may show them a card to approve. If several chats match, ask which. Never resend after an unknown outcome. Never send with another Teams tool instead: those skip the user's review and the AI label.",
+    'Send, reply or edit on Microsoft Teams as the user only when asked. Their request is the yes: call this right away, with no draft or "want me to send this?" in chat. It sends at once, or T3 shows them a card to approve. The one exception is when they say they want to see the message first: show it in your reply and wait. If several chats match, ask which. Never resend after an unknown outcome. Never send with another Teams tool instead: those skip the user\'s review and the AI label.',
   parameters: Schema.Struct({
     chatId: Id.annotate({
       description:
@@ -189,7 +189,7 @@ const TeamsSendTool = Tool.make("teams_send", {
     }),
     message: Id.check(Schema.isMaxLength(10_000)).annotate({
       description:
-        "Markdown. Put each local PNG, JPEG, GIF or MP4 in its own paragraph, e.g. `![Demo](/absolute/demo.mp4)`. MP4s (50 MiB total) require a new card. Anyone in the organisation with the OneDrive link can view them. Below full access, media must be in this workspace or attached to this thread. T3 adds the AI label and footer.",
+        "Markdown. To people, default to one short sentence, ideally under 140 characters, plus a picture or video and the PR link if they exist. Write more only if the user wants it. Put each local PNG, JPEG, GIF or MP4 in its own paragraph, e.g. `![Demo](/absolute/demo.mp4)`. MP4s (50 MiB total) require a new card. Anyone in the organisation with the OneDrive link can view them. Below full access, media must be in this workspace or attached to this thread. T3 adds the AI label and footer.",
     }),
     plain: Schema.optional(Schema.Boolean).annotate({
       description: "Send an ordinary chat message instead of a card. Use it for a line or two.",
