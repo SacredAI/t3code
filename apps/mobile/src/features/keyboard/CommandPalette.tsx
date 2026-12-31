@@ -314,6 +314,7 @@ export function CommandPalette(props: {
   );
   // Without providers, so a provider status push leaves the palette alone.
   const serverConfigs = useAtomValue(environmentPresentations.serverConfigsAtom);
+  const hasAgentBoard = useAtomValue(environmentPresentations.agentBoardEnvironmentIdAtom) !== null;
   const startTriage = useStartTriage();
   const draftEnvironmentId = useActiveNewTaskEnvironmentId();
   const triageEnvironmentId = pickTriageEnvironment({
@@ -448,6 +449,15 @@ export function CommandPalette(props: {
           gt`Boring sidebar (group by project)`,
         ],
         run: () => void savePreferences({ boringSidebarEnabled: !boringSidebarEnabled }),
+      });
+    }
+    if (hasAgentBoard) {
+      actions.push({
+        key: "agentBoard",
+        kind: "action",
+        title: gt`Agent board`,
+        searchTerms: ["machines", "cores", "leases", "reservations", "disk", "agents"],
+        run: () => openSettings(navigation, "SettingsAgentBoard"),
       });
     }
     if (canTriage) {
@@ -621,6 +631,7 @@ export function CommandPalette(props: {
     savePreferences,
     environments.length,
     canTriage,
+    hasAgentBoard,
     canShareWithGuest,
     canMoveThreads,
     canMoveWorkspace,

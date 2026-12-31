@@ -154,6 +154,11 @@ const SETTINGS_SEARCH_TERMS = {
     msg("Microsoft Teams"),
     msg({ context: "settings search keyword" })`alerts`,
   ],
+  SettingsAgentBoard: [
+    msg({ context: "settings search keyword" })`machines`,
+    msg({ context: "settings search keyword" })`cores`,
+    msg({ context: "settings search keyword" })`reservations`,
+  ],
   SettingsScheduledTasks: [
     msg({ context: "settings search keyword" })`automations`,
     msg({ context: "settings search keyword" })`schedule`,

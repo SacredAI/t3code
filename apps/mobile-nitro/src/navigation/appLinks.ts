@@ -202,6 +202,7 @@ const SETTINGS_PAGES: Readonly<Record<string, SettingsLinkScreen>> = {
   "scheduled-tasks": { name: "ScheduledTasks" },
   tools: { name: "Tools" },
   "home-widgets": { name: "HomeWidgets" },
+  "agent-board": { name: "AgentBoard" },
   projects: { name: "Projects" },
   project: { name: "Projects" },
   about: { name: "About" },

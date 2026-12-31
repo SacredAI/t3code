@@ -3,8 +3,9 @@ import {
   OPTIONAL_NAVIGATION_ENTRIES,
 } from "@t3tools/client-runtime/navigation-entries";
 import { T, useGT, useLocale, useMessages } from "gt-react";
-import { ChartNoAxesColumnIcon, ChevronDownIcon } from "lucide-react";
+import { ChartNoAxesColumnIcon, ChevronDownIcon, ServerIcon } from "lucide-react";
 import { useHiddenNavigationEntries } from "../../hooks/useHiddenNavigationEntries";
+import { useAgentBoardEnvironmentId } from "../../state/environments";
 import { IssueGlyph } from "../issue/issuePresentation";
 import { PullRequestGlyph } from "../pullRequest/pullRequestIcons";
 import { Button } from "../ui/button";
@@ -16,6 +17,7 @@ const NAVIGATION_ENTRY_ICONS = {
   pullRequests: PullRequestGlyph.pullRequest,
   issues: IssueGlyph.issue,
   usage: ChartNoAxesColumnIcon,
+  agentBoard: ServerIcon,
 } as const;
 
 export function SidebarNavigationSettings() {
@@ -24,7 +26,11 @@ export function SidebarNavigationSettings() {
   const locale = useLocale();
   const setting = useSearchableSetting();
   const [hidden, setHidden] = useHiddenNavigationEntries();
-  const visible = OPTIONAL_NAVIGATION_ENTRIES.filter((entry) => !hidden.includes(entry));
+  const hasAgentBoard = useAgentBoardEnvironmentId() !== null;
+  const entries = OPTIONAL_NAVIGATION_ENTRIES.filter(
+    (entry) => entry !== "agentBoard" || hasAgentBoard,
+  );
+  const visible = entries.filter((entry) => !hidden.includes(entry));
   const summary =
     visible.length > 0
       ? new Intl.ListFormat(locale, { type: "conjunction", style: "narrow" }).format(
@@ -65,7 +71,7 @@ export function SidebarNavigationSettings() {
             <ChevronDownIcon aria-hidden />
           </MenuTrigger>
           <MenuPopup align="end">
-            {OPTIONAL_NAVIGATION_ENTRIES.map((entry) => {
+            {entries.map((entry) => {
               const Icon = NAVIGATION_ENTRY_ICONS[entry];
               const label = m(NAVIGATION_ENTRY_LABELS[entry]);
               return (

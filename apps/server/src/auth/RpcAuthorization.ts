@@ -159,6 +159,7 @@ export const RPC_REQUIRED_SCOPES = {
   [WS_METHODS.secretsAnswerRequest]: AuthOrchestrationOperateScope,
   [WS_METHODS.secretsStorePasted]: AuthOrchestrationOperateScope,
   [WS_METHODS.agentFeedbackAnswerRequest]: AuthOrchestrationOperateScope,
+  [WS_METHODS.agentBoardStatus]: AuthOrchestrationReadScope,
   [WS_METHODS.teamsStatus]: AuthOrchestrationReadScope,
   // Who the user talks to: only for clients that could have an agent look it up.
   [WS_METHODS.teamsChats]: AuthOrchestrationOperateScope,

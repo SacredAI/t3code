@@ -558,6 +558,7 @@ import {
   TypstPreviewState,
   TypstSource,
 } from "./typst.ts";
+import { AgentBoardError, AgentBoardStatus } from "./agentBoard.ts";
 import {
   TeamsAccount,
   TeamsAlertsInput,
@@ -764,6 +765,7 @@ export const WS_METHODS = {
   secretsAnswerRequest: "secrets.answerRequest",
   secretsStorePasted: "secrets.storePasted",
   agentFeedbackAnswerRequest: "agentFeedback.answerRequest",
+  agentBoardStatus: "agentBoard.status",
   teamsStatus: "teams.status",
   teamsChats: "teams.chats",
   teamsSignInStart: "teams.signIn.start",
@@ -2851,6 +2853,12 @@ const WsSecretsStorePastedRpc = Rpc.make(WS_METHODS.secretsStorePasted, {
   error: Schema.Union([SecretRequestError, EnvironmentAuthorizationError]),
 });
 
+const WsAgentBoardStatusRpc = Rpc.make(WS_METHODS.agentBoardStatus, {
+  payload: Schema.Struct({}),
+  success: AgentBoardStatus,
+  error: Schema.Union([AgentBoardError, EnvironmentAuthorizationError]),
+});
+
 const TeamsRpcError = Schema.Union([TeamsError, EnvironmentAuthorizationError]);
 
 const WsTeamsStatusRpc = Rpc.make(WS_METHODS.teamsStatus, {
@@ -3069,6 +3077,7 @@ export const WsRpcGroup = RpcGroup.make(
   WsSecretsAnswerRequestRpc,
   WsSecretsStorePastedRpc,
   WsAgentFeedbackAnswerRequestRpc,
+  WsAgentBoardStatusRpc,
   WsTeamsStatusRpc,
   WsTeamsChatsRpc,
   WsTeamsSignInStartRpc,

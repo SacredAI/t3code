@@ -77,6 +77,7 @@ const SETTINGS_ROUTE_ROW_ID: Readonly<
   McpServer: "tools",
   McpServerVariable: "tools",
   HomeWidgets: "home-widgets",
+  AgentBoard: "agent-board",
   Projects: "projects",
   Project: "projects",
   SourceControlHost: "source-control",

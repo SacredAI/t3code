@@ -210,6 +210,11 @@ export function useIssuesSupported() {
   return useAtomValue(environmentSummaries.issuesSupportedAtom);
 }
 
+/** The environment to read the agent board from, or null when none has one. */
+export function useAgentBoardEnvironmentId() {
+  return useAtomValue(environmentPresentations.agentBoardEnvironmentIdAtom);
+}
+
 export function useEnvironmentMachines() {
   return useAtomValue(environmentSummaries.machineByIdAtom);
 }

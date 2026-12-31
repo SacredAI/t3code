@@ -391,6 +391,7 @@ import * as UsageLimitSources from "./usage/UsageLimitSources.ts";
 import { requestUrl } from "./requestUrl.ts";
 
 import * as SendingChats from "./teams/sendingChats.ts";
+import * as BoardStatus from "./agentBoard/boardStatus.ts";
 import * as TeamsAlerts from "./teams/TeamsAlerts.ts";
 import * as TeamsForwards from "./teams/TeamsForwards.ts";
 import * as TeamsSignIn from "./teams/TeamsSignIn.ts";
@@ -3524,6 +3525,7 @@ const layerWsRpc = (
           new WorkflowRequestError({ message: error.message });
         const secretRequests = yield* SecretRequests.SecretRequests;
         const feedbackStore = yield* FeedbackStore.FeedbackStore;
+        const readBoardStatus = yield* BoardStatus.make;
         const teamsSignIn = yield* TeamsSignIn.TeamsSignIn;
         const teamsAlerts = yield* TeamsAlerts.TeamsAlerts;
         const teamsForwards = yield* TeamsForwards.TeamsForwards;
@@ -4172,6 +4174,7 @@ const layerWsRpc = (
               Effect.map((file) => ({ file })),
             ),
           [WS_METHODS.agentFeedbackAnswerRequest]: (input) => feedbackStore.answer(input),
+          [WS_METHODS.agentBoardStatus]: () => readBoardStatus,
           [WS_METHODS.teamsStatus]: () =>
             Effect.all({
               account: teamsSignIn.account,

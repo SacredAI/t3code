@@ -315,6 +315,7 @@ function OpenCommandPaletteContent() {
   const now = useAtomValue(openedAtAtom);
   const activeRoute = useAtomValue(activeNavigationRouteAtom);
   const presentationById = useAtomValue(environmentPresentations.presentationsAtom);
+  const hasAgentBoard = useAtomValue(environmentPresentations.agentBoardEnvironmentIdAtom) !== null;
   // The items and results derive from this; a new array would filter them again on every key press.
   const presentations = useMemo(() => [...presentationById.values()], [presentationById]);
   const projects = useAtomValue(environmentProjects.projectsAtom);
@@ -548,6 +549,16 @@ function OpenCommandPaletteContent() {
       run: () => void savePreferences({ boringSidebarEnabled: !boringSidebarEnabled }),
     });
 
+    if (hasAgentBoard) {
+      actions.push({
+        key: "agentBoard",
+        kind: "action",
+        title: m(msg("Agent board")),
+        searchTerms: ["machines", "cores", "leases", "reservations", "disk", "agents"],
+        run: () => openAppLink({ kind: "settings", screen: { name: "AgentBoard" } }),
+      });
+    }
+
     if (canTriage && triageEnvironmentId !== null) {
       const label = labelByEnvironmentId.get(triageEnvironmentId);
       actions.push({
@@ -692,6 +703,7 @@ function OpenCommandPaletteContent() {
     canMoveWorkspace,
     shareWithGuestAllowed,
     canTriage,
+    hasAgentBoard,
     labelByEnvironmentId,
     m,
     presentations.length,

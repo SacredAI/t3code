@@ -449,6 +449,7 @@ export type SettingsRoutes = {
   /** Edits an added theme, or creates one. */
   ThemeEditor: { readonly themeId: string | null };
   HomeWidgets: undefined;
+  AgentBoard: undefined;
   ScheduledTask: {
     readonly environmentId: EnvironmentId;
     readonly taskId: string | null;

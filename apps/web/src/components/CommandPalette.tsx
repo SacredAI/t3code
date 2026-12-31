@@ -84,6 +84,7 @@ import {
   MessageSquareIcon,
   PaletteIcon,
   RotateCcwIcon,
+  ServerIcon,
   SettingsIcon,
   MonitorIcon,
   PinIcon,
@@ -156,6 +157,7 @@ import { useOrderWhileOpen } from "../hooks/useOrderWhileOpen";
 import { reportProjectFailure, useProjectPin } from "../hooks/useProjectGroupUpdate";
 import {
   readEnvironmentProviders,
+  useAgentBoardEnvironmentId,
   useEnvironmentProviders,
   useEnvironments,
   usePrimaryEnvironmentId,
@@ -570,6 +572,7 @@ function OpenCommandPaletteDialog(props: {
           project.id === activeCopyThreadOrDraft.projectId,
       )
     : undefined;
+  const hasAgentBoard = useAgentBoardEnvironmentId() !== null;
   const workflowsReachable = useWorkflowEnvironmentIds().length > 0;
   const serverConfigs = useServerConfigs();
   const activeThreadServerConfig = serverConfigs.get(
@@ -2084,6 +2087,19 @@ function OpenCommandPaletteDialog(props: {
       icon: <WorkflowIcon className={ITEM_ICON_CLASS} />,
       run: async () => {
         await navigate({ to: "/workflows" });
+      },
+    });
+  }
+
+  if (hasAgentBoard) {
+    actionItems.push({
+      kind: "action",
+      value: "action:agent-board",
+      searchTerms: ["agent board", "machines", "cores", "leases", "reservations", "disk", "agents"],
+      title: gt`Open agent board`,
+      icon: <ServerIcon className={ITEM_ICON_CLASS} />,
+      run: async () => {
+        await navigate({ to: "/board" });
       },
     });
   }

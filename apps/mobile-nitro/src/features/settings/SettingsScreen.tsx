@@ -21,7 +21,7 @@ import {
 } from "../../navigation/splitView.ts";
 import type { SettingsRoutes } from "../../routes.ts";
 import { cloudAccountAtom, cloudAccountLoadedAtom } from "../../state/cloud.ts";
-import { environmentCatalog } from "../../state/environments.ts";
+import { environmentCatalog, environmentPresentations } from "../../state/environments.ts";
 import { preferencesAtom } from "../../state/preferences.ts";
 import { useIOSChromePosture } from "../../ui/chromePosture.ts";
 import { GroupedRow, GroupedSection, SidebarList } from "../../ui/Grouped.tsx";
@@ -95,6 +95,7 @@ function settingsSections(input: {
   readonly accountLoaded: boolean;
   readonly noServerTargets: boolean;
   readonly hasAgentFeedback: boolean;
+  readonly hasAgentBoard: boolean;
   readonly m: MessageResolver;
 }): ReadonlyArray<SettingsListSection> {
   const m = input.m;
@@ -426,6 +427,21 @@ function settingsSections(input: {
           ],
           open: openPage("Tools"),
         },
+        ...(input.hasAgentBoard
+          ? [
+              {
+                id: "agent-board",
+                icon: "server.rack",
+                title: m(msg("Agent board")),
+                terms: [
+                  msg({ context: "settings search keyword" })`machines`,
+                  msg({ context: "settings search keyword" })`cores`,
+                  msg({ context: "settings search keyword" })`reservations`,
+                ],
+                open: openPage("AgentBoard"),
+              },
+            ]
+          : []),
         {
           id: "home-widgets",
           icon: "square.grid.2x2",
@@ -612,6 +628,7 @@ export function SettingsScreen() {
       : (account.email ?? m(msg("Signed in")));
   const environmentCount = catalog.entries.size;
   const { noServerTargets, hasAgentFeedback } = environmentMenu;
+  const hasAgentBoard = useAtomValue(environmentPresentations.agentBoardEnvironmentIdAtom) !== null;
   const allSections = useMemo(
     () =>
       settingsSections({
@@ -621,6 +638,7 @@ export function SettingsScreen() {
         accountLoaded,
         noServerTargets,
         hasAgentFeedback,
+        hasAgentBoard,
         m,
       }),
     [
@@ -630,6 +648,7 @@ export function SettingsScreen() {
       accountLoaded,
       noServerTargets,
       hasAgentFeedback,
+      hasAgentBoard,
       m,
     ],
   );

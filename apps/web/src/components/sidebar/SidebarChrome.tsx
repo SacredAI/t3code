@@ -2,6 +2,7 @@ import {
   ArrowLeftIcon,
   ArrowRightIcon,
   ChartNoAxesColumnIcon,
+  ServerIcon,
   SettingsIcon,
   GiftIcon,
 } from "lucide-react";
@@ -24,7 +25,11 @@ import { hasMcpFailuresAtom } from "../../state/presentation";
 import { primaryServerKeybindingsAtom } from "../../state/server";
 import { useWrappedUnopened } from "../../state/wrappedNotice";
 import { cn } from "../../lib/utils";
-import { useIssuesSupported, usePullRequestsSupported } from "../../state/environments";
+import {
+  useAgentBoardEnvironmentId,
+  useIssuesSupported,
+  usePullRequestsSupported,
+} from "../../state/environments";
 import { T3Wordmark } from "../T3Wordmark";
 import {
   resolveEnvironmentIdentificationPillLabel,
@@ -257,6 +262,7 @@ const SidebarUtilityMenu = memo(function SidebarUtilityMenu() {
   const isWrappedUnopened = useWrappedUnopened();
   const pullRequestsSupported = usePullRequestsSupported();
   const issuesSupported = useIssuesSupported();
+  const hasAgentBoard = useAgentBoardEnvironmentId() !== null;
   const [hiddenEntries] = useHiddenNavigationEntries();
   const closeMobileSidebar = () => {
     if (isMobile) {
@@ -284,6 +290,11 @@ const SidebarUtilityMenu = memo(function SidebarUtilityMenu() {
       setOpenMobile(false);
     }
     void navigate({ to: "/usage" });
+  };
+
+  const handleAgentBoardClick = () => {
+    closeMobileSidebar();
+    void navigate({ to: "/board" });
   };
 
   const handleWrappedClick = () => {
@@ -344,6 +355,13 @@ const SidebarUtilityMenu = memo(function SidebarUtilityMenu() {
               icon={<ChartNoAxesColumnIcon />}
               label={gt`Usage`}
               onClick={handleUsageClick}
+            />
+          ) : null}
+          {hasAgentBoard && !hiddenEntries.includes("agentBoard") ? (
+            <SidebarUtilityItem
+              icon={<ServerIcon />}
+              label={gt`Agent board`}
+              onClick={handleAgentBoardClick}
             />
           ) : null}
           <SidebarUtilityItem

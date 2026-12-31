@@ -189,6 +189,19 @@ export function createEnvironmentPresentationAtoms<E>(input: {
     return previous;
   }).pipe(Atom.withLabel("environment-presentations"));
 
+  /** Every machine on the board sees the same one, so any connected environment can read it. */
+  const agentBoardEnvironmentIdAtom = Atom.make((get) => {
+    for (const [environmentId, { connection, serverConfig }] of get(presentationsAtom)) {
+      if (
+        connection.phase === "connected" &&
+        serverConfig?.environment.capabilities.agentBoard === true
+      ) {
+        return environmentId;
+      }
+    }
+    return null;
+  }).pipe(Atom.withLabel("environment-agent-board"));
+
   // Enabled environments only, like the full server-configs map, but without providers, so
   // capability checks on every sidebar row and markdown link skip provider status pushes.
   const serverConfigsAtom = Atom.make((get) => {
@@ -251,6 +264,7 @@ export function createEnvironmentPresentationAtoms<E>(input: {
     connectionAtom,
     connectionPhaseAtom,
     presentationsAtom,
+    agentBoardEnvironmentIdAtom,
     serverConfigsAtom,
     providersByEnvironmentAtom,
     presentationsWithProvidersAtom,

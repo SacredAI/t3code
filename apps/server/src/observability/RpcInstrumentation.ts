@@ -147,6 +147,7 @@ const RPC_AGGREGATES = {
   [WS_METHODS.secretsAnswerRequest]: "secrets",
   [WS_METHODS.secretsStorePasted]: "secrets",
   [WS_METHODS.agentFeedbackAnswerRequest]: "agentFeedback",
+  [WS_METHODS.agentBoardStatus]: "agent-board",
   [WS_METHODS.teamsStatus]: "teams",
   [WS_METHODS.teamsChats]: "teams",
   [WS_METHODS.teamsSignInStart]: "teams",
