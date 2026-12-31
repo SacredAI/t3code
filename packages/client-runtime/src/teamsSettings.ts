@@ -23,7 +23,7 @@ export const TEAMS_DESCRIPTION = msg(
 
 export const TEAMS_SKIP_REVIEW_TITLE = msg("Send without review");
 export const TEAMS_SKIP_REVIEW_DESCRIPTION = msg(
-  "In Full access and Auto, agents can message any chat without showing you first. In other modes, tag a chat and tell the agent to just send it. You always review videos and edits.",
+  "In Full access, agents can message any chat without showing you first. In Auto, Claude and Codex check each message for you. In other modes, tag a chat and tell the agent to just send it. You always review edits.",
 );
 
 /** Whether an environment's agents can send Teams messages, so its composer offers chats to tag. */

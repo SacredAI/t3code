@@ -22,6 +22,7 @@ import * as Hex from "effect/encoding/Hex";
 import * as ServerConfig from "../../../config.ts";
 import * as HtmlRender from "../../../htmlRender/HtmlRender.ts";
 import * as PeerForwarding from "../../../peer/PeerForwarding.ts";
+import * as ProviderRegistry from "../../../provider/ProviderRegistry.ts";
 import * as Settings from "../../../serverSettings.ts";
 import { offerForward } from "../../../teams/forwardTarget.ts";
 import * as Teams from "../../../teams/Teams.ts";
@@ -175,31 +176,38 @@ const saveFile = Effect.fn("TeamsToolkit.saveFile")(function* (
 const VIDEO_SHARING =
   "Videos upload to Microsoft Teams Chat Files in your OneDrive. Anyone in your organisation with the link can view them.";
 
+/** The providers whose Auto mode reviews T3's own tool calls. Others may approve them unread. */
+const REVIEWS_IN_AUTO: ReadonlySet<string> = new Set(["claudeAgent", "codex"]);
+
 /**
- * Whether a new message may go out unseen. Auto and Full access let the agent decide. Below them,
- * that the user asked for it is the agent's word, so it only counts for a chat they tagged in this
- * thread themselves.
+ * Whether a new message may go out unseen. Full access sends, and in Auto the provider has reviewed
+ * this call. Below them, that the user `toldToSend` is the agent's word, so it only counts for a
+ * chat they tagged in this thread themselves.
  */
 const maySkipReview = Effect.fn("TeamsToolkit.maySkipReview")(function* (
   chatId: string,
-  skipReview: boolean | undefined,
+  toldToSend: boolean,
 ) {
-  if (skipReview === false || !(yield* teamsSettings).sendWithoutReview) return false;
+  if (!(yield* teamsSettings).sendWithoutReview) return false;
   // The mode can change while a card is open. Its answer still decides.
   const context = Option.getOrUndefined(yield* Effect.serviceOption(McpSchema.McpRequestContext));
   if (context?.inputResponses?.["teams-send"] !== undefined) return false;
   const caller = yield* loadCaller();
   // A link below full access can start a thread here with messages it calls the user's.
   if (caller.caller === undefined || fencingLinkOrigin(caller) !== undefined) return false;
-  const { limits, scope } = caller;
-  if (
-    limits.interactionMode !== "plan" &&
-    !isRuntimeModeAbove("auto", limits.runtimeMode) &&
-    !isRuntimeModeAbove("auto", scope.runtimeModeCeiling)
-  ) {
-    return true;
+  const { runtimeMode, interactionMode } = caller.limits;
+  const ceiling = caller.scope.runtimeModeCeiling;
+  const mode = ceiling && isRuntimeModeAbove(runtimeMode, ceiling) ? ceiling : runtimeMode;
+  if (interactionMode !== "plan") {
+    if (mode === "full-access") return true;
+    if (mode === "auto") {
+      const { providerInstanceId } = caller.caller;
+      const providers = yield* (yield* ProviderRegistry.ProviderRegistry).getProviders;
+      const provider = providers.find(({ instanceId }) => instanceId === providerInstanceId);
+      if (provider !== undefined && REVIEWS_IN_AUTO.has(provider.driver)) return true;
+    }
   }
-  if (skipReview !== true) return false;
+  if (!toldToSend) return false;
   const { messages } = yield* caller.threads
     .getThreadRecords(caller.caller.id, ["messages"], { messageRoles: ["user"] })
     .pipe(Effect.mapError(failure));
@@ -345,8 +353,9 @@ export const layer = McpToolAccess.toLayer(TeamsToolkit, {
         if (messageId !== undefined && replyToMessageId !== undefined) {
           return yield* invalid("An edit cannot also be a reply.");
         }
-        const { pictures, videos, contents, needsReview } = yield* mediaOf(message);
-        if (messageId !== undefined && (pictures.length > 0 || videos.length > 0)) {
+        const { pictures, videos, contents } = yield* mediaOf(message);
+        const hasMedia = pictures.length > 0 || videos.length > 0;
+        if (messageId !== undefined && hasMedia) {
           return yield* invalid("An edit cannot add media. Send a new message.");
         }
         if (plain && videos.length > 0)
@@ -370,7 +379,10 @@ export const layer = McpToolAccess.toLayer(TeamsToolkit, {
           ...(videos.length > 0 ? { videos } : {}),
         };
         const others = chat.members.length === 1 ? "" : ` (${chat.members.length} other people)`;
-        if (needsReview || messageId !== undefined || !(yield* maySkipReview(chatId, skipReview))) {
+        if (
+          messageId !== undefined ||
+          !(yield* maySkipReview(chatId, skipReview === true && !hasMedia))
+        ) {
           const digest = yield* (yield* Digest.Digest)
             .digest(
               Digest.sha256,

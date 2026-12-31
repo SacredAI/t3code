@@ -24,11 +24,11 @@ Agents can't start new chats or post in channels.
 
 ### Pictures and videos
 
-A restricted thread can send media from its workspace or its own T3 attachments after your review.
-You always review videos, even with **Send without review** on.
+Below Full access, a thread can only send media from its workspace or its own T3 attachments.
 
-The preview shows the video filename and size. After approval, the sending machine uploads the MP4
-to **Microsoft Teams Chat Files** in your OneDrive and adds a view-only link to the card.
+The preview shows the video filename and size. When the message goes out, the sending
+machine uploads the MP4 to **Microsoft Teams Chat Files** in your OneDrive and adds a view-only link
+to the card.
 **Anyone in your organisation with the link can watch**, including people outside the chat.
 If the video doesn't play inline, use **Open video**. If Microsoft asks for file access, sign in
 to Teams again to grant `Files.ReadWrite`.
@@ -38,16 +38,17 @@ to Teams again to grant `Files.ReadWrite`.
 Turn on **Send without review** in **Settings → Microsoft Teams** (or **Settings → Tools → Microsoft
 Teams** on mobile). It's off by default. The thread's mode then decides:
 
-| Mode                                  | What goes straight out                                                          |
-| ------------------------------------- | ------------------------------------------------------------------------------- |
-| **Full access**, **Auto**             | New messages and replies to any chat, group chats included                      |
-| **Supervised**, **Auto-accept edits** | Only to a chat you tagged with `@` in that thread, when you say to just send it |
+| Mode                                                                           | What goes straight out                                                          |
+| ------------------------------------------------------------------------------ | ------------------------------------------------------------------------------- |
+| **Full access**                                                                | New messages and replies to any chat, with pictures and videos                  |
+| **Auto** on Claude and Codex                                                   | The same, once the provider's automatic review allows it                        |
+| **Supervised**, **Auto-accept edits**, plan mode, and **Auto** on other agents | Text to a chat you tagged with `@` in that thread, when you say to just send it |
+
+You approve everything else, and always approve an edit to a message you sent.
 
 Full access is the default mode, and a message can't be taken back. This also covers threads you
-aren't watching, such as scheduled tasks. To see a message first, say so: "show me before you send".
-
-You always review edits and videos. Below Full access, you also review pictures. A thread in plan
-mode follows the second row.
+aren't watching, such as scheduled tasks. In Auto, the review sees the message and the names of its
+files, not what the pictures or videos show.
 
 ## Read
 

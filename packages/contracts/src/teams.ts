@@ -17,8 +17,8 @@ export const TeamsSettings = Schema.Struct({
    */
   sendFrom: Schema.NullOr(EnvironmentId).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
   /**
-   * Lets a new message go out unseen: to any chat in Auto and Full access, and in the other modes to
-   * a chat the user tagged, when they tell the agent to send it.
+   * Lets a new message go out unseen: to any chat in Full access, and in Auto where the provider
+   * reviews it. In the other modes, only to a chat the user tagged, when they say to send it.
    */
   sendWithoutReview: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
 });

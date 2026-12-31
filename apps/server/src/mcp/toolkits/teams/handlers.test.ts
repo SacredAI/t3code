@@ -2,6 +2,7 @@ import { expect, it } from "@effect/vitest";
 import type { AuthMcpClientAccess } from "@t3tools/contracts/auth";
 import { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import type { OrchestrationV2ConversationMessage } from "@t3tools/contracts/orchestrationV2";
+import type { ServerProvider } from "@t3tools/contracts/server";
 import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import type { RuntimeMode } from "@t3tools/contracts/providerPolicy";
 import { teamsChatUrl } from "@t3tools/shared/teamsChats";
@@ -29,6 +30,7 @@ import * as ServerSecretStore from "../../../auth/ServerSecretStore.ts";
 import * as HtmlRender from "../../../htmlRender/HtmlRender.ts";
 import * as ThreadManagement from "../../../orchestration-v2/ThreadManagementService.ts";
 import * as ThreadViewers from "../../../orchestration-v2/ThreadViewers.ts";
+import * as ProviderRegistry from "../../../provider/ProviderRegistry.ts";
 import * as HostResources from "../../../resourceTelemetry/HostResources.ts";
 import * as Teams from "../../../teams/Teams.ts";
 import * as TeamsAlerts from "../../../teams/TeamsAlerts.ts";
@@ -189,6 +191,7 @@ const harnessLayer = (
   microsoft: ReturnType<typeof makeMicrosoft>,
   sendFrom: EnvironmentId = environmentId,
   sendWithoutReview = false,
+  driver = "codex",
 ) =>
   McpToolAccess.HandlersLayer.layer(TeamsHandlers.layer).pipe(
     Layer.provideMerge(
@@ -226,6 +229,15 @@ const harnessLayer = (
       McpToolkitSupport.makeMcpTestBaseLayer({
         name: "mcp-teams",
         settings: { teams: { sendFrom, sendWithoutReview } },
+        providerRegistry: Layer.effect(
+          ProviderRegistry.ProviderRegistry,
+          Effect.map(ProviderRegistry.ProviderRegistry, (registry) => ({
+            ...registry,
+            getProviders: Effect.succeed([
+              { instanceId: "codex", driver } as unknown as ServerProvider,
+            ]),
+          })),
+        ).pipe(Layer.provide(ProviderRegistry.layerEmpty)),
       }),
     ),
   );
@@ -500,7 +512,7 @@ it.effect("only delivers a linked video belonging to this caller with the approv
   }).pipe(Effect.provide(harnessLayer(microsoft)));
 });
 
-it.effect("reviews the exact video before sharing it, even for a tagged chat", () => {
+it.effect("reviews the exact video before sharing it", () => {
   const microsoft = makeMicrosoft();
   return Effect.gen(function* () {
     yield* signIn;
@@ -510,29 +522,18 @@ it.effect("reviews the exact video before sharing it, even for a tagged chat", (
     const clip = path.join(root, "build.mp4");
     yield* fs.writeFile(clip, video(1));
     const message = `Build ready\n\n![Demo](${clip})`;
-    const input = { chatId: riley.id, message, skipReview: true };
-    const real = yield* ThreadManagement.ThreadManagementService;
-    const tagged = Effect.provideService(
-      ThreadManagement.ThreadManagementService,
-      ThreadManagement.ThreadManagementService.of({
-        ...real,
-        getThreadRecords: (() =>
-          Effect.succeed({
-            messages: [{ role: "user", createdBy: "user", text: tag }],
-          })) as unknown as (typeof real)["getThreadRecords"],
-      }),
-    );
-    const first = yield* call("teams_send", input).pipe(tagged);
+    const input = { chatId: riley.id, message };
+    const first = yield* call("teams_send", input);
     expect(questionOf(first.asked)).toContain("Anyone in your organisation with the link");
     yield* fs.writeFile(clip, video(2));
     const changed = yield* call("teams_send", input, {
       reply: { action: "accept", state: first.asked?.requestState ?? "" },
-    }).pipe(tagged);
+    });
     expect(questionOf(changed.asked)).toContain("build.mp4");
     expect(microsoft.drive).toEqual([]);
     const approved = yield* call("teams_send", input, {
       reply: { action: "accept", state: changed.asked?.requestState ?? "" },
-    }).pipe(tagged);
+    });
     expect(approved.result).toEqual({ sentTo: "Riley", messageId: "message-1" });
     expect(microsoft.drive).toEqual([
       {
@@ -559,12 +560,12 @@ it.effect("reviews the exact video before sharing it, even for a tagged chat", (
     microsoft.state.shareScope = "anonymous";
     const declined = yield* call("teams_send", input, {
       reply: { action: "accept", state: changed.asked?.requestState ?? "" },
-    }).pipe(tagged);
+    });
     expect(declined.result).toMatchObject({
       message: expect.stringContaining("No Teams message was sent"),
     });
     expect(microsoft.sent).toHaveLength(1);
-  }).pipe(Effect.provide(harnessLayer(microsoft, environmentId, true)));
+  }).pipe(Effect.provide(harnessLayer(microsoft)));
 });
 
 it.effect("restricts reviewed pictures to this worktree and this thread's attachments", () => {
@@ -647,20 +648,27 @@ it.effect.each<{
   readonly allowed?: boolean;
   readonly modes?: Parameters<typeof McpToolAccessTestkit.liveThreadShell>[1];
   readonly ceiling?: RuntimeMode;
+  readonly driver?: string;
+  readonly media?: "png" | "mp4";
   readonly input?: { readonly skipReview?: boolean; readonly messageId?: string };
   readonly said?: Partial<OrchestrationV2ConversationMessage>;
   readonly reply?: string;
   readonly sends: number;
 }>([
   { name: "Full access, with no tag", said: { text: "Tell Riley" }, input: {}, sends: 1 },
+  { name: "Full access, a video", media: "mp4", input: {}, sends: 1 },
   { name: "Auto, with no tag", modes: auto, said: { text: "Tell Riley" }, input: {}, sends: 1 },
+  { name: "Auto, a video", modes: auto, media: "mp4", input: {}, sends: 1 },
+  { name: "Auto, a picture", modes: auto, media: "png", input: {}, sends: 1 },
+  { name: "Auto on Claude", modes: auto, driver: "claudeAgent", input: {}, sends: 1 },
+  { name: "Auto that no provider reviews", modes: auto, driver: "opencode", input: {}, sends: 0 },
   { name: "Full access with the setting off", allowed: false, sends: 0 },
-  { name: "Full access when the user wants to look", input: { skipReview: false }, sends: 0 },
   { name: "Full access for an edit", input: { skipReview: true, messageId: "r1" }, sends: 0 },
   { name: "Full access in plan mode", modes: { interactionMode: "plan" }, input: {}, sends: 0 },
   { name: "Full access under a lower ceiling", ceiling: "auto-accept-edits", input: {}, sends: 0 },
   { name: "Full access after the user declined", reply: "decline", sends: 0 },
   { name: "a lower mode, for a chat the user tagged", modes: edits, sends: 1 },
+  { name: "a lower mode, a picture", modes: edits, media: "png", sends: 0 },
   { name: "a lower mode, not told to skip it", modes: edits, input: {}, sends: 0 },
   {
     name: "a lower mode, on a tag from another agent",
@@ -682,15 +690,35 @@ it.effect.each<{
   },
 ])(
   "without review, $name sends $sends",
-  ({ allowed = true, modes, ceiling, input = { skipReview: true }, said, reply, sends }) => {
+  ({
+    allowed = true,
+    modes,
+    ceiling,
+    driver,
+    media,
+    input = { skipReview: true },
+    said,
+    reply,
+    sends,
+  }) => {
     const microsoft = makeMicrosoft();
     return Effect.gen(function* () {
       yield* signIn;
       const real = yield* ThreadManagement.ThreadManagementService;
       const message = { role: "user", createdBy: "user", text: tag, ...said };
+      const root = yield* (yield* FileSystem.FileSystem).makeTempDirectoryScoped();
+      const file = (yield* Path.Path).join(root, `file.${media}`);
+      if (media !== undefined) {
+        yield* (yield* FileSystem.FileSystem).writeFile(
+          file,
+          media === "mp4"
+            ? video(1)
+            : Uint8Array.of(0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a),
+        );
+      }
       const { asked } = yield* call(
         "teams_send",
-        { chatId: riley.id, message: "Hello", ...input },
+        { chatId: riley.id, message: media === undefined ? "Hello" : `![It](${file})`, ...input },
         {
           ceiling,
           ...(reply === undefined ? {} : { reply: { action: reply, state: "teams-send" } }),
@@ -700,17 +728,22 @@ it.effect.each<{
           ThreadManagement.ThreadManagementService,
           ThreadManagement.ThreadManagementService.of({
             ...real,
-            getThreadShell: (id) => Effect.succeed(McpToolAccessTestkit.liveThreadShell(id, modes)),
+            getThreadShell: (id) =>
+              Effect.succeed({
+                ...McpToolAccessTestkit.liveThreadShell(id, modes),
+                worktreePath: root,
+              }),
             getThreadRecords: (() =>
               Effect.succeed({
                 messages: [message],
+                turnItems: [],
               })) as unknown as (typeof real)["getThreadRecords"],
           }),
         ),
       );
       expect(microsoft.sent).toHaveLength(sends);
       expect(questionOf(asked) === undefined).toBe(sends === 1);
-    }).pipe(Effect.provide(harnessLayer(microsoft, environmentId, allowed)));
+    }).pipe(Effect.provide(harnessLayer(microsoft, environmentId, allowed, driver)));
   },
 );
 

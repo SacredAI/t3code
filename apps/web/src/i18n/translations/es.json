@@ -13117,7 +13117,7 @@
   "3d54c78469f00cb6": "Microsoft Teams",
   "aa6bf4a03dc660a3": "Los agentes pueden leer tus chats y canales, y enviar mensajes en tu nombre. Cada mensaje indica que lo escribió una IA.",
   "b8a0b4556e90904a": "Enviar sin revisión",
-  "c218059dc0c9651f": "En Acceso completo y Automático, los agentes pueden escribir a cualquier chat sin mostrarte antes el mensaje. En los demás modos, etiqueta un chat y dile al agente que lo envíe sin más. Siempre revisas los vídeos y las ediciones.",
+  "24797cd48ca77afd": "En Acceso completo, los agentes pueden escribir a cualquier chat sin mostrarte antes el mensaje. En Automático, Claude y Codex revisan cada mensaje por ti. En los demás modos, etiqueta un chat y dile al agente que lo envíe sin más. Siempre revisas las ediciones.",
   "0cbf17448762f387": "Otra máquina",
   "3190379b94724a86": "Distintas máquinas envían desde cuentas diferentes. Elige una para aplicarla a este ámbito.",
   "974f9e41161b1385": "Los agentes de aquí no pueden usar Teams.",

@@ -108,6 +108,7 @@ import type {
 import * as NodeChildProcess from "node:child_process";
 import * as NodeUtil from "node:util";
 import { parseCliArgs } from "@t3tools/shared/cliArgs";
+import { T3_MCP_TOOL_NAMES } from "@t3tools/shared/t3McpToolPresentation";
 import { fromLenientJson } from "@t3tools/shared/schemaJson";
 import {
   claudeMcpToolName,
@@ -3421,7 +3422,13 @@ const readClaudeAppendSystemPromptFile = Effect.fnUntraced(function* (input: {
     );
 });
 
-export const CLAUDE_T3_MCP_TOOL_WILDCARD = "mcp__t3-code__*";
+const CLAUDE_TEAMS_SEND_TOOL = "mcp__t3-code__teams_send";
+
+// Auto mode reviews only calls that no rule allows, so a wildcard would send Teams messages unread.
+export const CLAUDE_T3_MCP_ALLOWED_TOOLS: ReadonlyArray<string> = Array.from(
+  T3_MCP_TOOL_NAMES,
+  (tool) => `mcp__t3-code__${tool}`,
+).filter((tool) => tool !== CLAUDE_TEAMS_SEND_TOOL);
 
 const CLAUDE_BACKGROUND_WAIT_TOOL = "mcp__t3-code__t3_background_wait";
 const decodeBackgroundWait = Schema.decodeUnknownOption(
@@ -3482,7 +3489,7 @@ export function claudeMcpQueryOverrides(input: {
   const tools = session.tools ?? McpProviderSession.EMPTY_MCP_PROVIDER_SESSION_TOOLS;
   const mcpAllowedTools = input.readOnlySandbox
     ? CLAUDE_READ_ONLY_T3_MCP_ALLOWED_TOOLS
-    : [CLAUDE_T3_MCP_TOOL_WILDCARD];
+    : CLAUDE_T3_MCP_ALLOWED_TOOLS;
   // The user's servers are not pre-approved: full access already skips the
   // prompt, so an allow rule would only bypass the modes that ask to approve.
   return {
@@ -16683,6 +16690,22 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
               behavior: "deny",
               message:
                 "The client captured your proposed plan. Stop here and wait for the user's feedback or implementation request in a later turn.",
+              toolUseID: callbackOptions.toolUseID,
+            } satisfies PermissionResult;
+          }
+
+          // T3 shows its own card for this call in these modes, so Claude's would be a second one.
+          const { runtimeMode, interactionMode } = context.input.runtimePolicy;
+          if (
+            toolName === CLAUDE_TEAMS_SEND_TOOL &&
+            callbackOptions.matchedAskRule === undefined &&
+            (interactionMode === "plan" ||
+              runtimeMode === "approval-required" ||
+              runtimeMode === "auto-accept-edits")
+          ) {
+            return {
+              behavior: "allow",
+              updatedInput: toolInput,
               toolUseID: callbackOptions.toolUseID,
             } satisfies PermissionResult;
           }

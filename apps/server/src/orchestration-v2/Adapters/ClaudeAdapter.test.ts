@@ -913,7 +913,6 @@ describe("ClaudeAdapter query policy, launch args, MCP config & redaction", () =
       ],
       mcpServers: T3_MCP_SERVERS,
     });
-    assert.isFalse(overrides.allowedTools?.includes(ClaudeAdapter.CLAUDE_T3_MCP_TOOL_WILDCARD));
 
     const readOnlyToolNames = [
       ...Object.values(OrchestratorToolkit.tools),
@@ -1020,7 +1019,7 @@ describe("ClaudeAdapter query policy, launch args, MCP config & redaction", () =
       readOnlySandbox: false,
     });
     assert.deepEqual<unknown>(overrides, {
-      allowedTools: [ClaudeAdapter.CLAUDE_T3_MCP_TOOL_WILDCARD],
+      allowedTools: ClaudeAdapter.CLAUDE_T3_MCP_ALLOWED_TOOLS,
       mcpServers: {
         supabase: {
           type: "stdio",
@@ -1041,6 +1040,10 @@ describe("ClaudeAdapter query policy, launch args, MCP config & redaction", () =
         deniedMcpServers: [{ serverName: "figma" }],
       },
     });
+    // An allow rule would send a Teams message past Auto mode's review.
+    assert.include(overrides.allowedTools ?? [], "mcp__t3-code__teams_chats");
+    assert.notInclude(overrides.allowedTools ?? [], "mcp__t3-code__teams_send");
+    assert.isFalse(overrides.allowedTools?.some((tool) => tool.includes("*")));
     const initialKey = ClaudeAdapter.claudeEffectiveQueryPolicyKey(queryPolicy, overrides);
     const clearedKey = ClaudeAdapter.claudeEffectiveQueryPolicyKey(
       queryPolicy,
@@ -1914,6 +1917,32 @@ describe("ClaudeAdapter approvals, permissions, settings restrictions & plan mod
       yield* h.runtime.respondToRuntimeRequest({ requestId: first.req.id, decision: "accept" });
       assert.equal((yield* Fiber.join(decision))?.behavior, "allow");
     }).pipe(Effect.provide(layerAdapterTest)),
+  );
+
+  // Only Auto leaves a Teams message to Claude's review. T3 asks with its own card below it.
+  it.effect.each([
+    { runtimeMode: "approval-required", asks: false },
+    { runtimeMode: "auto-accept-edits", asks: false },
+    { runtimeMode: "auto", asks: true },
+  ] as const)("asks about a Teams message in $runtimeMode: $asks", ({ runtimeMode, asks }) =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const h = yield* makeClaudeHarness();
+        yield* h.startTurn("Tell Riley", { runtimePolicy: { runtimeMode } });
+        const decision = yield* h.claude
+          .requestToolPermission({
+            toolName: "mcp__t3-code__teams_send",
+            toolInput: { chatId: "19:riley", message: "Hello" },
+            toolUseID: "tool-teams",
+          })
+          .pipe(Effect.forkScoped);
+        const first = yield* Effect.raceFirst(
+          Fiber.join(decision).pipe(Effect.map((result) => result?.behavior)),
+          h.harness.awaitRequest((r) => r.status === "pending").pipe(Effect.as("asked")),
+        );
+        assert.equal(first, asks ? "asked" : "allow");
+      }),
+    ).pipe(Effect.provide(layerAdapterTest)),
   );
 
   it.effect(

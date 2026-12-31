@@ -71,8 +71,12 @@ must stay under the workspace root after resolving symlinks.
 
 [Teams previews](../../apps/server/src/mcp/toolkits/teams/media.ts) read media before approval.
 Below Full access, resolve files inside the thread's worktree or project root, or verify that the
-thread owns the attachment. Approval covers the exact bytes. Only then may the server forward
-them to the sending machine or share a video through OneDrive.
+thread owns the attachment. Approval covers the exact bytes. Only then, or when the user's
+**Send without review** setting covers the thread's mode, may the server forward them to the
+sending machine or share a video through OneDrive.
+
+In Auto, `teams_send` relies on the provider's review. An allow rule skips that review, so
+[Claude](../../apps/server/src/orchestration-v2/Adapters/ClaudeAdapter.ts) must not pre-approve the tool.
 
 [Signed assets](../../apps/server/src/assets/AssetAccess.ts) remain valid until expiry after revocation.
 Recheck canonical file identity on serve. Only workspace HTML may load additional files beneath

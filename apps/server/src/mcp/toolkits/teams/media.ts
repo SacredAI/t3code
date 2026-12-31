@@ -154,5 +154,5 @@ export const mediaOf = Effect.fn("TeamsToolkit.mediaOf")(function* (markdown: st
       }),
     ),
   );
-  return { pictures, videos, contents, needsReview: allowed !== undefined || videos.length > 0 };
+  return { pictures, videos, contents };
 });

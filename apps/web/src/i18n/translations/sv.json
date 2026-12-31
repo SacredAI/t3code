@@ -12863,7 +12863,7 @@
   "3d54c78469f00cb6": "Microsoft Teams",
   "aa6bf4a03dc660a3": "Agenter kan läsa dina chattar och kanaler och skicka meddelanden i ditt namn. Varje meddelande anger att en AI skrev det.",
   "b8a0b4556e90904a": "Skicka utan granskning",
-  "c218059dc0c9651f": "I Full åtkomst och Auto kan agenter skriva i vilken chatt som helst utan att visa dig meddelandet först. I andra lägen taggar du en chatt och säger åt agenten att bara skicka. Du granskar alltid videor och redigeringar.",
+  "24797cd48ca77afd": "I Full åtkomst kan agenter skriva i vilken chatt som helst utan att visa dig meddelandet först. I Auto kontrollerar Claude och Codex varje meddelande åt dig. I andra lägen taggar du en chatt och säger åt agenten att bara skicka. Du granskar alltid redigeringar.",
   "0cbf17448762f387": "En annan maskin",
   "3190379b94724a86": "Olika maskiner skickar från olika konton. Välj en att använda i det här omfånget.",
   "974f9e41161b1385": "Agenter här kan inte använda Teams.",
