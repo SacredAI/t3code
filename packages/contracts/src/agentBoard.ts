@@ -27,3 +27,12 @@ export const AgentBoardPost = Schema.Struct({
   body: Schema.String,
 });
 export type AgentBoardPost = typeof AgentBoardPost.Type;
+
+export class AgentBoardError extends Schema.TaggedError<AgentBoardError>()("AgentBoardError", {
+  detail: Schema.String,
+  cause: Schema.optional(Schema.Defect()),
+}) {
+  override get message(): string {
+    return this.detail;
+  }
+}

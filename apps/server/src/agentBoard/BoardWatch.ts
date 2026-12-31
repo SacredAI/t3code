@@ -1,11 +1,9 @@
-import * as NodeOS from "node:os";
-
 import type { AgentBoardPost } from "@t3tools/contracts/agentBoard";
 import {
   CommandId,
   type EnvironmentId,
   PositiveInt,
-  ThreadId,
+  type ThreadId,
 } from "@t3tools/contracts/baseSchemas";
 import { writeFileStringAtomically } from "@t3tools/shared/atomicWrite";
 import * as Cause from "effect/Cause";
@@ -17,9 +15,6 @@ import * as Path from "effect/Path";
 import * as Queue from "effect/Queue";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
-import * as HttpClient from "effect/http/HttpClient";
-import * as HttpClientRequest from "effect/http/HttpClientRequest";
-import * as HttpClientResponse from "effect/http/HttpClientResponse";
 import * as Socket from "effect/socket/Socket";
 
 import * as ServerConfig from "../config.ts";
@@ -29,6 +24,7 @@ import * as Orchestrator from "../orchestration-v2/Orchestrator.ts";
 import * as ProjectionStore from "../orchestration-v2/ProjectionStore.ts";
 import { isTerminalRunStatus } from "../orchestration-v2/ThreadManagementService.ts";
 import { forkParked } from "../serverActivation.ts";
+import { boardFailed, boardKey, callBoard, threadBehind } from "./hubClient.ts";
 import { agentBoardHubUrl } from "./hubUrl.ts";
 
 /** A command already waiting in the thread hears of a post as we do, and must win. */
@@ -36,7 +32,6 @@ const LET_THREAD_HEAR = "5 seconds";
 /** The hub hangs up after a minute of silence. */
 const STAY_CONNECTED = "30 seconds";
 const CONNECT_AGAIN = "1 minute";
-const ANSWER_WAIT = "15 seconds";
 
 const Arrivals = Schema.Struct({
   posts: Schema.Array(
@@ -63,17 +58,6 @@ const Progress = Schema.fromJsonString(Schema.Struct({ hub: Schema.String, upto:
 const decodeProgress = Schema.decodeUnknownEffect(Progress);
 const encodeProgress = Schema.encodeSync(Progress);
 
-class BoardWatchError extends Schema.TaggedError<BoardWatchError>()("BoardWatchError", {
-  detail: Schema.String,
-  cause: Schema.optional(Schema.Defect()),
-}) {
-  override get message() {
-    return this.detail;
-  }
-}
-const failed = (detail: string) =>
-  Effect.mapError((cause: unknown) => new BoardWatchError({ detail, cause }));
-
 interface Delivery {
   readonly threadId: ThreadId;
   readonly post: AgentBoardPost;
@@ -86,12 +70,12 @@ export const deliveriesFrom = (
 ): ReadonlyArray<Delivery> =>
   posts.flatMap((post) =>
     post.reaches.flatMap(({ opens, directly }) => {
-      const [, threads, environment, thread] = URL.parse(opens)?.pathname.split("/") ?? [];
-      if (!directly || threads !== "threads" || environment !== environmentId || !thread) return [];
+      const thread = threadBehind(opens);
+      if (!directly || thread?.environmentId !== environmentId) return [];
       const person = post.person.split("@")[0]?.trim() || null;
       return [
         {
-          threadId: ThreadId.make(decodeURIComponent(thread)),
+          threadId: thread.threadId,
           post: {
             id: post.id,
             kind: post.reply_to !== null ? "reply" : post.asks ? "question" : "ping",
@@ -144,7 +128,6 @@ export const lookAtBoard = Effect.fn("BoardWatch.look")(function* <E, R>(input: 
 const watch = Effect.fn("BoardWatch.watch")(function* (hub: URL) {
   const engine = yield* Orchestrator.OrchestratorV2;
   const projections = yield* ProjectionStore.ProjectionStoreV2;
-  const http = yield* HttpClient.HttpClient;
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   const { stateDir } = yield* ServerConfig.ServerConfig;
@@ -161,13 +144,13 @@ const watch = Effect.fn("BoardWatch.watch")(function* (hub: URL) {
       (error) => error._tag === "PlatformError" && error.reason._tag === "NotFound",
       () => Effect.undefined,
     ),
-    failed(`could not read ${progressPath}`),
+    boardFailed(`could not read ${progressPath}`),
   );
   const save = (upto: number) =>
     writeFileStringAtomically({
       filePath: progressPath,
       contents: encodeProgress({ hub: hub.origin, upto }),
-    }).pipe(failed(`could not write ${progressPath}`));
+    }).pipe(boardFailed(`could not write ${progressPath}`));
 
   const isBusy = (threadId: ThreadId) =>
     projections.findThread(threadId).pipe(
@@ -180,7 +163,7 @@ const watch = Effect.fn("BoardWatch.watch")(function* (hub: URL) {
               })
               .pipe(Effect.map(({ runs }) => runs.length > 0)),
       ),
-      failed("could not read the thread a post is for"),
+      boardFailed("could not read the thread a post is for"),
     );
   const deliver = ({ threadId, post }: Delivery) =>
     engine
@@ -199,20 +182,9 @@ const watch = Effect.fn("BoardWatch.watch")(function* (hub: URL) {
       );
 
   const connected = Effect.gen(function* () {
-    const keyPath = path.join(NodeOS.homedir(), ".endla", "board", "key");
-    const key = (yield* fs
-      .readFileString(keyPath)
-      .pipe(failed("this account has no agent board key; `board` makes one"))).trim();
+    const key = yield* boardKey;
     const read = (after: number) =>
-      HttpClientRequest.post(new URL("/api/news", hub)).pipe(
-        HttpClientRequest.setHeader("x-board-key", key),
-        HttpClientRequest.bodyJsonUnsafe({ mine: true, after }),
-        http.execute,
-        Effect.flatMap(HttpClientResponse.filterStatusOk),
-        Effect.flatMap(HttpClientResponse.schemaBodyJson(Arrivals)),
-        Effect.timeout(ANSWER_WAIT),
-        failed("the hub gave no answer T3 Code understands; it needs version 20"),
-      );
+      callBoard({ hub, key, verb: "news", ask: { mine: true, after }, answer: Arrivals });
 
     // What this hub already holds was shown or missed before T3 Code listened, so it wakes nobody.
     let upto = yield* saved;
