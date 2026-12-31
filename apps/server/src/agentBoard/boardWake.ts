@@ -73,5 +73,8 @@ export const boardNotification = (
 ): OrchestrationV2Notification => ({
   source: { kind: "agent_board", postId: post.id, approved },
   outcome: "completed",
-  summary: `${KIND_LABELS[post.kind]} from ${sender(post)}: ${post.subject}`,
+  // The answered card above an approved wake already shows the post.
+  summary: approved
+    ? `Agent board post #${post.id} woke this thread`
+    : `${KIND_LABELS[post.kind]} from ${sender(post)}: ${post.subject}`,
 });
