@@ -13440,7 +13440,6 @@
   "ee277fa06d5b661e": "Partage les données des PR avec les autres environnements activés.",
   "50b9cb99643f1b8c": "Les actions peuvent utiliser des autorisations de gestion de versions plus larges que celles de l’environnement d’origine.",
   "82df9f0ab72e3080": ["Actifs : ", ["count"]],
-  "d8bb2665ca5ebee9": "Slop",
   "e74365d6a749236e": "barre latérale classique lignes de dossier multiligne branche détails pull request",
   "55be8820dd368b5b": "Masquer à nouveau",
   "6bf140af465efa9f": "Regroupe les fils en cours et en surveillance dans une section En cours. Ils reviennent en haut de la boîte de réception quand ils ont besoin de vous. La barre latérale classique n’a pas de section En cours.",
@@ -13477,5 +13476,11 @@
   "9690c2d52c75b8dc": "Laisse les invités regarder et suggérer des messages. Connectez-vous à T3 Connect pour activer.",
   "c3bfffbc4ec4132e": "Laisse les invités regarder et suggérer des messages.",
   "10fc810bc2db5c6f": [["term", "select", { "cr": "Demandes de modification dans la pile", "mr": "Merge requests dans la pile", "other": "Pull requests dans la pile" }], " : ", ["count"]],
-  "14068ea29f98b30d": [["term", "select", { "cr": "Demandes de modification", "mr": "Merge requests", "other": "Pull requests" }], " : ", ["count"]]
+  "14068ea29f98b30d": [["term", "select", { "cr": "Demandes de modification", "mr": "Merge requests", "other": "Pull requests" }], " : ", ["count"]],
+  "859221343f0df9b3": "TRÈS PRÉLIMINAIRE, ATTENTION",
+  "efd34a6dc18c92d0": "Impossible d’activer la compétence sans démarrer un nouveau tour",
+  "2182c7f2aee573b4": "Ce fournisseur ne permet pas d’envoyer des compétences dans un message de réorientation.",
+  "64bfe794bd8e034c": "Arrêter le tour et envoyer",
+  "28897dbb50d56dd9": "Garder en attente",
+  "db403fb62a8e472f": "Reconnectez-le ou choisissez un autre emplacement de transcription dans les Paramètres vocaux."
 }

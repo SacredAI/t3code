@@ -14251,7 +14251,6 @@
   "ee277fa06d5b661e": "Udostępniaj dane PR innym włączonym środowiskom.",
   "50b9cb99643f1b8c": "Akcje mogą używać szerszych uprawnień kontroli wersji niż środowisko źródłowe.",
   "82df9f0ab72e3080": ["Włączone: ", ["count"]],
-  "d8bb2665ca5ebee9": "Slop",
   "e74365d6a749236e": "nudny panel boczny foldery wiersze wielolinijkowe gałąź pull request szczegóły",
   "55be8820dd368b5b": "Ukryj ponownie",
   "6bf140af465efa9f": "Zwiń wątki robocze i monitorowane do sekcji roboczej. Wracają na górę skrzynki odbiorczej, gdy potrzebują Cię. Nudny pasek boczny nie ma sekcji roboczej.",
@@ -14288,5 +14287,11 @@
   "9690c2d52c75b8dc": "Pozwól gościom oglądać i proponować wiadomości. Zaloguj się do T3 Connect, aby włączyć.",
   "c3bfffbc4ec4132e": "Pozwól gościom oglądać i proponować wiadomości.",
   "10fc810bc2db5c6f": [["term", "select", { "cr": "Zgłoszenia zmian w stosie", "mr": "Merge requesty w stosie", "other": "Pull requesty w stosie" }], ": ", ["count"]],
-  "14068ea29f98b30d": [["term", "select", { "cr": "Zgłoszenia zmian", "mr": "Merge requesty", "other": "Pull requesty" }], ": ", ["count"]]
+  "14068ea29f98b30d": [["term", "select", { "cr": "Zgłoszenia zmian", "mr": "Merge requesty", "other": "Pull requesty" }], ": ", ["count"]],
+  "859221343f0df9b3": "BARDZO WCZESNY ETAP, OSTRZEGAMY",
+  "efd34a6dc18c92d0": "Nie można użyć umiejętności bez rozpoczęcia nowej tury",
+  "2182c7f2aee573b4": "Ten dostawca nie pozwala wysyłać umiejętności w wiadomości sterującej.",
+  "64bfe794bd8e034c": "Zatrzymaj turę i wyślij",
+  "28897dbb50d56dd9": "Zostaw w kolejce",
+  "db403fb62a8e472f": "Połącz ponownie lub wybierz inne miejsce transkrypcji w Ustawieniach głosu."
 }

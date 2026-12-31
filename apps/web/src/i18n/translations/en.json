@@ -12853,7 +12853,6 @@
   "ee277fa06d5b661e": "Share PR data with other enabled environments.",
   "50b9cb99643f1b8c": "Actions may use broader source control permissions than the original environment.",
   "82df9f0ab72e3080": [["count"], " on"],
-  "d8bb2665ca5ebee9": "Slop",
   "e74365d6a749236e": "boring sidebar folder rows multiline branch pull request details",
   "55be8820dd368b5b": "Hide again",
   "6bf140af465efa9f": "Fold working and monitoring threads into a Working section. They return to the top of the inbox when they need you. The boring sidebar has no Working section.",
@@ -12890,5 +12889,11 @@
   "9690c2d52c75b8dc": "Let guests watch and suggest messages. Sign in to T3 Connect to enable.",
   "c3bfffbc4ec4132e": "Let guests watch and suggest messages.",
   "10fc810bc2db5c6f": [["term", "select", { "cr": "Change requests in stack", "mr": "Merge requests in stack", "other": "Pull requests in stack" }], ": ", ["count"]],
-  "14068ea29f98b30d": [["term", "select", { "cr": "Change requests", "mr": "Merge requests", "other": "Pull requests" }], ": ", ["count"]]
+  "14068ea29f98b30d": [["term", "select", { "cr": "Change requests", "mr": "Merge requests", "other": "Pull requests" }], ": ", ["count"]],
+  "859221343f0df9b3": "REALLY EARLY BE WARNED",
+  "efd34a6dc18c92d0": "Skill cannot be steered without a new turn",
+  "2182c7f2aee573b4": "This provider doesn't allow sending skills in a steer.",
+  "64bfe794bd8e034c": "Stop turn and send",
+  "28897dbb50d56dd9": "Keep queued",
+  "db403fb62a8e472f": "Reconnect it, or choose another place to transcribe in Voice settings."
 }
