@@ -85,6 +85,7 @@ import {
   projectToolApprovals,
   revokeToolApprovalWrites,
 } from "@t3tools/client-runtime/state/shared-settings";
+import { AgentBoardSection } from "./components/AgentBoardSection";
 
 type SettingsPage = "threads" | "source-control" | "worktrees" | "maintenance";
 
@@ -559,6 +560,9 @@ function ServerSettingsDetail(props: { readonly page: SettingsPage }) {
                     onChange={(value) => write({ enableAgentBrowserAccess: value })}
                   />
                 </SettingsSection>
+                {projectSelected ? null : (
+                  <AgentBoardSection targets={selectedTargets} writable={writableEnvironments} />
+                )}
                 <AutoSettleSettingsRows write={write} pending={pendingWrites > 0} />
                 <SettingsSection
                   separated

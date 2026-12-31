@@ -240,6 +240,9 @@ export default mergeConfig(
         __T3CODE_BUILD_TEAMS_ALERTS_WEBHOOK_URL__: JSON.stringify(
           repoEnv.T3CODE_TEAMS_ALERTS_WEBHOOK_URL?.trim() ?? "",
         ),
+        __T3CODE_BUILD_AGENT_BOARD_HUB_URL__: JSON.stringify(
+          repoEnv.T3CODE_AGENT_BOARD_HUB_URL?.trim() ?? "",
+        ),
       },
     },
     test: {

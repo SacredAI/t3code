@@ -103,6 +103,7 @@ import {
 import { ThreadTokenUsageSnapshot } from "./providerRuntime.ts";
 
 import { OrchestrationV2UserInputQuestion } from "./userInputQuestion.ts";
+import { AgentBoardPost } from "./agentBoard.ts";
 
 export const OrchestrationV2Actor = Schema.Literals(["user", "agent", "system"]);
 export type OrchestrationV2Actor = typeof OrchestrationV2Actor.Type;
@@ -1807,6 +1808,12 @@ export const OrchestrationV2NotificationSource = kindUnionWithFallback(
       kind: Schema.Literal("system"),
       launchedThreadId: Schema.optional(ThreadId),
     }),
+    Schema.Struct({
+      kind: Schema.Literal("agent_board"),
+      postId: PositiveInt,
+      /** The user let this post wake the thread. */
+      approved: Schema.Boolean,
+    }),
   ],
   (kind) => Schema.Struct({ kind }),
   () => ({ kind: "background_task" }),
@@ -2370,6 +2377,8 @@ function turnItemSchema<T extends Schema.DateTimeUtc | Schema.DateTimeUtcFromStr
       /** The thread whose agent answered, when a person did not. */
       answeredBy: Schema.optional(OrchestrationV2ThreadReference),
       responseMode: Schema.optional(Schema.Literal("message")),
+      /** Asks whether this post may wake the thread. The answer sends the post, not the question. */
+      boardPost: Schema.optional(AgentBoardPost),
     }),
     Schema.Struct({
       ...base,
@@ -4346,6 +4355,13 @@ const OrchestrationV2InternalCommand = Schema.Union([
     threadId: ThreadId,
     /** A push may change the head. A CI rerun keeps it. */
     afterPush: Schema.optional(Schema.Literal(true)),
+  }),
+  /** Hands an agent board post to its thread, which wakes, asks the user or leaves it on the board. */
+  Schema.Struct({
+    type: Schema.Literal("thread.agent-board-post.deliver"),
+    commandId: CommandId,
+    threadId: ThreadId,
+    post: AgentBoardPost,
   }),
   Schema.Struct({
     type: Schema.Literal("thread.pull-request-watch.sync"),

@@ -277,6 +277,8 @@ export const ExecutionEnvironmentCapabilities = Schema.Struct({
   agentFeedback: Schema.optionalKey(Schema.Boolean),
   /** Signs in to Microsoft Teams and sends from there; hide its settings where absent. */
   teams: Schema.optionalKey(Schema.Boolean),
+  /** The build names an agent board hub, so its posts can wake threads here. */
+  agentBoard: Schema.optionalKey(Schema.Boolean),
   /** Honors the saved `telemetryTier` and serves `server.setTelemetryTier`. */
   telemetryTiers: Schema.optionalKey(Schema.Boolean),
   /** Answers `issues.linkedThreads`, the threads an issue is linked to. */

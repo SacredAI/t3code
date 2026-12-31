@@ -96,6 +96,7 @@ import {
   WorktreeCleanupSection,
   WorktreeLocationRow,
 } from "./WorktreeSettings.tsx";
+import { AgentBoardSection } from "./AgentBoardSection.tsx";
 
 export const SERVER_SETTINGS_TITLES: Record<ServerSettingsPage, string | Msg> = {
   threads: msg({ context: "settings page title" })`Threads`,
@@ -793,6 +794,19 @@ export function ServerSettingsScreen() {
                 )}
               </GroupedSection>
             ) : null}
+            {projectSelected
+              ? null
+              : selectedTargets
+                  .filter(
+                    ({ serverConfig }) => serverConfig.environment.capabilities.agentBoard === true,
+                  )
+                  .map((target) => (
+                    <AgentBoardSection
+                      key={`agent-board:${target.environmentId}`}
+                      environment={target}
+                      single={selectedTargets.length === 1}
+                    />
+                  ))}
             {autoSettleRef !== null ? (
               <GroupedSection separated title={m(msg("Auto-settle"))}>
                 {switchRow(

@@ -20,6 +20,7 @@ import { SUPPORTED_LOCALES } from "../../i18n/locales";
 import type { MessageResolver } from "../../i18n/messages";
 import { commandLabel } from "./KeybindingsSettings.logic";
 import type { ResolvedSettingsScope } from "./settingsScope";
+import { AGENT_BOARD_WAKE_TITLE } from "@t3tools/client-runtime/agent-board-settings";
 
 export type SettingsPath =
   | "/settings/projects"
@@ -72,6 +73,7 @@ export interface SettingsSearchItem {
   readonly releaseChannelOnly?: boolean;
   readonly secretProvidersOnly?: boolean;
   readonly teamsOnly?: boolean;
+  readonly agentBoardOnly?: boolean;
   readonly cloudOnly?: boolean;
   readonly environmentOnly?: boolean;
   readonly providerSettingsOnly?: boolean;
@@ -110,6 +112,7 @@ export interface SettingsSearchAvailability {
   readonly hasPrimaryEnvironment?: boolean;
   readonly hasSecretProvidersEnvironment?: boolean;
   readonly hasTeamsEnvironment?: boolean;
+  readonly hasAgentBoardEnvironment?: boolean;
 }
 
 export const SETTINGS_SECTION_LABELS: Readonly<Record<SettingsPath, string | Msg>> = {
@@ -881,6 +884,14 @@ const SETTINGS_ROWS = [
     ],
     desktopOnly: true,
     nonMacOnly: true,
+  },
+  {
+    id: "agent-board-wake",
+    title: AGENT_BOARD_WAKE_TITLE,
+    to: "/settings/threads",
+    scope: "environment-defaults",
+    agentBoardOnly: true,
+    searchTerms: [msg("agent board posts questions replies pings teammates start turn ask")],
   },
   {
     id: "auto-settle-inactive-threads",
@@ -2279,7 +2290,8 @@ export function filterAvailableSettingsSearchItems(
       (!item.agentFeedbackOnly || availability.hasAgentFeedbackEnvironment === true) &&
       (!item.textGeneratorsOnly || availability.hasTextGeneratorsEnvironment === true) &&
       (!item.secretProvidersOnly || availability.hasSecretProvidersEnvironment === true) &&
-      (!item.teamsOnly || availability.hasTeamsEnvironment === true),
+      (!item.teamsOnly || availability.hasTeamsEnvironment === true) &&
+      (!item.agentBoardOnly || availability.hasAgentBoardEnvironment === true),
   );
 }
 

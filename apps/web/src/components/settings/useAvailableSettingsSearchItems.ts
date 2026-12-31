@@ -75,6 +75,10 @@ export function useAvailableSettingsSearchItems() {
     ) === true;
   const hasSecretProvidersEnvironment = useHasSecretProvidersEnvironment();
   const hasTeamsEnvironment = useHasTeamsEnvironment();
+  const hasAgentBoardEnvironment =
+    environments.some(
+      (environment) => environment.serverConfig?.environment.capabilities.agentBoard === true,
+    ) === true;
   const showsHiddenSettings = useClientSettings(hiddenSettingsVisible);
   const hasThreadAutoSettlement =
     getThreadAutoSettlementSearchAvailability(environments).eligibleEnvironmentIds.length > 0;
@@ -114,5 +118,6 @@ export function useAvailableSettingsSearchItems() {
     hasPrimaryEnvironment: primaryEnvironmentId !== null,
     hasSecretProvidersEnvironment,
     hasTeamsEnvironment,
+    hasAgentBoardEnvironment,
   });
 }

@@ -4,7 +4,7 @@ import {
   type GuestShareId,
   type ProjectId,
   type GuestMessageId,
-  type NodeId,
+  NodeId,
   type ProviderSessionId,
   type ProviderThreadId,
   type RunAttemptId,
@@ -331,6 +331,14 @@ import { planThreadDeletion } from "./ThreadDeletion.ts";
 import type * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
 import * as ServerSettings from "../serverSettings.ts";
 import { explicitLimitResume, limitRecoveryCommand } from "./usageLimitRecovery.ts";
+import {
+  BOARD_WAKE_ANSWER,
+  BOARD_WAKE_LIMIT,
+  boardNotification,
+  boardQuestion,
+  boardWakeText,
+  decideBoardWake,
+} from "../agentBoard/boardWake.ts";
 
 const isMessageQuestionAnswer = Schema.is(
   Schema.Union([TrimmedNonEmptyString, Schema.NonEmptyArray(TrimmedNonEmptyString)]),
@@ -1002,6 +1010,7 @@ function commandThreadId(command: OrchestrationV2ServerCommand): ThreadId {
     case "thread.issue.link":
     case "thread.issue.unlink":
     case "thread.pull-request.watch":
+    case "thread.agent-board-post.deliver":
     case "thread.pull-request-watch.sync":
     case "thread.pull-request-watch.checks-reopen":
     case "thread.pull-request.sync":
@@ -5771,6 +5780,133 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       );
     },
   );
+
+  const dispatchAgentBoardPost = Effect.fn("orchestrationV2.dispatch.agentBoardPost")(function* (
+    command: Extract<
+      OrchestrationV2ServerCommand,
+      { readonly type: "thread.agent-board-post.deliver" }
+    >,
+    events: Ref.Ref<Array<OrchestrationV2DomainEvent>>,
+    effects: Ref.Ref<Array<PendingOrchestrationEffectV2>>,
+  ) {
+    const { threadId, post } = command;
+    const { thread, messages } = yield* projectionStore
+      .getThreadRecords(threadId, ["messages"], {
+        messageRoles: ["user"],
+        recentMessageLimit: BOARD_WAKE_LIMIT,
+      })
+      .pipe(mapDispatchError(command));
+    const { agentBoard } = yield* serverSettings.getSettings.pipe(mapDispatchError(command));
+    // A refused post stays in the board's inbox.
+    const inactive =
+      thread.deletedAt !== null ||
+      thread.archivedAt !== null ||
+      thread.settledOverride === "settled" ||
+      thread.settledAt !== null ||
+      thread.handoff?.state === "departing" ||
+      thread.handoff?.state === "departed" ||
+      thread.lineage.relationshipToParent === "subagent";
+    if (inactive || agentBoard.wake === "off") {
+      return yield* new OrchestratorDispatchError({
+        commandId: command.commandId,
+        commandType: command.type,
+        cause: inactive
+          ? "The thread is done, moved or run by another thread."
+          : "Agent board posts are set never to wake threads.",
+      });
+    }
+    const decision = decideBoardWake(post, agentBoard.wake, messages);
+    if (decision === "wake") {
+      yield* dispatchMessage(
+        {
+          type: "message.dispatch",
+          commandId: command.commandId,
+          threadId,
+          messageId: MessageId.make(`message:agent-board:${threadId}:${post.id}`),
+          text: boardWakeText(post),
+          notification: boardNotification(post, false),
+          attachments: [],
+          dispatchMode: { type: "queue_after_active" },
+          createdBy: "agent",
+          creationSource: "server",
+        },
+        events,
+        effects,
+      );
+      return;
+    }
+    const now = yield* DateTime.now;
+    const nodeId = NodeId.make(`node:agent-board:${threadId}:${post.id}`);
+    const requestId = RuntimeRequestId.make(`runtime-request:agent-board:${threadId}:${post.id}`);
+    const emitEvent = emit(events, command);
+    const base = {
+      threadId,
+      nodeId,
+      providerInstanceId: thread.providerInstanceId,
+      occurredAt: now,
+    };
+    yield* emitEvent({
+      ...base,
+      type: "node.updated",
+      payload: {
+        id: nodeId,
+        threadId,
+        runId: null,
+        parentNodeId: null,
+        rootNodeId: nodeId,
+        kind: "user_input_request",
+        status: "waiting",
+        countsForRun: false,
+        providerThreadId: null,
+        providerTurnId: null,
+        nativeItemRef: null,
+        runtimeRequestId: requestId,
+        checkpointScopeId: null,
+        startedAt: now,
+        completedAt: null,
+      },
+    });
+    yield* emitEvent({
+      ...base,
+      type: "turn-item.updated",
+      payload: {
+        id: TurnItemId.make(`turn-item:agent-board:${threadId}:${post.id}`),
+        threadId,
+        runId: null,
+        nodeId,
+        providerThreadId: null,
+        providerTurnId: null,
+        nativeItemRef: null,
+        parentItemId: null,
+        ordinal: yield* nextTurnItemOrdinal({ thread }),
+        status: "waiting",
+        title: null,
+        startedAt: now,
+        completedAt: null,
+        updatedAt: now,
+        type: "user_input_request",
+        requestId,
+        questions: [boardQuestion(post)],
+        responseMode: "message",
+        boardPost: post,
+      },
+    });
+    yield* emitEvent({
+      ...base,
+      type: "runtime-request.updated",
+      payload: {
+        id: requestId,
+        nodeId,
+        providerTurnId: null,
+        nativeRequestRef: null,
+        kind: "user_input",
+        status: "pending",
+        responseCapability: { type: "message" },
+        createdAt: now,
+        resolvedAt: null,
+      },
+    });
+  });
 
   // Deleted after the share change commits: the files of waiting messages it dismissed or dropped.
   const releaseGuestAttachments = (
@@ -14630,6 +14766,19 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         command.decision === "decline" || command.decision === "cancel"
           ? ("cancelled" as const)
           : ("completed" as const);
+      const boardPost =
+        approvalTurnItem?.type === "user_input_request" ? approvalTurnItem.boardPost : undefined;
+      if (
+        boardPost !== undefined &&
+        resolvedNodeStatus !== "cancelled" &&
+        command.createdBy !== "user"
+      ) {
+        return yield* new OrchestratorDispatchError({
+          commandId: command.commandId,
+          commandType: command.type,
+          cause: "Only the user can let an agent board post wake this thread.",
+        });
+      }
       let answerModel: ModelSelection | undefined;
       const replies: string[] = [];
       if (
@@ -14941,6 +15090,14 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           creationSource:
             command.createdBy === "user" ? (command.creationSource ?? "server") : "server",
           ...(answerModel === undefined ? {} : { modelSelection: answerModel }),
+          ...(boardPost === undefined
+            ? {}
+            : {
+                text: boardWakeText(boardPost, answers?.[BOARD_WAKE_ANSWER]),
+                notification: boardNotification(boardPost, true),
+                createdBy: "agent" as const,
+                creationSource: "server" as const,
+              }),
           dispatchMode,
         };
         yield* dispatchMessage(answer, events, effects, {
@@ -20643,6 +20800,9 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         break;
       case "thread.pull-request-watch.sync":
         yield* dispatchPullRequestWatchSync(command, events, effects);
+        break;
+      case "thread.agent-board-post.deliver":
+        yield* dispatchAgentBoardPost(command, events, effects);
         break;
       case "thread.guest-share.open":
       case "thread.guest-share.redeem":

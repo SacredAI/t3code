@@ -53,6 +53,7 @@
     "./mcp-server-form": "./src/mcpServerForm.ts",
     "./typed-text": "./src/typedText.ts",
     "./argument-rows": "./src/argumentRows.ts",
+    "./agent-board-settings": "./src/agentBoardSettings.ts",
     "./teams-settings": "./src/teamsSettings.ts",
     "./color-picker": "./src/colorPicker.ts",
     "./hex-color": "./src/hexColor.ts",

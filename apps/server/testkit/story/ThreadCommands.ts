@@ -1,3 +1,4 @@
+import type { AgentBoardPost } from "@t3tools/contracts/agentBoard";
 import {
   type CommandId,
   type MessageId,
@@ -667,10 +668,24 @@ export const Thread = {
       }),
     ),
 
+  deliverBoardPost: (threadId: ThreadId, post: AgentBoardPost): CommandBuilder => ({
+    _tag: "CommandBuilder",
+    label: `thread.agent-board-post.deliver (${post.id})`,
+    threadId,
+    build: (ctx, tid) =>
+      Effect.succeed({
+        type: "thread.agent-board-post.deliver",
+        commandId: ctx.nextCommandId("board-post"),
+        threadId: tid,
+        post,
+      }),
+  }),
+
   respond: (
     threadId: ThreadId,
     requestId: string,
     input: {
+      readonly createdBy?: "user" | "agent";
       readonly decision?: ProviderApprovalDecision;
       readonly answers?: ProviderUserInputAnswers;
       readonly feedback?: string;

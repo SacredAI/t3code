@@ -85,6 +85,7 @@ import {
 } from "./agentTools.ts";
 
 import { TeamsSettings } from "./teams.ts";
+import { AgentBoardSettings, AgentBoardWake } from "./agentBoard.ts";
 
 export const TimestampFormat = Schema.Literals(["locale", "12-hour", "24-hour"]);
 export type TimestampFormat = typeof TimestampFormat.Type;
@@ -1588,6 +1589,7 @@ export const ServerSettings = Schema.Struct({
     ),
   }).pipe(Schema.withDecodingDefault(Effect.succeed({}))),
   teams: TeamsSettings.pipe(Schema.withDecodingDefault(Effect.succeed({}))),
+  agentBoard: AgentBoardSettings.pipe(Schema.withDecodingDefault(Effect.succeed({}))),
   /** This host's telemetry choice. Set it through `server.setTelemetryTier`, which checks locks. */
   telemetryTier: SavedTelemetryTier,
   telemetryTierUpdatedAt: Schema.optionalKey(IsoDateTime),
@@ -1888,6 +1890,7 @@ const SPARSE_NESTED_SETTINGS_KEYS: ReadonlySet<string> = new Set([
   "storageCleanup",
   "agentFeedback",
   "teams",
+  "agentBoard",
   "cloudSpeechCredentials",
   "observability",
   "sourceControlWritingStyle",
@@ -2416,6 +2419,7 @@ export const ServerSettingsPatch = Schema.Struct({
       sendWithoutReview: Schema.optionalKey(Schema.Boolean),
     }),
   ),
+  agentBoard: Schema.optionalKey(Schema.Struct({ wake: AgentBoardWake })),
   telemetryTier: Schema.optionalKey(TelemetryTier),
   telemetryTierUpdatedAt: Schema.optionalKey(IsoDateTime),
   enableProviderUpdateChecks: Schema.optionalKey(Schema.Boolean),

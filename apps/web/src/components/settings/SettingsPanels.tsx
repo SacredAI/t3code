@@ -146,6 +146,7 @@ import { confirmAndInstallLocalUpdate, downloadLocalUpdate } from "../sidebar/Si
 import { useUpdateEverythingRun } from "../sidebar/updateEverythingRun";
 import { awaitsTrackSwitch, channelSwitchLabel } from "../sidebar/updateEverything.logic";
 import { isHostedByThisApp } from "../sidebar/useUpdateEverything";
+import { AgentBoardSettingsSection } from "./AgentBoardSettings";
 
 const RESPONSE_STREAMING_MODE_LABELS: Record<ResponseStreamingMode, string> = {
   turn: msg("Wait for the full response"),
@@ -2339,6 +2340,8 @@ export function ThreadsSettingsPanel() {
           }
         />
       </SettingsSection>
+
+      <AgentBoardSettingsSection />
 
       {hasServerTargets ? (
         <SettingsSection {...subsection("auto-settle")}>
