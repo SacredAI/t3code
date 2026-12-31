@@ -1,5 +1,6 @@
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import { OrchestratorMcpFailure } from "@t3tools/contracts/orchestratorMcp";
+import { isRuntimeModeAbove } from "@t3tools/contracts/providerPolicy";
 import { type TeamsChat, TeamsOutgoingMessage } from "@t3tools/contracts/teams";
 import { tagsTeamsChat } from "@t3tools/shared/teamsChats";
 import { teamsMessagePage, teamsRecipients } from "@t3tools/shared/teamsMessage";
@@ -12,6 +13,7 @@ import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
+import * as McpSchema from "effect/ai/McpSchema";
 import type * as Tool from "effect/ai/Tool";
 import * as Digest from "effect/crypto/Digest";
 import * as Base64 from "effect/encoding/Base64";
@@ -174,14 +176,30 @@ const VIDEO_SHARING =
   "Videos upload to Microsoft Teams Chat Files in your OneDrive. Anyone in your organisation with the link can view them.";
 
 /**
- * Whether a message to this chat may go out unseen. That the user asked for it is the agent's word,
- * so it only counts for a chat they tagged in this thread themselves.
+ * Whether a new message may go out unseen. Auto and Full access let the agent decide. Below them,
+ * that the user asked for it is the agent's word, so it only counts for a chat they tagged in this
+ * thread themselves.
  */
-const maySkipReview = Effect.fn("TeamsToolkit.maySkipReview")(function* (chatId: string) {
-  if (!(yield* teamsSettings).sendWithoutReview) return false;
+const maySkipReview = Effect.fn("TeamsToolkit.maySkipReview")(function* (
+  chatId: string,
+  skipReview: boolean | undefined,
+) {
+  if (skipReview === false || !(yield* teamsSettings).sendWithoutReview) return false;
+  // The mode can change while a card is open. Its answer still decides.
+  const context = Option.getOrUndefined(yield* Effect.serviceOption(McpSchema.McpRequestContext));
+  if (context?.inputResponses?.["teams-send"] !== undefined) return false;
   const caller = yield* loadCaller();
   // A link below full access can start a thread here with messages it calls the user's.
   if (caller.caller === undefined || fencingLinkOrigin(caller) !== undefined) return false;
+  const { limits, scope } = caller;
+  if (
+    limits.interactionMode !== "plan" &&
+    !isRuntimeModeAbove("auto", limits.runtimeMode) &&
+    !isRuntimeModeAbove("auto", scope.runtimeModeCeiling)
+  ) {
+    return true;
+  }
+  if (skipReview !== true) return false;
   const { messages } = yield* caller.threads
     .getThreadRecords(caller.caller.id, ["messages"], { messageRoles: ["user"] })
     .pipe(Effect.mapError(failure));
@@ -352,7 +370,7 @@ export const layer = McpToolAccess.toLayer(TeamsToolkit, {
           ...(videos.length > 0 ? { videos } : {}),
         };
         const others = chat.members.length === 1 ? "" : ` (${chat.members.length} other people)`;
-        if (needsReview || skipReview !== true || !(yield* maySkipReview(chatId))) {
+        if (needsReview || messageId !== undefined || !(yield* maySkipReview(chatId, skipReview))) {
           const digest = yield* (yield* Digest.Digest)
             .digest(
               Digest.sha256,

@@ -18,12 +18,12 @@ import { type AtomCommandResult, squashAtomCommandFailure } from "./state/runtim
 
 export const TEAMS_TITLE = msg("Microsoft Teams");
 export const TEAMS_DESCRIPTION = msg(
-  "Agents can read your chats and channels, and send messages you approve. Each message says an AI wrote it.",
+  "Agents can read your chats and channels, and send messages as you. Each message says an AI wrote it.",
 );
 
 export const TEAMS_SKIP_REVIEW_TITLE = msg("Send without review");
 export const TEAMS_SKIP_REVIEW_DESCRIPTION = msg(
-  "Tag a chat and tell the agent to just send it, and the message goes straight out. Agents ask you about any other message.",
+  "In Full access and Auto, agents can message any chat without showing you first. In other modes, tag a chat and tell the agent to just send it. You always review videos and edits.",
 );
 
 /** Whether an environment's agents can send Teams messages, so its composer offers chats to tag. */

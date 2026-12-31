@@ -3,6 +3,7 @@ import type { AuthMcpClientAccess } from "@t3tools/contracts/auth";
 import { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import type { OrchestrationV2ConversationMessage } from "@t3tools/contracts/orchestrationV2";
 import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import type { RuntimeMode } from "@t3tools/contracts/providerPolicy";
 import { teamsChatUrl } from "@t3tools/shared/teamsChats";
 import { teamsMessageBody } from "@t3tools/shared/teamsMessage";
 import * as McpProviderSessions from "@t3tools/provider-core/server/McpProviderSessions";
@@ -261,6 +262,7 @@ const call = Effect.fnUntraced(function* (
   options: {
     readonly client?: Parameters<typeof scopeOf>[0];
     readonly canAsk?: boolean;
+    readonly ceiling?: RuntimeMode | undefined;
     readonly reply?: { readonly action: string; readonly state: string };
   } = {},
 ) {
@@ -270,7 +272,10 @@ const call = Effect.fnUntraced(function* (
     Stream.unwrap,
     Stream.runCollect,
     Effect.map((chunk) => chunk.at(-1)?.result),
-    Effect.provideService(McpInvocationContext.McpInvocationContext, scopeOf(options.client)),
+    Effect.provideService(McpInvocationContext.McpInvocationContext, {
+      ...scopeOf(options.client),
+      runtimeModeCeiling: options.ceiling,
+    }),
     Effect.provideService(McpClientInput.McpClientInput, { request }),
     Effect.provideService(
       McpSchema.McpRequestContext,
@@ -634,53 +639,80 @@ it.effect("restricts reviewed pictures to this worktree and this thread's attach
   }).pipe(Effect.provide(harnessLayer(microsoft, environmentId, true)));
 });
 
+const auto = { runtimeMode: "auto" } as const;
+const edits = { runtimeMode: "auto-accept-edits" } as const;
+
 it.effect.each<{
   readonly name: string;
   readonly allowed?: boolean;
-  readonly skipReview?: boolean;
+  readonly modes?: Parameters<typeof McpToolAccessTestkit.liveThreadShell>[1];
+  readonly ceiling?: RuntimeMode;
+  readonly input?: { readonly skipReview?: boolean; readonly messageId?: string };
   readonly said?: Partial<OrchestrationV2ConversationMessage>;
+  readonly reply?: string;
   readonly sends: number;
 }>([
-  { name: "a chat the user tagged", sends: 1 },
-  { name: "the setting off", allowed: false, sends: 0 },
-  { name: "an agent the user did not tell to skip it", skipReview: false, sends: 0 },
-  { name: "a tag from another agent", said: { createdBy: "agent" }, sends: 0 },
+  { name: "Full access, with no tag", said: { text: "Tell Riley" }, input: {}, sends: 1 },
+  { name: "Auto, with no tag", modes: auto, said: { text: "Tell Riley" }, input: {}, sends: 1 },
+  { name: "Full access with the setting off", allowed: false, sends: 0 },
+  { name: "Full access when the user wants to look", input: { skipReview: false }, sends: 0 },
+  { name: "Full access for an edit", input: { skipReview: true, messageId: "r1" }, sends: 0 },
+  { name: "Full access in plan mode", modes: { interactionMode: "plan" }, input: {}, sends: 0 },
+  { name: "Full access under a lower ceiling", ceiling: "auto-accept-edits", input: {}, sends: 0 },
+  { name: "Full access after the user declined", reply: "decline", sends: 0 },
+  { name: "a lower mode, for a chat the user tagged", modes: edits, sends: 1 },
+  { name: "a lower mode, not told to skip it", modes: edits, input: {}, sends: 0 },
   {
-    name: "a tag inside a Teams forward",
+    name: "a lower mode, on a tag from another agent",
+    modes: edits,
+    said: { createdBy: "agent" },
+    sends: 0,
+  },
+  {
+    name: "a lower mode, on a tag inside a Teams forward",
+    modes: edits,
     said: { createdBy: "system", creationSource: "server" },
     sends: 0,
   },
   {
-    name: "a tag for another chat",
+    name: "a lower mode, on a tag for another chat",
+    modes: edits,
     said: { text: `[Riley](${teamsChatUrl(`${riley.id}-2`)})` },
     sends: 0,
   },
-])("without review, $name sends $sends", ({ allowed = true, skipReview = true, said, sends }) => {
-  const microsoft = makeMicrosoft();
-  return Effect.gen(function* () {
-    yield* signIn;
-    const real = yield* ThreadManagement.ThreadManagementService;
-    const message = { role: "user", createdBy: "user", text: tag, ...said };
-    const { asked } = yield* call("teams_send", {
-      chatId: riley.id,
-      message: "Hello",
-      skipReview,
-    }).pipe(
-      Effect.provideService(
-        ThreadManagement.ThreadManagementService,
-        ThreadManagement.ThreadManagementService.of({
-          ...real,
-          getThreadRecords: (() =>
-            Effect.succeed({
-              messages: [message],
-            })) as unknown as (typeof real)["getThreadRecords"],
-        }),
-      ),
-    );
-    expect(microsoft.sent).toHaveLength(sends);
-    expect(questionOf(asked) === undefined).toBe(sends === 1);
-  }).pipe(Effect.provide(harnessLayer(microsoft, environmentId, allowed)));
-});
+])(
+  "without review, $name sends $sends",
+  ({ allowed = true, modes, ceiling, input = { skipReview: true }, said, reply, sends }) => {
+    const microsoft = makeMicrosoft();
+    return Effect.gen(function* () {
+      yield* signIn;
+      const real = yield* ThreadManagement.ThreadManagementService;
+      const message = { role: "user", createdBy: "user", text: tag, ...said };
+      const { asked } = yield* call(
+        "teams_send",
+        { chatId: riley.id, message: "Hello", ...input },
+        {
+          ceiling,
+          ...(reply === undefined ? {} : { reply: { action: reply, state: "teams-send" } }),
+        },
+      ).pipe(
+        Effect.provideService(
+          ThreadManagement.ThreadManagementService,
+          ThreadManagement.ThreadManagementService.of({
+            ...real,
+            getThreadShell: (id) => Effect.succeed(McpToolAccessTestkit.liveThreadShell(id, modes)),
+            getThreadRecords: (() =>
+              Effect.succeed({
+                messages: [message],
+              })) as unknown as (typeof real)["getThreadRecords"],
+          }),
+        ),
+      );
+      expect(microsoft.sent).toHaveLength(sends);
+      expect(questionOf(asked) === undefined).toBe(sends === 1);
+    }).pipe(Effect.provide(harnessLayer(microsoft, environmentId, allowed)));
+  },
+);
 
 it.effect("asks here, then sends over the link to the machine that is signed in", () => {
   const microsoft = makeMicrosoft();

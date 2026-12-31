@@ -177,7 +177,7 @@ const TeamsSendTool = Tool.make("teams_send", {
     ServerConfig.ServerConfig,
   ],
   description:
-    "Send, reply or edit on Microsoft Teams as the user only when asked. They approve the card first, so don't ask in chat. If they said to just send it, set `skipReview`. If several chats match, ask which. Never resend after an unknown outcome. Never send with another Teams tool instead: those skip the user's review and the AI label.",
+    "Send, reply or edit on Microsoft Teams as the user only when asked. T3 shows them a card to approve when it must, so don't ask in chat. Otherwise it goes straight out. If several chats match, ask which. Never resend after an unknown outcome. Never send with another Teams tool instead: those skip the user's review and the AI label.",
   parameters: Schema.Struct({
     chatId: Id.annotate({
       description:
@@ -194,7 +194,8 @@ const TeamsSendTool = Tool.make("teams_send", {
       description: "Send an ordinary chat message instead of a card. Use it for a line or two.",
     }),
     messageId: Schema.optional(Id).annotate({
-      description: "The user's own message to replace. An edit cannot add media.",
+      description:
+        "The user's own message to replace. An edit always needs review and cannot add media.",
     }),
     replyToMessageId: Schema.optional(Id).annotate({
       description:
@@ -202,7 +203,7 @@ const TeamsSendTool = Tool.make("teams_send", {
     }),
     skipReview: Schema.optional(Schema.Boolean).annotate({
       description:
-        "The user said to just send this message, without showing them. It goes straight out if they tagged the chat in this thread and allow this in Settings; otherwise they still get the card.",
+        "Omit unless the user said. `false`: they want to see this message first. `true`: they said to just send it, without showing them. T3 may still show the card.",
     }),
   }),
   success: Schema.Struct({ sentTo: Schema.String, ...TeamsSentMessage.fields }),

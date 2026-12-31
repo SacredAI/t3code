@@ -6,7 +6,8 @@ such as "what did I miss in Teams today?".
 ## Send
 
 The agent finds the chat and shows you the message, its pictures and everyone who gets it. It's sent
-once you approve. Every message says an AI wrote it and that replies come to you.
+once you approve, unless you [skip the review](#skip-the-review). Every message says an AI wrote it
+and that replies come to you.
 
 When you set **Send from**, Codex uses T3 Code's Teams tools for both reading and sending.
 Setting it to **Off** restores your usual Codex connector settings. Changes apply on the next turn.
@@ -35,11 +36,18 @@ to Teams again to grant `Files.ReadWrite`.
 ### Skip the review
 
 Turn on **Send without review** in **Settings → Microsoft Teams** (or **Settings → Tools → Microsoft
-Teams** on mobile). Then tag a chat with `@` and tell the agent to just send it: "tell @Riley the
-build is fixed, just send it". That message goes straight out.
+Teams** on mobile). It's off by default. The thread's mode then decides:
 
-T3 Code checks that you tagged the chat in that thread. You still approve the message if you didn't,
-or if you didn't ask to skip it.
+| Mode                                  | What goes straight out                                                          |
+| ------------------------------------- | ------------------------------------------------------------------------------- |
+| **Full access**, **Auto**             | New messages and replies to any chat, group chats included                      |
+| **Supervised**, **Auto-accept edits** | Only to a chat you tagged with `@` in that thread, when you say to just send it |
+
+Full access is the default mode, and a message can't be taken back. This also covers threads you
+aren't watching, such as scheduled tasks. To see a message first, say so: "show me before you send".
+
+You always review edits and videos. Below Full access, you also review pictures. A thread in plan
+mode follows the second row.
 
 ## Read
 
