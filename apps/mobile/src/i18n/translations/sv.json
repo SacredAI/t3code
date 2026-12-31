@@ -2324,7 +2324,7 @@
   "d373676784a91203": "stängd",
   "24b2406e0c651daa": "mergad",
   "4dd0ee6dfdf759be": "Byt modell",
-  "d081e3732b61a373": "Lägg till en nyckel eller ett lösenord, hålls utanför chatten",
+  "d081e3732b61a373": "Lägg till en nyckel eller ett lösenord som hålls utanför chatten",
   "7622fc5f36567f48": "Ställ en sidofråga i en ny sidochatt",
   "fc03ea4f0b8998b7": "Samma som /side",
   "18617c48ad63b6fb": "Forka från det senaste svaret",
@@ -8419,5 +8419,15 @@
   "efd34a6dc18c92d0": "Färdigheten kan bara aktiveras i en ny tur",
   "2182c7f2aee573b4": "Den här leverantören tillåter inte att du skickar färdigheter vid omstyrning.",
   "64bfe794bd8e034c": "Stoppa turen och skicka",
-  "28897dbb50d56dd9": "Behåll i kön"
+  "28897dbb50d56dd9": "Behåll i kön",
+  "eab743bce3abce63": "Utkastet sparades inte",
+  "51fb5f1190876502": "Lagringsutrymmet kan vara fullt. Kopiera din text innan du stänger T3 Code.",
+  "259f1df0939b5082": "Uppgiften hade redan skickats.",
+  "b13c63b71d95f74c": "Spara eller avbryt den aktuella redigeringen för att redigera ett annat meddelande",
+  "22ff9f071eaa84b1": "Den här tråden väntar på ett godkännande eller svar på en fråga. Svara innan du markerar den som klar.",
+  "5513b9b073717b6a": "Den här tråden körs fortfarande. Stoppa den innan du markerar den som klar.",
+  "df01d5f7dda1f185": "Den här tråden har ett köat meddelande. Skicka det eller ta bort det från kön innan du markerar den som klar.",
+  "82339f75928d3421": "Den här tråden kör fortfarande bakgrundsagenter eller kommandon, och att markera den som klar skulle avsluta dem. Vänta tills de är klara, öppna tråden för att stoppa dem eller snooza den i stället.",
+  "5fb7334533a92221": "Filen är för stor. Prova med en mindre fil.",
+  "34a48077ac17fa02": "Det finns inte tillräckligt med diskutrymme. Frigör utrymme på servern och försök igen."
 }

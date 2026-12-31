@@ -9297,5 +9297,15 @@
   "efd34a6dc18c92d0": "Nie można użyć umiejętności bez rozpoczęcia nowej tury",
   "2182c7f2aee573b4": "Ten dostawca nie pozwala wysyłać umiejętności w wiadomości sterującej.",
   "64bfe794bd8e034c": "Zatrzymaj turę i wyślij",
-  "28897dbb50d56dd9": "Zostaw w kolejce"
+  "28897dbb50d56dd9": "Zostaw w kolejce",
+  "eab743bce3abce63": "Nie zapisano szkicu",
+  "51fb5f1190876502": "Pamięć może być pełna. Skopiuj tekst, zanim zamkniesz T3 Code.",
+  "259f1df0939b5082": "Zadanie zostało już wcześniej wysłane.",
+  "b13c63b71d95f74c": "Zapisz lub anuluj bieżącą edycję, aby edytować inną wiadomość",
+  "22ff9f071eaa84b1": "Ten wątek czeka na zatwierdzenie lub odpowiedź na pytanie. Odpowiedz przed jego dokończeniem.",
+  "5513b9b073717b6a": "Ten wątek nadal działa. Zatrzymaj go przed jego dokończeniem.",
+  "df01d5f7dda1f185": "Ten wątek ma wiadomość w kolejce. Wyślij ją lub usuń z kolejki przed jego dokończeniem.",
+  "82339f75928d3421": "Ten wątek nadal uruchamia agentów lub polecenia w tle, a jego dokończenie je zakończy. Poczekaj na ich zakończenie, otwórz wątek, aby je zatrzymać, lub zamiast tego go uśpij.",
+  "5fb7334533a92221": "Plik jest za duży. Spróbuj użyć mniejszego pliku.",
+  "34a48077ac17fa02": "Za mało miejsca na dysku. Zwolnij miejsce na serwerze i spróbuj ponownie."
 }

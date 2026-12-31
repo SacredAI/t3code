@@ -8617,5 +8617,15 @@
   "efd34a6dc18c92d0": "Não é possível ativar a habilidade sem iniciar um novo turno",
   "2182c7f2aee573b4": "Este provedor não permite enviar habilidades em uma mensagem de direcionamento.",
   "64bfe794bd8e034c": "Parar turno e enviar",
-  "28897dbb50d56dd9": "Manter na fila"
+  "28897dbb50d56dd9": "Manter na fila",
+  "eab743bce3abce63": "Rascunho não salvo",
+  "51fb5f1190876502": "O armazenamento pode estar cheio. Copie seu texto antes de fechar o T3 Code.",
+  "259f1df0939b5082": "A tarefa já tinha sido enviada.",
+  "b13c63b71d95f74c": "Salve ou cancele a edição atual para editar outra mensagem",
+  "22ff9f071eaa84b1": "Esta thread está aguardando uma aprovação ou resposta a uma pergunta. Responda antes de concluí-la.",
+  "5513b9b073717b6a": "Esta thread ainda está em execução. Pare-a antes de concluí-la.",
+  "df01d5f7dda1f185": "Esta thread tem uma mensagem na fila. Envie-a ou remova-a da fila antes de concluí-la.",
+  "82339f75928d3421": "Esta thread ainda está executando agentes ou comandos em segundo plano, e concluí-la os encerraria. Aguarde a conclusão, abra a thread para pará-los ou adie-a.",
+  "5fb7334533a92221": "Arquivo muito grande. Tente usar um arquivo menor.",
+  "34a48077ac17fa02": "Espaço em disco insuficiente. Libere espaço no servidor e tente novamente."
 }

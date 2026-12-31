@@ -8673,5 +8673,15 @@
   "efd34a6dc18c92d0": "Impossible d’activer la compétence sans démarrer un nouveau tour",
   "2182c7f2aee573b4": "Ce fournisseur ne permet pas d’envoyer des compétences dans un message de réorientation.",
   "64bfe794bd8e034c": "Arrêter le tour et envoyer",
-  "28897dbb50d56dd9": "Garder en attente"
+  "28897dbb50d56dd9": "Garder en attente",
+  "eab743bce3abce63": "Brouillon non enregistré",
+  "51fb5f1190876502": "Le stockage est peut-être plein. Copiez votre texte avant de fermer T3 Code.",
+  "259f1df0939b5082": "La tâche avait déjà été envoyée.",
+  "b13c63b71d95f74c": "Enregistrez ou annulez la modification en cours pour modifier un autre message",
+  "22ff9f071eaa84b1": "Ce fil attend une approbation ou une question. Répondez-y avant de le clore.",
+  "5513b9b073717b6a": "Ce fil est encore en cours d’exécution. Arrêtez-le avant de le clore.",
+  "df01d5f7dda1f185": "Ce fil a un message en file d’attente. Envoyez-le ou retirez-le de la file d’attente avant de le clore.",
+  "82339f75928d3421": "Ce fil exécute encore des agents ou des commandes en arrière-plan, et le clore y mettrait fin. Attendez qu’ils se terminent, ouvrez le fil pour les arrêter ou reportez-le plutôt.",
+  "5fb7334533a92221": "Fichier trop volumineux. Essayez un fichier plus petit.",
+  "34a48077ac17fa02": "Espace disque insuffisant. Libérez de l’espace sur le serveur et réessayez."
 }

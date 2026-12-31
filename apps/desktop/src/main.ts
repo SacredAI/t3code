@@ -6,7 +6,6 @@ for (const stream of [process.stdout, process.stderr]) {
 }
 
 import * as NodeHttpClient from "@effect/platform-node/NodeHttpClient";
-import * as NodeRuntime from "@effect/platform-node/NodeRuntime";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 // oxlint-disable-next-line effecttsgo/node-builtin-import -- Version output must flush before Electron exits, without acquiring the runtime.
@@ -21,7 +20,6 @@ import * as Electron from "electron";
 
 import * as NetService from "@t3tools/shared/Net";
 import * as HostProcess from "@t3tools/shared/HostProcess";
-import { layerWindowsRegistry } from "@t3tools/shared/managedPolicyFile";
 import { WindowsPathRegistry, makeWindowsPathReader } from "@t3tools/shared/shell";
 
 import * as DesktopIpc from "./ipc/DesktopIpc.ts";
@@ -141,7 +139,7 @@ const layerDesktopSshEnvironment = Layer.unwrap(
 );
 
 const layerElectronShell = ElectronShell.layer.pipe(
-  Layer.provideMerge(layerWindowsRegistry(() => import("ffi-rs"))),
+  Layer.provideMerge(DesktopManagedPolicy.layerRegistry),
   Layer.provide(DesktopClientSettings.layer),
   Layer.provide(ElectronDialog.layer),
 );
@@ -233,9 +231,12 @@ const layerDesktopWslEnvironment = DesktopWslEnvironment.layer.pipe(
   ),
 );
 
+const desktopMain = DesktopLifecycle.makeRunMain();
+const layerDesktopLifecycle = DesktopLifecycle.layer(desktopMain.takeOverSignals);
+
 const layerDesktopBackend = DesktopBackendPool.layer.pipe(
   // The same layer as the application's, so both share one quit state.
-  Layer.provide(DesktopLifecycle.layer),
+  Layer.provide(layerDesktopLifecycle),
   Layer.provideMerge(DesktopAppIdentity.layer),
   Layer.provideMerge(DesktopBackendConfiguration.layer),
   Layer.provideMerge(layerDesktopWslEnvironment),
@@ -256,7 +257,7 @@ const layerDesktopLocalEnvironmentAuth = DesktopLocalEnvironmentAuth.layer.pipe(
 );
 
 const layerDesktopApplication = Layer.mergeAll(
-  DesktopLifecycle.layer,
+  layerDesktopLifecycle,
   layerDesktopAppActivation,
   DesktopWebLinks.layer,
   DesktopThreadNotifications.layer,
@@ -316,4 +317,4 @@ const layerDesktopRuntime = layerDesktopClerk.pipe(
   Layer.provideMerge(DesktopPreReadyPlatform.layer),
 );
 
-DesktopApp.program.pipe(Effect.provide(layerDesktopRuntime), NodeRuntime.runMain);
+DesktopApp.program.pipe(Effect.provide(layerDesktopRuntime), desktopMain.runMain);

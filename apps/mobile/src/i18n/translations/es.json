@@ -8653,5 +8653,15 @@
   "efd34a6dc18c92d0": "No se puede activar la habilidad sin iniciar un turno nuevo",
   "2182c7f2aee573b4": "Este proveedor no permite enviar habilidades en un mensaje de redirección.",
   "64bfe794bd8e034c": "Detener turno y enviar",
-  "28897dbb50d56dd9": "Mantener en cola"
+  "28897dbb50d56dd9": "Mantener en cola",
+  "eab743bce3abce63": "Borrador no guardado",
+  "51fb5f1190876502": "Es posible que el almacenamiento esté lleno. Copia tu texto antes de cerrar T3 Code.",
+  "259f1df0939b5082": "La tarea ya se había enviado.",
+  "b13c63b71d95f74c": "Guarda o cancela la edición actual para editar otro mensaje",
+  "22ff9f071eaa84b1": "Este hilo está esperando una aprobación o pregunta. Respóndela antes de resolverlo.",
+  "5513b9b073717b6a": "Este hilo sigue ejecutándose. Detenlo antes de resolverlo.",
+  "df01d5f7dda1f185": "Este hilo tiene un mensaje en cola. Envíalo o quítalo de la cola antes de resolverlo.",
+  "82339f75928d3421": "Este hilo sigue ejecutando agentes o comandos en segundo plano, y resolverlo los detendría. Espera a que terminen, abre el hilo para detenerlos o posponlo en su lugar.",
+  "5fb7334533a92221": "El archivo es demasiado grande. Prueba con uno más pequeño.",
+  "34a48077ac17fa02": "No hay suficiente espacio en disco. Libera espacio en el servidor y vuelve a intentarlo."
 }

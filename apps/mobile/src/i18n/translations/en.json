@@ -8167,5 +8167,15 @@
   "efd34a6dc18c92d0": "Skill cannot be steered without a new turn",
   "2182c7f2aee573b4": "This provider doesn't allow sending skills in a steer.",
   "64bfe794bd8e034c": "Stop turn and send",
-  "28897dbb50d56dd9": "Keep queued"
+  "28897dbb50d56dd9": "Keep queued",
+  "eab743bce3abce63": "Draft not saved",
+  "51fb5f1190876502": "Storage may be full. Copy your text before you close T3 Code.",
+  "259f1df0939b5082": "The task had already been sent.",
+  "b13c63b71d95f74c": "Save or cancel the current edit to edit another message",
+  "22ff9f071eaa84b1": "This thread is waiting on an approval or question. Answer it before settling.",
+  "5513b9b073717b6a": "This thread is still running. Stop it before settling.",
+  "df01d5f7dda1f185": "This thread has a queued message. Send it or remove it from the queue before settling.",
+  "82339f75928d3421": "This thread is still running background agents or commands, and settling would end them. Wait for them to finish, open the thread to stop them, or snooze it instead.",
+  "5fb7334533a92221": "File too large. Try a smaller file.",
+  "34a48077ac17fa02": "Not enough disk space. Free up space on the server and retry."
 }
