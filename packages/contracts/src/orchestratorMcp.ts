@@ -31,7 +31,7 @@ import {
 } from "./scheduledTask.ts";
 import { ProviderInteractionMode, ProviderRequestKind, RuntimeMode } from "./providerPolicy.ts";
 import { PullRequestState } from "./pullRequest.ts";
-import { HostPressureLevel } from "./resourceTelemetry.ts";
+import { HostPressureKind, HostPressureLevel } from "./resourceTelemetry.ts";
 import {
   ThreadLinkedPullRequest,
   ThreadPullRequestKey,
@@ -815,6 +815,8 @@ export const OrchestratorMcpThreadWaitResult = Schema.Struct({
   resultRun: Schema.optional(Schema.Struct({ runId: RunId, status: OrchestrationV2RunStatus })),
   /** What the run returned against the `outputSchema` it was sent with. Absent until submitted. */
   output: Schema.optional(Schema.Json),
+  /** The failed run's failure code. Only for linked environments, and missing from older peers. */
+  failureCode: Schema.optional(Schema.String),
 });
 export type OrchestratorMcpThreadWaitResult = typeof OrchestratorMcpThreadWaitResult.Type;
 
@@ -1009,6 +1011,36 @@ export const OrchestratorMcpThreadImportResult = Schema.Struct({
 });
 export type OrchestratorMcpThreadImportResult = typeof OrchestratorMcpThreadImportResult.Type;
 
+/** A thread whose `delegatedFrom` names `parentThreadId`. */
+export const OrchestratorMcpDelegationClaim = Schema.Struct({
+  threadId: ThreadId,
+  parentThreadId: ThreadId,
+});
+export type OrchestratorMcpDelegationClaim = typeof OrchestratorMcpDelegationClaim.Type;
+
+export const MAX_DELEGATION_CLAIMS_RELEASED = 100;
+
+export const OrchestratorMcpDelegationClaimsInput = Schema.Struct({
+  /** Not `environmentId`: forwarding strips that one. */
+  parentEnvironmentId: EnvironmentId,
+  /** Claims to release. Omitted, the call lists them. */
+  release: Schema.optional(
+    Schema.Array(OrchestratorMcpDelegationClaim).check(
+      Schema.isMaxLength(MAX_DELEGATION_CLAIMS_RELEASED),
+    ),
+  ),
+});
+export type OrchestratorMcpDelegationClaimsInput = typeof OrchestratorMcpDelegationClaimsInput.Type;
+
+export const OrchestratorMcpDelegationClaimsResult = Schema.Struct({
+  /** The claims listed, or those released. */
+  claims: Schema.Array(OrchestratorMcpDelegationClaim),
+  /** Listed claims of threads too new to release. */
+  recentClaims: Schema.Array(OrchestratorMcpDelegationClaim),
+});
+export type OrchestratorMcpDelegationClaimsResult =
+  typeof OrchestratorMcpDelegationClaimsResult.Type;
+
 export const OrchestratorMcpThreadHandoffInput = Schema.Struct({
   environmentId: Schema.optional(
     EnvironmentId.annotate({
@@ -1038,16 +1070,19 @@ export const OrchestratorMcpThreadHandoffResult = Schema.Struct({
 });
 export type OrchestratorMcpThreadHandoffResult = typeof OrchestratorMcpThreadHandoffResult.Type;
 
+const MachinePressureLevel = Schema.Literals([...HostPressureLevel.literals, "unknown"]);
 export const OrchestratorMcpMachine = Schema.Struct({
   pressure: Schema.Struct({
-    memory: HostPressureLevel,
-    cpu: HostPressureLevel,
-    io: HostPressureLevel,
-    disk: HostPressureLevel,
+    memory: MachinePressureLevel,
+    cpu: MachinePressureLevel,
+    io: MachinePressureLevel,
+    disk: MachinePressureLevel,
   }).annotate({
     description:
-      "Whether work here is stalling, by cause. `none` is fine even when busy; `elevated` slows agents; `severe` stalls or fails them.",
+      "Whether work here is stalling, by cause. `none` is fine even when busy; `elevated` slows agents; `severe` stalls or fails them; `unknown` is not measured there, so go by the numbers.",
   }),
+  /** Only between servers: an older one rejects `unknown`, so a link gets `none` and this. */
+  unmeasuredPressure: Schema.optionalKey(Schema.Array(HostPressureKind)),
   cpuCount: Schema.Number,
   cpuUsedPercent: Schema.NullOr(Schema.Number),
   memoryAvailableGb: Schema.Number,
@@ -1068,6 +1103,19 @@ export const OrchestratorMcpMachine = Schema.Struct({
   ),
 });
 export type OrchestratorMcpMachine = typeof OrchestratorMcpMachine.Type;
+
+export const orchestratorMcpMachineForAgent = ({
+  pressure,
+  unmeasuredPressure = [],
+  ...machine
+}: OrchestratorMcpMachine) => {
+  const level = (kind: HostPressureKind) =>
+    unmeasuredPressure.includes(kind) ? ("unknown" as const) : pressure[kind];
+  return {
+    ...machine,
+    pressure: { memory: level("memory"), cpu: level("cpu"), io: level("io"), disk: level("disk") },
+  };
+};
 
 export const OrchestratorMcpEnvironmentLink = Schema.Struct({
   environmentId: EnvironmentId,

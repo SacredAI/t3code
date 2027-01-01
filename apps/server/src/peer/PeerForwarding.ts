@@ -3,6 +3,7 @@ import {
   OrchestratorMcpFailure,
   OrchestratorMcpEnvironmentTarget,
   OrchestratorMcpMachine,
+  orchestratorMcpMachineForAgent,
   OrchestratorMcpThreadInterruptInput,
   OrchestratorMcpThreadInterruptResult,
   OrchestratorMcpThreadReadInput,
@@ -335,7 +336,8 @@ const make = Effect.gen(function* () {
       }),
       Effect.match({
         onFailure: (failure) => ({ lastError: failure.message }),
-        onSuccess: ({ machine }) => (machine === undefined ? {} : { machine }),
+        onSuccess: ({ machine }) =>
+          machine === undefined ? {} : { machine: orchestratorMcpMachineForAgent(machine) },
       }),
     );
 

@@ -23,6 +23,7 @@ export const bundleAnnotationOverlay = async () => {
           alias: {
             electron: guest,
             "./PageWorldBridge.ts": guest,
+            "./RecordingCursor.ts": guest,
             "./AnnotationStyles.generated.ts": guest,
           },
         },

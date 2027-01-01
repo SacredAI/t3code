@@ -25,8 +25,8 @@ const receive = (channel: string, ...args: ReadonlyArray<unknown>) => {
 };
 
 /**
- * This module stands in for Electron, PageWorldBridge.ts and AnnotationStyles.generated.ts where a
- * server runs PickPreload.ts in a page it streams (see apps/server/scripts/annotationOverlay.ts).
+ * This module supplies the desktop imports of PickPreload.ts in a page the server streams
+ * (see apps/server/scripts/annotationOverlay.ts).
  * Only what the person submits, or Esc, concerns the server; the rest reports to a desktop window.
  */
 export const ipcRenderer = {
@@ -43,6 +43,10 @@ export const ipcRenderer = {
   },
   sendToHost: () => {},
 };
+
+export function installRecordingCursor(): never {
+  throw new Error("The server draws the recording cursor in its encoder.");
+}
 
 /** The page's own world is out of reach from here, so the server asks it about the element. */
 export const pageWorld = {

@@ -449,7 +449,11 @@ const layerBoxMachine = Layer.succeed(HostResources.HostResources, {
     diskFreeBytes: 500e9,
     diskTotalBytes: 1000e9,
   }),
-  readPressure: Effect.succeed({ ...CALM_HOST_PRESSURE, disk: "elevated" as const }),
+  readPressure: Effect.succeed({
+    ...CALM_HOST_PRESSURE,
+    disk: "elevated" as const,
+    unmeasured: ["io"] as const,
+  }),
   pressure: Stream.empty,
 });
 
@@ -705,7 +709,7 @@ it.effect("an agent here works on a linked environment's threads within its own 
             access: "auto",
             lastError: null,
             machine: {
-              pressure: { memory: "none", cpu: "none", io: "none", disk: "elevated" },
+              pressure: { memory: "none", cpu: "none", io: "unknown", disk: "elevated" },
               cpuCount: 12,
               cpuUsedPercent: 25,
               memoryAvailableGb: 16,
@@ -946,7 +950,20 @@ it.effect("launches in a linked environment with the caller's modes, retry-safe"
           ...args,
         });
 
-      const first = yield* launch("thread:laptop-plan");
+      // Only this server's own services may name a parent or a workflow run there.
+      const first = yield* launch("thread:laptop-plan", {
+        delegatedFrom: {
+          environmentId: laptop.environmentId,
+          threadId: "thread:laptop-plan",
+          title: "Laptop thread",
+        },
+        workflowRun: {
+          environmentId: laptop.environmentId,
+          runId: "run",
+          workflow: "fix",
+          step: "write",
+        },
+      });
       expect(first.isError).toBe(false);
       expect(first.structuredContent).toMatchObject({
         projectId: boxProject,
@@ -957,6 +974,8 @@ it.effect("launches in a linked environment with the caller's modes, retry-safe"
       // The thread there runs with the caller's own modes here, below the
       // link's full access, and a retry asks for the same thread.
       expect(launched).toMatchObject({ runtimeMode: "full-access", interactionMode: "plan" });
+      expect(launched?.delegatedFrom).toBeUndefined();
+      expect(launched?.workflowRun).toBeUndefined();
       expect(relaunched?.threadId).toBe(launched?.threadId);
       expect(retried.structuredContent).toEqual(first.structuredContent);
       expect(first.structuredContent).not.toHaveProperty("next");

@@ -8661,5 +8661,8 @@
   "df01d5f7dda1f185": "Este hilo tiene un mensaje en cola. Envíalo o quítalo de la cola antes de resolverlo.",
   "82339f75928d3421": "Este hilo sigue ejecutando agentes o comandos en segundo plano, y resolverlo los detendría. Espera a que terminen, abre el hilo para detenerlos o posponlo en su lugar.",
   "5fb7334533a92221": "El archivo es demasiado grande. Prueba con uno más pequeño.",
-  "34a48077ac17fa02": "No hay suficiente espacio en disco. Libera espacio en el servidor y vuelve a intentarlo."
+  "34a48077ac17fa02": "No hay suficiente espacio en disco. Libera espacio en el servidor y vuelve a intentarlo.",
+  "08ee131f304c3cfa": "Commit",
+  "3ec291a05872d6fc": "Retener los avisos del teléfono mientras estás en el ordenador",
+  "cfeaffbcbdad649a": "Un turno terminado espera hasta dos minutos y, si lo lees antes, no se envía el aviso. Las aprobaciones, preguntas y fallos avisan al instante."
 }

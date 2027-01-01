@@ -9305,5 +9305,8 @@
   "df01d5f7dda1f185": "Ten wątek ma wiadomość w kolejce. Wyślij ją lub usuń z kolejki przed jego dokończeniem.",
   "82339f75928d3421": "Ten wątek nadal uruchamia agentów lub polecenia w tle, a jego dokończenie je zakończy. Poczekaj na ich zakończenie, otwórz wątek, aby je zatrzymać, lub zamiast tego go uśpij.",
   "5fb7334533a92221": "Plik jest za duży. Spróbuj użyć mniejszego pliku.",
-  "34a48077ac17fa02": "Za mało miejsca na dysku. Zwolnij miejsce na serwerze i spróbuj ponownie."
+  "34a48077ac17fa02": "Za mało miejsca na dysku. Zwolnij miejsce na serwerze i spróbuj ponownie.",
+  "08ee131f304c3cfa": "Commit",
+  "3ec291a05872d6fc": "Wstrzymuj alerty na telefonie, gdy jesteś przy komputerze",
+  "cfeaffbcbdad649a": "Zakończona tura czeka do dwóch minut, a przeczytanie jej wcześniej anuluje alert. Zatwierdzenia, pytania i niepowodzenia alarmują od razu."
 }

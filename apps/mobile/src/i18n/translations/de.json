@@ -8821,5 +8821,8 @@
   "df01d5f7dda1f185": "Dieser Thread hat eine eingereihte Nachricht. Sende sie oder entferne sie aus der Warteschlange, bevor du ihn erledigst.",
   "82339f75928d3421": "In diesem Thread laufen noch Hintergrund-Agenten oder -Befehle, und das Erledigen würde sie beenden. Warte, bis sie fertig sind, öffne den Thread, um sie zu stoppen, oder stelle ihn stattdessen zurück.",
   "5fb7334533a92221": "Datei zu groß. Versuche es mit einer kleineren Datei.",
-  "34a48077ac17fa02": "Nicht genug Speicherplatz. Gib auf dem Server Speicherplatz frei und versuche es erneut."
+  "34a48077ac17fa02": "Nicht genug Speicherplatz. Gib auf dem Server Speicherplatz frei und versuche es erneut.",
+  "08ee131f304c3cfa": "Commit",
+  "3ec291a05872d6fc": "Handy-Benachrichtigungen zurückhalten, solange du am Computer bist",
+  "cfeaffbcbdad649a": "Ein fertiger Durchlauf wartet bis zu zwei Minuten. Liest du ihn vorher, entfällt die Benachrichtigung. Genehmigungen, Fragen und Fehler melden sich sofort."
 }

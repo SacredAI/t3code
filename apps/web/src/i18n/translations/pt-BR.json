@@ -13401,5 +13401,8 @@
   "22ff9f071eaa84b1": "Esta thread está aguardando uma aprovação ou resposta a uma pergunta. Responda antes de concluí-la.",
   "5513b9b073717b6a": "Esta thread ainda está em execução. Pare-a antes de concluí-la.",
   "df01d5f7dda1f185": "Esta thread tem uma mensagem na fila. Envie-a ou remova-a da fila antes de concluí-la.",
-  "82339f75928d3421": "Esta thread ainda está executando agentes ou comandos em segundo plano, e concluí-la os encerraria. Aguarde a conclusão, abra a thread para pará-los ou adie-a."
+  "82339f75928d3421": "Esta thread ainda está executando agentes ou comandos em segundo plano, e concluí-la os encerraria. Aguarde a conclusão, abra a thread para pará-los ou adie-a.",
+  "3ec291a05872d6fc": "Segurar os alertas do celular enquanto você está no computador",
+  "cfeaffbcbdad649a": "Um turno concluído espera até dois minutos, e ler antes disso cancela o alerta. Aprovações, perguntas e falhas alertam na hora.",
+  "9323375520089c56": "celular móvel push notificação atraso silêncio silenciar lido ativo mesa ausente"
 }

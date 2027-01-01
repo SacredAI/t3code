@@ -41,11 +41,7 @@ import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "../ui/collaps
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { UsageAccessDialog } from "../usage/UsageAccessDialog";
 import { AccountChip, accountInitials } from "../usage/UsageLimitsPooled";
-import {
-  readUsagePagePreferences,
-  saveUsagePagePreferences,
-  type UsagePagePreferences,
-} from "../usage/usagePagePreferences";
+import { saveUsagePagePreferences, type UsagePagePreferences } from "../usage/usagePagePreferences";
 import { formatContextWindowCompactionMessage } from "./compaction.logic";
 import { ProviderInstanceIcon } from "./ProviderInstanceIcon";
 import { ThreadDetailsControl } from "./ThreadDetailsControl";
@@ -87,7 +83,7 @@ function limitTone(left: number, ahead: boolean): UsageTone {
 }
 
 function selectUsageTab(metric: UsagePagePreferences["metric"]) {
-  saveUsagePagePreferences({ ...readUsagePagePreferences(), metric });
+  saveUsagePagePreferences({ metric });
 }
 
 export function ThreadDetailsUsage({

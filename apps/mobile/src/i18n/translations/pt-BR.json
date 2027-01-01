@@ -8625,5 +8625,8 @@
   "df01d5f7dda1f185": "Esta thread tem uma mensagem na fila. Envie-a ou remova-a da fila antes de concluí-la.",
   "82339f75928d3421": "Esta thread ainda está executando agentes ou comandos em segundo plano, e concluí-la os encerraria. Aguarde a conclusão, abra a thread para pará-los ou adie-a.",
   "5fb7334533a92221": "Arquivo muito grande. Tente usar um arquivo menor.",
-  "34a48077ac17fa02": "Espaço em disco insuficiente. Libere espaço no servidor e tente novamente."
+  "34a48077ac17fa02": "Espaço em disco insuficiente. Libere espaço no servidor e tente novamente.",
+  "08ee131f304c3cfa": "Commit",
+  "3ec291a05872d6fc": "Segurar os alertas do celular enquanto você está no computador",
+  "cfeaffbcbdad649a": "Um turno concluído espera até dois minutos, e ler antes disso cancela o alerta. Aprovações, perguntas e falhas alertam na hora."
 }

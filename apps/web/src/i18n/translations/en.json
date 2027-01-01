@@ -12913,5 +12913,8 @@
   "22ff9f071eaa84b1": "This thread is waiting on an approval or question. Answer it before settling.",
   "5513b9b073717b6a": "This thread is still running. Stop it before settling.",
   "df01d5f7dda1f185": "This thread has a queued message. Send it or remove it from the queue before settling.",
-  "82339f75928d3421": "This thread is still running background agents or commands, and settling would end them. Wait for them to finish, open the thread to stop them, or snooze it instead."
+  "82339f75928d3421": "This thread is still running background agents or commands, and settling would end them. Wait for them to finish, open the thread to stop them, or snooze it instead.",
+  "3ec291a05872d6fc": "Hold phone alerts while you're at your computer",
+  "cfeaffbcbdad649a": "A finished turn waits up to two minutes, and reading it first skips the alert. Approvals, questions and failures alert right away.",
+  "9323375520089c56": "mobile push notification delay quiet mute read active desk away"
 }

@@ -8175,5 +8175,8 @@
   "df01d5f7dda1f185": "This thread has a queued message. Send it or remove it from the queue before settling.",
   "82339f75928d3421": "This thread is still running background agents or commands, and settling would end them. Wait for them to finish, open the thread to stop them, or snooze it instead.",
   "5fb7334533a92221": "File too large. Try a smaller file.",
-  "34a48077ac17fa02": "Not enough disk space. Free up space on the server and retry."
+  "34a48077ac17fa02": "Not enough disk space. Free up space on the server and retry.",
+  "08ee131f304c3cfa": "Commit",
+  "3ec291a05872d6fc": "Hold phone alerts while you're at your computer",
+  "cfeaffbcbdad649a": "A finished turn waits up to two minutes, and reading it first skips the alert. Approvals, questions and failures alert right away."
 }
