@@ -8577,7 +8577,6 @@
   "3e97b85dbe7cd3ff": "revisión",
   "db2ab9179ba7afa9": "No se pudo detener el servidor",
   "09756246b4f00416": ["Detener localhost:", ["port"]],
-  "4bbbaafe1ee73673": "Volver a ocultar",
   "5614b3a1b5f5225f": "Elimina de forma permanente llamadas a herramientas obsoletas de hilos antiguos.",
   "288053c2606e44d6": "Contrae actualizaciones breves de subagentes y PR al llegar una respuesta más reciente.",
   "27f6fc207e47123e": ["Organiza hilos en carpetas de proyecto, similar a ", ["claudeCode"], " y ", ["codex"], "."],

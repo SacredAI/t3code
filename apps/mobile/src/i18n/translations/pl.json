@@ -9221,7 +9221,6 @@
   "3e97b85dbe7cd3ff": "przegląd",
   "db2ab9179ba7afa9": "Nie udało się zatrzymać serwera",
   "09756246b4f00416": ["Zatrzymaj localhost:", ["port"]],
-  "4bbbaafe1ee73673": "Ukryj ponownie",
   "5614b3a1b5f5225f": "Trwale usuwaj przestarzałe wywołania narzędzi ze starych wątków.",
   "288053c2606e44d6": "Zwijaj krótkie aktualizacje podagentów i PR, gdy pojawi się nowsza odpowiedź.",
   "27f6fc207e47123e": ["Porządkuj wątki w folderach projektów, podobnie jak w ", ["claudeCode"], " i ", ["codex"], "."],

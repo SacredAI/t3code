@@ -715,15 +715,13 @@ export const make = Effect.gen(function* () {
         pressSent = true;
         tab.relayedPresses += 1;
       };
+      // Input can wait its turn or be refused, and a person's press until then is still theirs.
       checkInput();
       const yielding = method.startsWith("Input.") && tab.debuggee.yieldAnnotation?.();
       if (yielding) {
         await yielding;
         checkInput();
       }
-      // Pointer input can wait its turn, and a person's press until then is still theirs.
-      if (method !== "Input.dispatchMouseEvent" && method !== "Input.dispatchTouchEvent")
-        beforeDispatch();
       if (sessionId === undefined) {
         const blocked = tab.leave?.state === "blocked" ? tab.leave : null;
         if (blocked && method === "Page.handleJavaScriptDialog") {

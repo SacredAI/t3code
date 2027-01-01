@@ -10798,7 +10798,6 @@
   "d368f8bcfca38fdd": "Instrucciones personalizadas de commits y pull requests",
   "dbfe853f1c951250": "Añade una pestaña Guía a las pull requests. Un agente explica los cambios y señala las decisiones que requieren revisión.",
   "1376d0133ea47960": "Guías de revisión",
-  "d5369c73812d6bce": "Debe ser un agente de código: lee la pull request en muchos pasos. Desactivado usa el modelo de escritura, o Codex o Claude si ese modelo es un generador de texto.",
   "dec43e2a35a7a286": "Modelo de la guía de revisión",
   "6250776b73dd2d26": "No se guardó el modelo de la guía de revisión",
   "74892f6cb1b355a4": "Usar un modelo distinto para la guía de revisión",
@@ -13396,7 +13395,6 @@
   "50b9cb99643f1b8c": "Las acciones pueden usar permisos de control de versiones más amplios que los del entorno original.",
   "82df9f0ab72e3080": ["Activos: ", ["count"]],
   "e74365d6a749236e": "barra lateral simple boring sidebar filas de carpetas multilínea rama pull request detalles",
-  "55be8820dd368b5b": "Volver a ocultar",
   "6bf140af465efa9f": "Agrupa los hilos activos y en seguimiento en la sección En curso. Vuelven arriba de la bandeja de entrada cuando te necesitan. La barra lateral simple no tiene sección En curso.",
   "2db8b2975c00e338": "carpetas proyecto árbol barra lateral clásica",
   "8a659046b81efb3c": "worktree rápido checkout clonar apfs copy-on-write caché macos velocidad",
@@ -13450,5 +13448,6 @@
   "82339f75928d3421": "Este hilo sigue ejecutando agentes o comandos en segundo plano, y resolverlo los detendría. Espera a que terminen, abre el hilo para detenerlos o posponlo en su lugar.",
   "3ec291a05872d6fc": "Retener los avisos del teléfono mientras estás en el ordenador",
   "cfeaffbcbdad649a": "Un turno terminado espera hasta dos minutos y, si lo lees antes, no se envía el aviso. Las aprobaciones, preguntas y fallos avisan al instante.",
-  "9323375520089c56": "móvil teléfono push notificación retraso silencio silenciar leído activo escritorio ausente"
+  "9323375520089c56": "móvil teléfono push notificación retraso silencio silenciar leído activo escritorio ausente",
+  "3340b7dfee1a3a28": "Debe ser un agente de código: lee la pull request en muchos pasos. Desactivado usa el modelo de escritura, o Codex, Claude o Grok Build si ese modelo es un generador de texto."
 }

@@ -8597,7 +8597,6 @@
   "3e97b85dbe7cd3ff": "revue",
   "db2ab9179ba7afa9": "Impossible d’arrêter le serveur",
   "09756246b4f00416": ["Arrêter localhost:", ["port"]],
-  "4bbbaafe1ee73673": "Masquer à nouveau",
   "5614b3a1b5f5225f": "Supprime définitivement les anciens appels d'outils des vieux fils.",
   "288053c2606e44d6": "Replie les courtes mises à jour de sous-agents et de PR dès qu'une réponse plus récente arrive.",
   "27f6fc207e47123e": ["Organise les fils en dossiers de projet, comme dans ", ["claudeCode"], " et ", ["codex"], "."],

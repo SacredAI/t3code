@@ -8737,7 +8737,6 @@
   "3e97b85dbe7cd3ff": "Review",
   "db2ab9179ba7afa9": "Server konnte nicht gestoppt werden",
   "09756246b4f00416": ["localhost:", ["port"], " stoppen"],
-  "4bbbaafe1ee73673": "Wieder ausblenden",
   "5614b3a1b5f5225f": "Lösche veraltete Tool-Aufrufe aus alten Threads dauerhaft.",
   "288053c2606e44d6": "Klappe kurze Subagenten- und PR-Updates ein, sobald eine neuere Antwort eintrifft.",
   "27f6fc207e47123e": ["Ordne Threads in Projektordnern, ähnlich wie in ", ["claudeCode"], " und ", ["codex"], "."],

@@ -8343,7 +8343,6 @@
   "3e97b85dbe7cd3ff": "granskning",
   "db2ab9179ba7afa9": "Kunde inte stoppa servern",
   "09756246b4f00416": ["Stoppa localhost:", ["port"]],
-  "4bbbaafe1ee73673": "Dölj igen",
   "5614b3a1b5f5225f": "Radera föråldrade verktygsanrop permanent från gamla trådar.",
   "288053c2606e44d6": "Fäll ihop korta uppdateringar från underagenter och PR när ett nyare svar kommer.",
   "27f6fc207e47123e": ["Ordna trådar i projektmappar, ungefär som i ", ["claudeCode"], " och ", ["codex"], "."],

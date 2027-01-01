@@ -8541,7 +8541,6 @@
   "3e97b85dbe7cd3ff": "revisão",
   "db2ab9179ba7afa9": "Não foi possível parar o servidor",
   "09756246b4f00416": ["Parar localhost:", ["port"]],
-  "4bbbaafe1ee73673": "Ocultar novamente",
   "5614b3a1b5f5225f": "Exclua permanentemente chamadas de ferramentas obsoletas de threads antigas.",
   "288053c2606e44d6": "Recolha atualizações curtas de subagentes e PRs quando chegar uma nova resposta.",
   "27f6fc207e47123e": ["Organize threads em pastas de projeto, de forma semelhante ao ", ["claudeCode"], " e ao ", ["codex"], "."],

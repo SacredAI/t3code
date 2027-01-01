@@ -10760,7 +10760,6 @@
   "d368f8bcfca38fdd": "Instruções personalizadas de commits e pull requests",
   "dbfe853f1c951250": "Adiciona uma aba Guia aos pull requests. Um agente explica as alterações e aponta as decisões que precisam de revisão.",
   "1376d0133ea47960": "Guias de revisão",
-  "d5369c73812d6bce": "Precisa ser um agente de código: ele lê o pull request em várias etapas. Desativado usa o modelo de escrita, ou o Codex ou o Claude se esse modelo for um gerador de texto.",
   "dec43e2a35a7a286": "Modelo do guia de revisão",
   "6250776b73dd2d26": "Modelo do guia de revisão não salvo",
   "74892f6cb1b355a4": "Usar um modelo separado para o guia de revisão",
@@ -13350,7 +13349,6 @@
   "50b9cb99643f1b8c": "As ações podem usar permissões de controle de versão mais amplas que as do ambiente original.",
   "82df9f0ab72e3080": ["Ativos: ", ["count"]],
   "e74365d6a749236e": "barra lateral sem graça pasta linhas várias linhas branch pull request detalhes",
-  "55be8820dd368b5b": "Ocultar novamente",
   "6bf140af465efa9f": "Agrupa as threads em andamento e em monitoramento em uma seção Trabalhando. Elas voltam ao topo da caixa de entrada quando precisam de você. A barra lateral sem graça não tem seção Trabalhando.",
   "2db8b2975c00e338": "pastas projeto árvore barra lateral clássica",
   "8a659046b81efb3c": "rápido worktree checkout clonar apfs copy-on-write cache macos velocidade",
@@ -13404,5 +13402,6 @@
   "82339f75928d3421": "Esta thread ainda está executando agentes ou comandos em segundo plano, e concluí-la os encerraria. Aguarde a conclusão, abra a thread para pará-los ou adie-a.",
   "3ec291a05872d6fc": "Segurar os alertas do celular enquanto você está no computador",
   "cfeaffbcbdad649a": "Um turno concluído espera até dois minutos, e ler antes disso cancela o alerta. Aprovações, perguntas e falhas alertam na hora.",
-  "9323375520089c56": "celular móvel push notificação atraso silêncio silenciar lido ativo mesa ausente"
+  "9323375520089c56": "celular móvel push notificação atraso silêncio silenciar lido ativo mesa ausente",
+  "3340b7dfee1a3a28": "Precisa ser um agente de código: ele lê o pull request em várias etapas. Desativado usa o modelo de escrita, ou o Codex, o Claude ou o Grok Build se esse modelo for um gerador de texto."
 }

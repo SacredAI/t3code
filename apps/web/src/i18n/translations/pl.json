@@ -11481,7 +11481,6 @@
   "d368f8bcfca38fdd": "Niestandardowe instrukcje commitów i pull requestów",
   "dbfe853f1c951250": "Dodaje zakładkę Przewodnik do pull requestów. Agent wyjaśnia zmiany i wskazuje decyzje wymagające przeglądu.",
   "1376d0133ea47960": "Przewodniki przeglądu",
-  "d5369c73812d6bce": "Musi to być agent kodujący: czyta pull request wieloma krokami. Opcja Wył. używa modelu zapisu albo Codex lub Claude, jeśli ten model jest generatorem tekstu.",
   "dec43e2a35a7a286": "Model przewodnika przeglądu",
   "6250776b73dd2d26": "Nie zapisano modelu przewodnika przeglądu",
   "74892f6cb1b355a4": "Użyj osobnego modelu przewodnika przeglądu",
@@ -14260,7 +14259,6 @@
   "50b9cb99643f1b8c": "Akcje mogą używać szerszych uprawnień kontroli wersji niż środowisko źródłowe.",
   "82df9f0ab72e3080": ["Włączone: ", ["count"]],
   "e74365d6a749236e": "nudny panel boczny foldery wiersze wielolinijkowe gałąź pull request szczegóły",
-  "55be8820dd368b5b": "Ukryj ponownie",
   "6bf140af465efa9f": "Zwiń wątki robocze i monitorowane do sekcji roboczej. Wracają na górę skrzynki odbiorczej, gdy potrzebują Cię. Nudny pasek boczny nie ma sekcji roboczej.",
   "2db8b2975c00e338": "foldery drzewo projektu klasyczny panel boczny",
   "8a659046b81efb3c": "szybki worktree checkout klon apfs copy-on-write pamięć podręczna macos szybkość",
@@ -14314,5 +14312,6 @@
   "82339f75928d3421": "Ten wątek nadal uruchamia agentów lub polecenia w tle, a jego dokończenie je zakończy. Poczekaj na ich zakończenie, otwórz wątek, aby je zatrzymać, lub zamiast tego go uśpij.",
   "3ec291a05872d6fc": "Wstrzymuj alerty na telefonie, gdy jesteś przy komputerze",
   "cfeaffbcbdad649a": "Zakończona tura czeka do dwóch minut, a przeczytanie jej wcześniej anuluje alert. Zatwierdzenia, pytania i niepowodzenia alarmują od razu.",
-  "9323375520089c56": "telefon komórka push powiadomienie opóźnienie cisza wycisz przeczytane aktywny biurko nieobecny"
+  "9323375520089c56": "telefon komórka push powiadomienie opóźnienie cisza wycisz przeczytane aktywny biurko nieobecny",
+  "3340b7dfee1a3a28": "Musi to być agent kodujący: czyta pull request wieloma krokami. Opcja Wył. używa modelu zapisu albo Codex, Claude lub Grok Build, jeśli ten model jest generatorem tekstu."
 }

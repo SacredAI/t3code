@@ -11046,7 +11046,6 @@
   "d368f8bcfca38fdd": "Eigene Anweisungen für Commits und Pull Requests",
   "dbfe853f1c951250": "Pull Requests einen Leitfaden-Tab hinzufügen. Ein Agent erklärt die Änderungen und weist auf Entscheidungen hin, die ein Review brauchen.",
   "1376d0133ea47960": "Review-Leitfäden",
-  "d5369c73812d6bce": "Muss ein Coding-Agent sein: Er liest den Pull Request in vielen Schritten. „Aus“ verwendet das Schreibmodell oder Codex bzw. Claude, falls dieses Modell ein Textgenerator ist.",
   "dec43e2a35a7a286": "Modell für Review-Leitfäden",
   "6250776b73dd2d26": "Modell für Review-Leitfäden nicht gespeichert",
   "74892f6cb1b355a4": "Separates Modell für Review-Leitfäden verwenden",
@@ -13644,7 +13643,6 @@
   "50b9cb99643f1b8c": "Aktionen können weitergehende Versionskontrollberechtigungen nutzen als die ursprüngliche Umgebung.",
   "82df9f0ab72e3080": [["count"], " an"],
   "e74365d6a749236e": "schlichte seitenleiste ordner zeilen mehrzeilig branch pull request details",
-  "55be8820dd368b5b": "Wieder ausblenden",
   "6bf140af465efa9f": "Laufende und überwachende Threads im Bereich „In Arbeit“ bündeln. Sie rücken im Posteingang wieder nach oben, sobald sie dich brauchen. Die schlichte Seitenleiste hat keinen Bereich „In Arbeit“.",
   "2db8b2975c00e338": "ordner projektbaum klassische seitenleiste",
   "8a659046b81efb3c": "schneller worktree checkout klonen apfs copy-on-write cache macos geschwindigkeit",
@@ -13698,5 +13696,6 @@
   "82339f75928d3421": "In diesem Thread laufen noch Hintergrund-Agenten oder -Befehle, und das Erledigen würde sie beenden. Warte, bis sie fertig sind, öffne den Thread, um sie zu stoppen, oder stelle ihn stattdessen zurück.",
   "3ec291a05872d6fc": "Handy-Benachrichtigungen zurückhalten, solange du am Computer bist",
   "cfeaffbcbdad649a": "Ein fertiger Durchlauf wartet bis zu zwei Minuten. Liest du ihn vorher, entfällt die Benachrichtigung. Genehmigungen, Fragen und Fehler melden sich sofort.",
-  "9323375520089c56": "handy mobil push benachrichtigung verzögerung still stumm gelesen aktiv schreibtisch abwesend"
+  "9323375520089c56": "handy mobil push benachrichtigung verzögerung still stumm gelesen aktiv schreibtisch abwesend",
+  "3340b7dfee1a3a28": "Muss ein Coding-Agent sein: Er liest den Pull Request in vielen Schritten. „Aus“ verwendet das Schreibmodell oder Codex, Claude bzw. Grok Build, falls dieses Modell ein Textgenerator ist."
 }

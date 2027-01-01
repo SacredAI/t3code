@@ -28,6 +28,7 @@ import { limitCommandOutput } from "@t3tools/provider-core/server/handoffBudget"
 import {
   makeProviderThread,
   providerThreadUpdatedEvent,
+  turnItemUpdatedEvent,
 } from "../../testkit/PersistenceFixtures.ts";
 import * as SqlitePersistence from "../persistence/Sqlite.ts";
 import * as ProjectionStore from "./ProjectionStore.ts";
@@ -488,6 +489,16 @@ it.effect(
           },
         },
       });
+      yield* store.apply(
+        turnItemUpdatedEvent("attachment:approval-event", {
+          ...item,
+          id: TurnItemId.make("attachment:approval"),
+          type: "approval_request",
+          requestId: RuntimeRequestId.make("attachment:approval-request"),
+          requestKind: "mcp-elicitation",
+          page: { attachmentId: "approval-page", title: "Send message", height: 400 },
+        }),
+      );
       const recordingId = "thread-completion-reads-0b9f6c1e-3c1d-4f7a-9d2e-5a6b7c8d9e0f-webm";
       yield* store.apply({
         id: EventId.make("attachment:recording-event"),
@@ -542,6 +553,7 @@ it.effect(
       assert.deepEqual((yield* store.getThreadAttachmentIds(threadId)).toSorted(), [
         "answer-document",
         "answer-image",
+        "approval-page",
         "attachment:old",
         "message-file",
         recordingId,

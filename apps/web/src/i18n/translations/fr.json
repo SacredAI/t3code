@@ -10855,7 +10855,6 @@
   "d368f8bcfca38fdd": "Instructions personnalisées pour les commits et pull requests",
   "dbfe853f1c951250": "Ajoute un onglet Guide aux pull requests. Un agent explique les modifications et signale les décisions à relire.",
   "1376d0133ea47960": "Guides de revue",
-  "d5369c73812d6bce": "Doit être un agent de code : il lit la pull request en de nombreuses étapes. Désactivé, le modèle de rédaction est utilisé, ou Codex ou Claude si ce modèle est un générateur de texte.",
   "dec43e2a35a7a286": "Modèle des guides de revue",
   "6250776b73dd2d26": "Modèle des guides de revue non enregistré",
   "74892f6cb1b355a4": "Utiliser un modèle distinct pour les guides de revue",
@@ -13449,7 +13448,6 @@
   "50b9cb99643f1b8c": "Les actions peuvent utiliser des autorisations de gestion de versions plus larges que celles de l’environnement d’origine.",
   "82df9f0ab72e3080": ["Actifs : ", ["count"]],
   "e74365d6a749236e": "barre latérale classique lignes de dossier multiligne branche détails pull request",
-  "55be8820dd368b5b": "Masquer à nouveau",
   "6bf140af465efa9f": "Regroupe les fils en cours et en surveillance dans une section En cours. Ils reviennent en haut de la boîte de réception quand ils ont besoin de vous. La barre latérale classique n’a pas de section En cours.",
   "2db8b2975c00e338": "dossiers arborescence de projets barre latérale classique",
   "8a659046b81efb3c": "rapide worktree extraction clone apfs copie sur écriture cache macos vitesse",
@@ -13503,5 +13501,6 @@
   "82339f75928d3421": "Ce fil exécute encore des agents ou des commandes en arrière-plan, et le clore y mettrait fin. Attendez qu’ils se terminent, ouvrez le fil pour les arrêter ou reportez-le plutôt.",
   "3ec291a05872d6fc": "Retenir les alertes du téléphone quand vous êtes à l’ordinateur",
   "cfeaffbcbdad649a": "Un tour terminé attend jusqu’à deux minutes, et le lire avant annule l’alerte. Les approbations, questions et échecs alertent tout de suite.",
-  "9323375520089c56": "mobile téléphone push notification délai silencieux muet lu actif bureau absent"
+  "9323375520089c56": "mobile téléphone push notification délai silencieux muet lu actif bureau absent",
+  "3340b7dfee1a3a28": "Doit être un agent de code : il lit la pull request en de nombreuses étapes. Désactivé, le modèle de rédaction est utilisé, ou Codex, Claude ou Grok Build si ce modèle est un générateur de texte."
 }

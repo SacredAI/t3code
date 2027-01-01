@@ -10546,7 +10546,6 @@
   "d368f8bcfca38fdd": "Anpassade instruktioner för commits och pull requests",
   "dbfe853f1c951250": "Lägg till fliken Guide i pull requests. En agent förklarar ändringarna och pekar ut beslut som behöver granskas.",
   "1376d0133ea47960": "Granskningsguider",
-  "d5369c73812d6bce": "Måste vara en kodagent: den läser pull requesten i många steg. Av använder skrivmodellen, eller Codex eller Claude om den modellen är en textgenerator.",
   "dec43e2a35a7a286": "Modell för granskningsguider",
   "6250776b73dd2d26": "Modellen för granskningsguider sparades inte",
   "74892f6cb1b355a4": "Använd en separat modell för granskningsguider",
@@ -13136,7 +13135,6 @@
   "50b9cb99643f1b8c": "Åtgärder kan använda bredare behörigheter för versionshantering än den ursprungliga miljön.",
   "82df9f0ab72e3080": [["count"], " på"],
   "e74365d6a749236e": "enkelt sidofält mapprader flera rader gren pull request detaljer",
-  "55be8820dd368b5b": "Dölj igen",
   "6bf140af465efa9f": "Fäll in arbetande och övervakande trådar i avsnittet Arbetar. De återvänder överst i inkorgen när de behöver dig. Det enkla sidofältet har inget avsnitt Arbetar.",
   "2db8b2975c00e338": "mappar projektträd klassiskt sidofält",
   "8a659046b81efb3c": "snabb worktree utcheckning klon apfs copy-on-write cache macos hastighet",
@@ -13190,5 +13188,6 @@
   "82339f75928d3421": "Den här tråden kör fortfarande bakgrundsagenter eller kommandon, och att markera den som klar skulle avsluta dem. Vänta tills de är klara, öppna tråden för att stoppa dem eller snooza den i stället.",
   "3ec291a05872d6fc": "Håll tillbaka mobilnotiser medan du är vid datorn",
   "cfeaffbcbdad649a": "En avslutad tur väntar i upp till två minuter, och läser du den först skickas ingen notis. Godkännanden, frågor och fel meddelas direkt.",
-  "9323375520089c56": "mobil telefon push notis fördröjning tyst läst aktiv skrivbord borta"
+  "9323375520089c56": "mobil telefon push notis fördröjning tyst läst aktiv skrivbord borta",
+  "3340b7dfee1a3a28": "Måste vara en kodagent: den läser pull requesten i många steg. Av använder skrivmodellen, eller Codex, Claude eller Grok Build om den modellen är en textgenerator."
 }

@@ -8091,7 +8091,6 @@
   "3e97b85dbe7cd3ff": "review",
   "db2ab9179ba7afa9": "Could not stop server",
   "09756246b4f00416": ["Stop localhost:", ["port"]],
-  "4bbbaafe1ee73673": "Hide again",
   "5614b3a1b5f5225f": "Permanently delete outdated tool calls from old threads.",
   "288053c2606e44d6": "Collapse short subagent and PR updates once a newer reply arrives.",
   "27f6fc207e47123e": ["Organize threads into project folders, similar to ", ["claudeCode"], " and ", ["codex"], "."],
