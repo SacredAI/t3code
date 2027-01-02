@@ -67,7 +67,7 @@ import { PullRequestReactionBar } from "./PullRequestReactions";
 import {
   newestPullRequestCommitTime,
   pullRequestReviewFreshness,
-} from "@t3tools/client-runtime/pull-request-reviewers";
+} from "@t3tools/shared/pullRequestReviewers";
 import { canReactPullRequestComment } from "@t3tools/client-runtime/pull-request-reactions";
 import { PullRequestResolveThreadButton } from "./PullRequestResolveThreadButton";
 import {

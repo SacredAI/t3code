@@ -4,7 +4,7 @@ import {
   completeRequesterChecklist,
   completeReviewerChecklist,
   stackLayersLandingWith,
-} from "./pullRequestChecklist.logic";
+} from "./pullRequestChecklist.ts";
 
 const TEMPLATE = [
   "**Issues Fixed**",

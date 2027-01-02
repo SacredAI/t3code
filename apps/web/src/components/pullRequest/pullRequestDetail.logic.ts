@@ -11,7 +11,7 @@ import { GITHUB_ALERT_MARKER } from "@t3tools/shared/markdownGithubAlerts";
 import { scriptNumber } from "@t3tools/shared/scriptNumber";
 import { graphemeCutIndex, trimCutPrefix } from "@t3tools/shared/String";
 import { expandGithubEmojiAliases } from "@t3tools/client-runtime/pull-request-markdown";
-import { pullRequestReviewerEntries } from "@t3tools/client-runtime/pull-request-reviewers";
+import { pullRequestReviewerEntries } from "@t3tools/shared/pullRequestReviewers";
 import { matchesPullRequestCommentFilter } from "@t3tools/client-runtime/pull-request-activity-filter";
 import type { GuideDiffFocus } from "@t3tools/client-runtime/review-guide-tour";
 import { orderByTime } from "@t3tools/client-runtime/time-order";

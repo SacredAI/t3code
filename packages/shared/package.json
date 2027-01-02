@@ -12,6 +12,8 @@
     "./endlaQueue": "./src/endlaQueue.ts",
     "./pullRequestAnchor": "./src/pullRequestAnchor.ts",
     "./pullRequestArtifact": "./src/pullRequestArtifact.ts",
+    "./pullRequestChecklist": "./src/pullRequestChecklist.ts",
+    "./pullRequestReviewers": "./src/pullRequestReviewers.ts",
     "./changedFileKind": "./src/changedFileKind.ts",
     "./authScopeOptions": "./src/authScopeOptions.ts",
     "./orchestrationV2ThreadError": "./src/orchestrationV2ThreadError.ts",

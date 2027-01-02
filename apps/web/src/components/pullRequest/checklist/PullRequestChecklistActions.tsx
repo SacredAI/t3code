@@ -1,8 +1,6 @@
 import { useAtomValue } from "@effect/atom-react";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type {
-  PullRequestActivity,
-  PullRequestDetail,
   PullRequestDetailView,
   PullRequestRef,
   PullRequestStack,
@@ -23,52 +21,27 @@ import { useAtomQueryRunner } from "~/state/use-atom-query-runner";
 import { Button } from "../../ui/button";
 import { Menu, MenuGroup, MenuGroupLabel, MenuItem, MenuPopup, MenuTrigger } from "../../ui/menu";
 import { toastManager } from "../../ui/toast";
-import {
-  latestPullRequestReviewOutcomes,
-  mergeHeadPin,
-  readableFailure,
-} from "../pullRequestDetail.logic";
+import { readableFailure } from "../pullRequestDetail.logic";
 import { PullRequestGlyph } from "../pullRequestIcons";
 import {
-  MERGE_CHOICES,
+  approvalOf,
+  approveMergeSteps,
   CHECKLIST_RISKS,
-  type MergeChoice,
   type ChecklistRisk,
-  allowsAutoMerge,
-  completeRequesterChecklist,
-  completeReviewerChecklist,
+  checklistSteps,
   hasRiskField,
+  MERGE_CHOICES,
+  type MergeChoice,
+  offersApproval,
+  offersChecklist,
+  type PullRequestLayer,
+  type PullRequestStep,
   stackLayersLandingWith,
-} from "./pullRequestChecklist.logic";
+} from "@t3tools/shared/pullRequestChecklist";
 
-interface Step {
-  readonly label: string;
-  readonly run: () => Promise<AtomCommandResult<unknown, unknown>>;
-}
+import { MERGE_CHOICE_COPY } from "./mergeChoices";
 
 type Flow = "checklist" | "approve";
-
-interface Layer {
-  readonly reference: PullRequestRef;
-  readonly detail: PullRequestDetail;
-  readonly activity: Pick<PullRequestActivity, "comments" | "commits" | "currentApprovers">;
-  readonly headSha: string | undefined;
-}
-
-function approvalOf({ detail, activity }: Layer): "done" | "needed" | "blocked" {
-  const approvers = latestPullRequestReviewOutcomes(activity).filter(
-    (entry) => entry.outcome === "approved" && !entry.stale,
-  );
-  if (
-    detail.viewer !== undefined &&
-    approvers.some((entry) => entry.actor?.login === detail.viewer)
-  ) {
-    return "done";
-  }
-  // GitHub refuses approvals from the author.
-  if (detail.viewerPermissions.verdicts.includes("approve")) return "needed";
-  return approvers.length > 0 || detail.reviewDecision === "approved" ? "done" : "blocked";
-}
 
 /** The `pr-checklist` and `merge-pr` workflows as header buttons. */
 export function PullRequestChecklistActions({
@@ -112,11 +85,10 @@ export function PullRequestChecklistActions({
   const flowName = { checklist: gt`PR checklist`, approve: gt`Approve & merge` };
 
   if (detail.state !== "open") return null;
-  const isAuthor = detail.viewer === undefined || detail.author?.login === detail.viewer;
-  // GitHub refuses approvals from the author.
-  const canApprove = detail.viewerPermissions.verdicts.includes("approve");
+  const isAuthor = offersChecklist(detail);
+  const canApprove = offersApproval(detail);
   const disabled = !canWrite || running !== null || stackPending;
-  const shown: Layer = { reference, detail, activity: detail, headSha: shownHeadSha };
+  const shown: PullRequestLayer = { reference, detail, activity: detail, headSha: shownHeadSha };
   const landing = stack === null ? null : stackLayersLandingWith(stack, reference.number);
   const stacked = landing !== null && landing.length > 1;
   const cannotLand = gt`Every layer being merged must be open, ready for review and not a release.`;
@@ -126,58 +98,41 @@ export function PullRequestChecklistActions({
       heads.map((head) => `#${head.number}`),
     );
 
-  const editBody = (layer: Layer, body: string): Step[] =>
-    body === layer.detail.body
-      ? []
-      : [
+  const labelOf = (step: PullRequestStep): string => {
+    switch (step.kind) {
+      case "describe":
+        return gt`Update the description`;
+      case "label": {
+        const { labels } = step.input;
+        return gt`${plural(
+          { count: labels.length },
           {
-            label: gt`Update the description`,
-            run: () => update({ environmentId, input: { ...layer.reference, body } }),
+            "=1": part`Add the ${{ labels: labels.join(", ") }} label`,
+            other: part`Add the ${{ labels: labels.join(", ") }} labels`,
           },
-        ];
-  const addLabels = (layer: Layer, names: ReadonlyArray<string>): Step[] => {
-    const missing = names.filter(
-      (name) => !layer.detail.labels.some((label) => label.name === name),
-    );
-    return missing.length === 0
-      ? []
-      : [
-          {
-            label: gt`${plural(
-              { count: missing.length },
-              {
-                "=1": part`Add the ${{ labels: missing.join(", ") }} label`,
-                other: part`Add the ${{ labels: missing.join(", ") }} labels`,
-              },
-            )}`,
-            run: () =>
-              setLabels({
-                environmentId,
-                input: { ...layer.reference, labels: missing, applied: true },
-              }),
-          },
-        ];
+        )}`;
+      }
+      case "ready":
+        return gt`Mark ready for review`;
+      case "approve":
+        return gt({ context: "verb, approve a pull request" })`Approve`;
+      case "auto-merge":
+        return gt`Enable rebase auto-merge`;
+    }
   };
-  const enableRebaseAutoMerge = (heads: ReadonlyArray<PullRequestStackHead> | null): Step => ({
-    label: gt`Enable rebase auto-merge`,
-    run: () =>
-      runAction({
-        environmentId,
-        input: {
-          ...reference,
-          action: "enable-auto-merge",
-          mergeMethod: "rebase",
-          // GitHub refuses to arm a stacked pull request without its stack.
-          ...(stack === null || heads === null
-            ? {}
-            : {
-                stackNumber: stack.number,
-                expectedStackHeads: heads,
-                ...mergeHeadPin("enable-auto-merge", shownHeadSha),
-              }),
-        },
-      }),
-  });
+  const run = (step: PullRequestStep): Promise<AtomCommandResult<unknown, unknown>> => {
+    switch (step.kind) {
+      case "describe":
+        return update({ environmentId, input: step.input });
+      case "label":
+        return setLabels({ environmentId, input: step.input });
+      case "ready":
+      case "auto-merge":
+        return runAction({ environmentId, input: step.input });
+      case "approve":
+        return submitReview({ environmentId, input: step.input });
+    }
+  };
 
   const stopAt = (flow: Flow, step: string, description: string) => {
     setRunning(null);
@@ -189,14 +144,16 @@ export function PullRequestChecklistActions({
     });
   };
 
-  const runSteps = async (flow: Flow, steps: ReadonlyArray<Step>): Promise<boolean> => {
+  const runSteps = async (flow: Flow, steps: ReadonlyArray<PullRequestStep>): Promise<boolean> => {
     setRunning(flow);
     for (const step of steps) {
-      const result = await step.run();
+      const result = await run(step);
       if (result._tag === "Failure") {
         stopAt(
           flow,
-          step.label,
+          stacked && flow === "approve" && step.kind !== "auto-merge"
+            ? `${labelOf(step)} (#${step.input.number})`
+            : labelOf(step),
           readableFailure(
             squashAtomCommandFailure(result),
             gt`The host refused it. The steps before it are done. Run it again to finish.`,
@@ -213,32 +170,13 @@ export function PullRequestChecklistActions({
   const runChecklist = async (risk: ChecklistRisk | null) => {
     // Copy before the first await: browsers allow clipboard writes only close to the click.
     const link = `rfr - ${detail.url}`;
-    const heads =
-      stack === null
-        ? null
-        : stackLayersLandingWith(stack, reference.number, { markedReady: true });
-    const arms = allowsAutoMerge(detail.headBranch) && detail.autoMergeEnabled !== true;
+    const { steps, cannotLand: cannotArm } = checklistSteps(shown, stack, risk);
     const copied = await writeTextToClipboard(link, namedClipboardTarget("review link")).catch(
       () => false,
     );
-    const done = await runSteps("checklist", [
-      ...editBody(
-        shown,
-        completeRequesterChecklist(detail.body, { headBranch: detail.headBranch, risk }),
-      ),
-      ...addLabels(shown, ["merge", "skip-strict"]),
-      ...(detail.isDraft
-        ? [
-            {
-              label: gt`Mark ready for review`,
-              run: () => runAction({ environmentId, input: { ...reference, action: "ready" } }),
-            },
-          ]
-        : []),
-      ...(arms && (stack === null || heads !== null) ? [enableRebaseAutoMerge(heads)] : []),
-    ]);
-    if (done && arms && stack !== null && heads === null) {
-      stopAt("checklist", enableRebaseAutoMerge(heads).label, cannotLand);
+    const done = await runSteps("checklist", steps);
+    if (done && cannotArm) {
+      stopAt("checklist", gt`Enable rebase auto-merge`, cannotLand);
     } else if (done) {
       toastManager.add({
         type: "success",
@@ -259,11 +197,11 @@ export function PullRequestChecklistActions({
     return { reference: layer, detail: layerDetail.value, activity: activity.value, headSha };
   };
 
-  /** Reads every layer before the first write, so one that cannot be approved changes nothing. */
+  /** Reads every layer below before the first write, so one that cannot be approved changes nothing. */
   const readLayers = async (heads: ReadonlyArray<PullRequestStackHead>) => {
     const below = heads.slice(0, -1);
     const read = await Promise.all(below.map(readLayer));
-    const layers: Layer[] = [];
+    const layers: PullRequestLayer[] = [];
     for (const [index, layer] of read.entries()) {
       const step = `#${below[index]!.number}`;
       if ("_tag" in layer) {
@@ -287,60 +225,18 @@ export function PullRequestChecklistActions({
       }
       layers.push(layer);
     }
-    return [...layers, shown];
+    return layers;
   };
-
-  const approve = (layer: Layer): Step[] => [
-    ...editBody(layer, completeReviewerChecklist(layer.detail.body)),
-    ...(approvalOf(layer) === "needed"
-      ? [
-          {
-            label: gt({ context: "verb, approve a pull request" })`Approve`,
-            run: () =>
-              submitReview({
-                environmentId,
-                input: {
-                  ...layer.reference,
-                  ...(layer.headSha === undefined ? {} : { expectedHeadSha: layer.headSha }),
-                  verdict: "approve",
-                  body: "LGTM.",
-                  comments: [],
-                },
-              }),
-          },
-        ]
-      : []),
-  ];
 
   const approveAndMerge = async (choice: MergeChoice) => {
     setRunning("approve");
-    const layers = landing === null ? [shown] : await readLayers(landing);
-    if (layers === null) return;
-    const named = (layer: Layer, steps: ReadonlyArray<Step>) =>
-      layers.length === 1
-        ? steps
-        : steps.map((step) => ({ ...step, label: `${step.label} (#${layer.reference.number})` }));
-    const done = await runSteps("approve", [
-      ...layers.flatMap((layer) => named(layer, approve(layer))),
-      // The queue lands a stack one layer at a time and arms each itself.
-      ...(detail.autoMergeEnabled === true || (landing !== null && choice.target === "queue")
-        ? []
-        : [enableRebaseAutoMerge(landing)]),
-      // Lowest first: the queue denies a layer whose lower neighbour is not queued.
-      ...layers.flatMap((layer, index) =>
-        named(
-          layer,
-          addLabels(layer, [
-            choice.target,
-            ...(index === 0 && choice.priority !== undefined ? [choice.priority] : []),
-          ]),
-        ),
-      ),
-    ]);
+    const below = landing === null ? [] : await readLayers(landing);
+    if (below === null) return;
+    const done = await runSteps("approve", approveMergeSteps(below, shown, stack, choice));
     if (done) {
       toastManager.add({
         type: "success",
-        title: gt`Approved: ${{ choice: messages(choice.label) }}`,
+        title: gt`Approved: ${{ choice: messages(MERGE_CHOICE_COPY[choice].label) }}`,
         ...(stacked ? { description: layerNumbers(landing) } : {}),
       });
     }
@@ -417,16 +313,19 @@ export function PullRequestChecklistActions({
                     {gt`Approves and merges ${{ numbers: layerNumbers(landing) }}`}
                   </MenuGroupLabel>
                 ) : null}
-                {MERGE_CHOICES.map((choice) => (
-                  <MenuItem key={choice.detail} onClick={() => void approveAndMerge(choice)}>
-                    <span className="flex min-w-0 flex-col">
-                      <span>{messages(choice.label)}</span>
-                      <span className="text-xs text-muted-foreground">
-                        {messages(stacked ? (choice.stackDetail ?? choice.detail) : choice.detail)}
+                {MERGE_CHOICES.map((choice) => {
+                  const copy = MERGE_CHOICE_COPY[choice];
+                  return (
+                    <MenuItem key={choice} onClick={() => void approveAndMerge(choice)}>
+                      <span className="flex min-w-0 flex-col">
+                        <span>{messages(copy.label)}</span>
+                        <span className="text-xs text-muted-foreground">
+                          {messages(stacked ? (copy.stackDetail ?? copy.detail) : copy.detail)}
+                        </span>
                       </span>
-                    </span>
-                  </MenuItem>
-                ))}
+                    </MenuItem>
+                  );
+                })}
               </MenuGroup>
             )}
           </MenuPopup>
