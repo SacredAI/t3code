@@ -8,6 +8,8 @@ import type {
 import {
   type ApprovalTextPart,
   approvalTextParts,
+  approvalOptions,
+  BOARD_WAKE_QUESTION,
   FULL_ACCESS_OVERRIDE_QUESTION,
   fullAccessOverrideExplanation,
   PROJECT_APPROVAL_LABEL,
@@ -43,7 +45,7 @@ export function PendingApprovalCard(props: PendingApprovalCardProps) {
   const m = useMessages();
   const canRememberApproval = useEnvironmentScope(props.environmentId, AuthSettingsWriteScope);
   const locale = useFormattingLocale();
-  const options: ReadonlyArray<ProviderApprovalOption> = props.approval.options ?? [
+  const options: ReadonlyArray<ProviderApprovalOption> = approvalOptions(props.approval, m) ?? [
     { decision: "accept", label: gt`Allow once` },
     { decision: "acceptForSession", label: gt`Allow session` },
     {
@@ -69,7 +71,9 @@ export function PendingApprovalCard(props: PendingApprovalCardProps) {
       <Text className="font-t3-bold text-lg text-foreground">
         {pushHooks
           ? m(PUSH_HOOKS_APPROVAL_QUESTION)
-          : (page?.title ?? props.approval.appName ?? props.approval.requestKind)}
+          : props.approval.boardWake
+            ? m(BOARD_WAKE_QUESTION)
+            : (page?.title ?? props.approval.appName ?? props.approval.requestKind)}
       </Text>
       {pushHooks ? (
         <View className="gap-1.5">

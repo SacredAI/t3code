@@ -27,6 +27,7 @@ describe("agentBoardView", () => {
         machines: [],
         reservations: [],
         questions: [],
+        teammates: [],
         sessions: [
           session("teammate"),
           session("unreachable", "elsewhere"),

@@ -1770,7 +1770,11 @@ export const OrchestrationV2RuntimeRequest = Schema.Struct({
       providerSessionId: ProviderSessionId,
       supportsFeedback: Schema.optional(Schema.Boolean),
     }),
-    Schema.Struct({ type: Schema.Literal("message") }),
+    Schema.Struct({
+      type: Schema.Literal("message"),
+      /** An agent board post asks to wake the thread; only the user can accept or decline it. */
+      boardWake: Schema.optional(Schema.Literal(true)),
+    }),
     Schema.Struct({ type: Schema.Literal("not_resumable"), reason: Schema.String }),
   ]),
   createdAt: Schema.DateTimeUtc,
@@ -2459,7 +2463,7 @@ function turnItemSchema<T extends Schema.DateTimeUtc | Schema.DateTimeUtcFromStr
       /** The thread whose agent answered, when a person did not. */
       answeredBy: Schema.optional(OrchestrationV2ThreadReference),
       responseMode: Schema.optional(Schema.Literal("message")),
-      /** Asks whether this post may wake the thread. The answer sends the post, not the question. */
+      /** Asks whether this post may wake the thread. Accepting sends the post, not the question. */
       boardPost: Schema.optional(AgentBoardPost),
     }),
     Schema.Struct({
@@ -2933,8 +2937,10 @@ export const OrchestrationV2PendingRuntimeRequestSummary = Schema.Struct({
   createdAt: Schema.DateTimeUtc,
   /** False for async questions the run keeps working past. Absent from older servers. */
   blocking: Schema.optional(Schema.Boolean),
-  /** Secret and link cards: only the user can answer them, never a coordinating agent. */
+  /** Secret, link and board post cards: only the user can answer them, never a coordinating agent. */
   userOnly: Schema.optional(Schema.Boolean),
+  /** An agent board post asks to wake the thread. */
+  boardWake: Schema.optional(Schema.Literal(true)),
 });
 export type OrchestrationV2PendingRuntimeRequestSummary =
   typeof OrchestrationV2PendingRuntimeRequestSummary.Type;

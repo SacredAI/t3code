@@ -531,7 +531,8 @@ it("loads only child approvals and retains their destination across environments
       .map((child) => ({ ...child, hasPendingApprovals: false, hasPendingUserInput: true })),
   );
   expect(registry.get(approvalsAtom(parent))).toEqual([]);
-  expect(readDetails).not.toHaveBeenCalled();
+  // The open thread's own detail is loaded already; a child's would be a new subscription.
+  expect(readDetails.mock.calls.filter(([ref]) => ref.threadId === childId)).toEqual([]);
   unmount();
   registry.dispose();
 });

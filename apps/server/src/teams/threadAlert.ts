@@ -27,6 +27,12 @@ export function threadAlertText(
   });
   switch (item?.type) {
     case "user_input_request":
+      if (item.boardPost !== undefined) {
+        return text(
+          "Approval needed",
+          "An agent board post wants to wake this thread.\nApprove it in the thread.",
+        );
+      }
       return { ...text("Answer needed", ""), questions: item.questions };
     case "approval_request":
       return text("Approval needed", `${APPROVALS[item.requestKind]}\nApprove it in the thread.`);

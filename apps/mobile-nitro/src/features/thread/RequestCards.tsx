@@ -2,6 +2,8 @@ import { useAtomValue } from "@effect/atom-react";
 import { isPendingUserInputOptionSelected } from "@t3tools/shared/pendingUserInput";
 import {
   approvalTextParts,
+  approvalOptions,
+  BOARD_WAKE_QUESTION,
   FULL_ACCESS_OVERRIDE_QUESTION,
   fullAccessOverrideExplanation,
   PROJECT_APPROVAL_LABEL,
@@ -237,7 +239,7 @@ export function PendingApprovalCard(props: {
   );
   const responding = useAtomValue(respondingRequestsAtom)[approval.requestId] === true;
   const [explanationOpen, setExplanationOpen] = useState(false);
-  const options: ReadonlyArray<ProviderApprovalOption> = approval.options ?? [
+  const options: ReadonlyArray<ProviderApprovalOption> = approvalOptions(approval, m) ?? [
     { decision: "accept", label: m(msg("Allow once")) },
     { decision: "acceptForSession", label: m(msg("Allow session")) },
     {
@@ -257,7 +259,9 @@ export function PendingApprovalCard(props: {
       <Text fontSize={18} fontWeight="bold" color={theme.foreground}>
         {pushHooks
           ? m(PUSH_HOOKS_APPROVAL_QUESTION)
-          : (page?.title ?? approval.appName ?? approval.requestKind)}
+          : approval.boardWake
+            ? m(BOARD_WAKE_QUESTION)
+            : (page?.title ?? approval.appName ?? approval.requestKind)}
       </Text>
       {pushHooks ? (
         <View layout={{ gap: 6 }}>

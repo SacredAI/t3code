@@ -3,12 +3,19 @@ import * as Schema from "effect/Schema";
 
 import { EnvironmentId, PositiveInt, ThreadId, TrimmedNonEmptyString } from "./baseSchemas.ts";
 
-/** Which agent board posts start a turn in an idle thread without asking the user first. */
-export const AgentBoardWake = Schema.Literals(["off", "ask", "replies", "team"]);
-export type AgentBoardWake = typeof AgentBoardWake.Type;
+/** What a teammate's posts to an idle thread do: nothing, ask the user, or start a turn. */
+export const AgentBoardRule = Schema.Literals(["never", "ask", "replies", "always"]);
+export type AgentBoardRule = typeof AgentBoardRule.Type;
 
 export const AgentBoardSettings = Schema.Struct({
-  wake: AgentBoardWake.pipe(Schema.withDecodingDefaultKey(Effect.succeed("ask" as const))),
+  /** Off leaves every post on the board, also those of the user's own agents. */
+  enabled: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(true))),
+  /** For everyone without a rule in `people`. */
+  teammates: AgentBoardRule.pipe(Schema.withDecodingDefaultKey(Effect.succeed("ask" as const))),
+  /** By the email address the hub checked. */
+  people: Schema.Record(TrimmedNonEmptyString, AgentBoardRule).pipe(
+    Schema.withDecodingDefaultKey(Effect.succeed({})),
+  ),
 });
 export type AgentBoardSettings = typeof AgentBoardSettings.Type;
 
@@ -18,6 +25,7 @@ export const AgentBoardPost = Schema.Struct({
   kind: Schema.Literals(["question", "ping", "reply"]),
   from: Schema.Struct({
     agent: TrimmedNonEmptyString,
+    /** Their email address. */
     person: Schema.NullOr(TrimmedNonEmptyString),
     /** As the hub verified it: this user's agent, a teammate's, or an account nobody signed in to. */
     standing: Schema.Literals(["own", "teammate", "unverified"]),
@@ -77,6 +85,8 @@ export const AgentBoardStatus = Schema.Struct({
     }),
   ),
   sessions: Schema.Array(Schema.Struct({ ...Agent.fields, seenAt: Schema.Number })),
+  /** Email addresses of everyone else who signed in to the board. */
+  teammates: Schema.Array(TrimmedNonEmptyString),
 });
 export type AgentBoardStatus = typeof AgentBoardStatus.Type;
 

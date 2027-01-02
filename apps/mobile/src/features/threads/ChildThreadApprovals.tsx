@@ -91,11 +91,13 @@ export function ChildThreadApprovals({
             ])}
             className="mx-3.5 my-2 gap-2"
           >
-            <AppText className="font-t3-bold text-sm text-foreground">
-              <T>
-                Approval from <Var>{entry.title}</Var>
-              </T>
-            </AppText>
+            {entry.approval.boardWake ? null : (
+              <AppText className="font-t3-bold text-sm text-foreground">
+                <T>
+                  Approval from <Var>{entry.title}</Var>
+                </T>
+              </AppText>
+            )}
             <ChildApproval entry={entry} />
           </View>
         ))}

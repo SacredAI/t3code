@@ -36,7 +36,6 @@ import { settingsScopeEnvironmentLabels } from "./settingsScopeAxis";
 import { useUpdateScopedSettings } from "./useScopedSettings";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 import { textDirection } from "../../textDirection";
-import { AGENT_BOARD_WAKE_CHOICES } from "@t3tools/client-runtime/agent-board-settings";
 
 interface InheritanceLayer {
   readonly key: "project" | "environment" | "t3.json" | "built-in";
@@ -138,9 +137,10 @@ function formatValue(
       return label ? resolve(label) : value.profile;
     }
     if ("model" in value && typeof value.model === "string") return value.model;
-    if (key === "agentBoard" && "wake" in value) {
-      const choice = AGENT_BOARD_WAKE_CHOICES.find(({ wake }) => wake === value.wake);
-      if (choice !== undefined) return resolve(choice.label);
+    if (key === "agentBoard" && "enabled" in value) {
+      return value.enabled
+        ? resolve(msg({ context: "setting value" })`On`)
+        : resolve(msg({ context: "setting value" })`Off`);
     }
     if ("mode" in value && typeof value.mode === "string") {
       if (key === "worktreeCleanup") {

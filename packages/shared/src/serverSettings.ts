@@ -454,6 +454,7 @@ export function applyServerSettingsPatch(
     usagePriceOverrides: usagePriceOverridesPatch,
     usageModelAliases: usageModelAliasesPatch,
     teams: teamsPatch,
+    agentBoard: agentBoardPatch,
     mcpServers: mcpServersPatch,
     removeProjectMcpServer,
     setProjectMcpServer: projectMcpServer,
@@ -745,6 +746,15 @@ export function applyServerSettingsPatch(
               current.teams.chatsWithoutReview,
               teamsPatch.chatsWithoutReview ?? {},
             ),
+          },
+        }
+      : {}),
+    ...(agentBoardPatch !== undefined
+      ? {
+          agentBoard: {
+            ...current.agentBoard,
+            ...agentBoardPatch,
+            people: mergeSettingsEntries(current.agentBoard.people, agentBoardPatch.people ?? {}),
           },
         }
       : {}),

@@ -904,7 +904,9 @@ const SETTINGS_ROWS = [
     to: "/settings/threads",
     scope: "environment-defaults",
     agentBoardOnly: true,
-    searchTerms: [msg("agent board posts questions replies pings teammates start turn ask")],
+    searchTerms: [
+      msg("agent board posts questions replies pings teammates people start turn ask approve"),
+    ],
   },
   {
     id: "auto-settle-inactive-threads",

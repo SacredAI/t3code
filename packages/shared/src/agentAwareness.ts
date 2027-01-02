@@ -129,6 +129,7 @@ export function threadUserWait(
   }
   if (request !== null && request.kind !== "auth_refresh") {
     if (request.kind !== "user_input") return { id: request.id, kind: "approval" };
+    if (request.boardWake === true) return { id: request.id, kind: "approval" };
     if (request.userOnly === true) return { id: request.id, kind: "card" };
     // The agent works on past an async question, and a linked machine's agent answers its task's.
     const goesOn = request.blocking === false && thread.activityRunStatus != null;

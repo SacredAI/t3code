@@ -4,6 +4,8 @@ import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import type { ChildThreadApproval } from "@t3tools/client-runtime/state/thread-requests";
 import {
+  approvalOptions,
+  BOARD_WAKE_QUESTION,
   fullAccessOverrideExplanation,
   PUSH_HOOKS_APPROVAL_QUESTION,
 } from "@t3tools/client-runtime/state/thread-requests";
@@ -57,7 +59,15 @@ export function ChildApprovalBody({
           </div>
         </>
       ) : (
-        <ApprovalText text={approval.detail || approval.requestKind} />
+        <>
+          {approval.boardWake ? (
+            <p className="mb-2 text-sm font-medium">{messages(BOARD_WAKE_QUESTION)}</p>
+          ) : null}
+          <ApprovalText
+            text={approval.detail || approval.requestKind}
+            {...(approval.boardWake ? { className: "font-sans!" } : {})}
+          />
+        </>
       )}
       {approval.appName ? <p className="mt-2 text-muted-foreground">{approval.appName}</p> : null}
       {approval.responseCapability !== "live" ? (
@@ -80,7 +90,7 @@ export function ChildApprovalBody({
           isResponding={responding}
           canRespond={approval.responseCapability === "live"}
           disabled={!canRespond}
-          options={approval.options}
+          options={approvalOptions(approval, messages)}
           onRespondToApproval={async (requestId, decision) => {
             if (!canRespond || responding) return;
             setResponding(true);
@@ -119,6 +129,8 @@ function ChildApproval({
   onOpenThread: (threadId: ThreadId, environmentId?: EnvironmentId) => void;
 }) {
   const gt = useGT();
+  const m = useMessages();
+  const { boardWake } = entry.approval;
   const childLink = (
     <InlineButton onClick={() => onOpenThread(entry.thread.threadId, entry.thread.environmentId)}>
       {entry.title}
@@ -126,14 +138,16 @@ function ChildApproval({
   );
   return (
     <section
-      aria-label={gt`Approval from ${{ title: entry.title }}`}
+      aria-label={boardWake ? m(BOARD_WAKE_QUESTION) : gt`Approval from ${{ title: entry.title }}`}
       className="rounded-lg border border-border bg-background p-3 text-xs"
     >
-      <p className="mb-2 font-medium">
-        <T>
-          Approval needed from <Var>{childLink}</Var>
-        </T>
-      </p>
+      {boardWake ? null : (
+        <p className="mb-2 font-medium">
+          <T>
+            Approval needed from <Var>{childLink}</Var>
+          </T>
+        </p>
+      )}
       <ChildApprovalBody entry={entry} />
     </section>
   );

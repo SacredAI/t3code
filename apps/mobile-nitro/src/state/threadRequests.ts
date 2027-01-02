@@ -142,9 +142,10 @@ export function respondToApproval(
   decision: ProviderApprovalDecision,
   feedback?: string,
 ) {
-  const approval = appAtomRegistry
-    .get(environmentThreadDetails.pendingRequestsAtom(ref))
-    ?.approvals.find((entry) => entry.requestId === requestId);
+  const pending = appAtomRegistry.get(environmentThreadDetails.pendingRequestsAtom(ref));
+  const approval = [...(pending?.approvals ?? []), ...(pending?.boardWakes ?? [])].find(
+    (entry) => entry.requestId === requestId,
+  );
   if (approval?.responseCapability !== "live") return Promise.resolve(undefined);
   return whileResponding(requestId, () =>
     runAtomCommand(appAtomRegistry, threadEnvironment.respondToApproval, {

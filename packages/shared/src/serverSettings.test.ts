@@ -101,6 +101,16 @@ describe("serverSettings helpers", () => {
     expect(patch(one, { sendFrom: null }).teams.chatsWithoutReview).toEqual({ riley });
   });
 
+  it("keeps the other people's agent board rules when one changes", () => {
+    const both = applyServerSettingsPatch(DEFAULT_SERVER_SETTINGS, {
+      agentBoard: { people: { riley: "always", michael: "never" } },
+    });
+    const one = applyServerSettingsPatch(both, { agentBoard: { people: { michael: null } } });
+    expect(
+      applyServerSettingsPatch(one, { agentBoard: { teammates: "replies" } }).agentBoard,
+    ).toEqual({ enabled: true, teammates: "replies", people: { riley: "always" } });
+  });
+
   it("translates a shipped client's idle compaction switch into a mode", () => {
     const off = applyServerSettingsPatch(DEFAULT_SERVER_SETTINGS, { idleCompaction: "off" });
     expect([off.idleCompaction, off.compactIdleThreads]).toEqual(["off", false]);

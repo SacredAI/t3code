@@ -58,16 +58,18 @@ export function hasUnseenCompletion(thread: ThreadUnseenCompletionInput): boolea
   return completedAtMs > lastVisitedAtMs;
 }
 
-/** Input with no question to answer: the agent waits on work only the user can finish. */
+/** Input with no question to answer: a step only the user can take, or a board post to let in. */
 export function waitsOnlyOnUserAction(
   thread: Pick<
     ThreadListStatusInput,
     "pendingSubagentRequest" | "source" | "pendingBackgroundTasks"
   >,
 ): boolean {
+  if (thread.pendingSubagentRequest === "user_input") return false;
+  const request = thread.source?.pendingRuntimeRequest;
+  if (request?.boardWake === true) return true;
   return (
-    thread.pendingSubagentRequest !== "user_input" &&
-    thread.source?.pendingRuntimeRequest?.kind !== "user_input" &&
+    request?.kind !== "user_input" &&
     (thread.pendingBackgroundTasks ?? []).some((task) => task.needsUserAction === true)
   );
 }

@@ -81,6 +81,8 @@ export interface ThreadPendingApproval {
   readonly pushHooks?: ProviderApprovalPushHooks;
   /** Set when T3 Code itself asks and drew what for; `detail` is the same as text. */
   readonly page?: ProviderApprovalPage;
+  /** An agent board post asks to wake the thread; `detail` is the post. */
+  readonly boardWake?: true;
   readonly options?: ReadonlyArray<ProviderApprovalOption>;
   readonly responseCapability: "live" | "not_resumable";
   readonly supportsFeedback?: boolean;
@@ -382,7 +384,29 @@ export function questionAnswerModel(
 export interface PendingThreadRequests {
   readonly approvals: ReadonlyArray<ThreadPendingApproval>;
   readonly userInputs: ReadonlyArray<ThreadPendingUserInput>;
+  /** Agent board posts that ask to wake the thread. They stop no run and leave the composer free. */
+  readonly boardWakes?: ReadonlyArray<ThreadPendingApproval>;
 }
+
+export const BOARD_WAKE_QUESTION = msg("Wake this thread?");
+
+/** The answers to an approval: its provider's, or for a board post just these two. */
+export const approvalOptions = (
+  approval: ThreadPendingApproval,
+  resolve: M = mSource,
+): ReadonlyArray<ProviderApprovalOption> | undefined =>
+  approval.boardWake
+    ? [
+        {
+          decision: "accept",
+          label: resolve(msg({ context: "verb, response to an approval request" })`Approve`),
+        },
+        {
+          decision: "decline",
+          label: resolve(msg({ context: "verb, response to an approval request" })`Cancel`),
+        },
+      ]
+    : approval.options;
 
 export function seedUserInputDraftAnswers<Draft extends { readonly customAnswer?: string }>(
   questions: ReadonlyArray<
@@ -563,6 +587,7 @@ export function derivePendingThreadRequests(
 ): PendingThreadRequests {
   const approvals: ThreadPendingApproval[] = [];
   const userInputs: ThreadPendingUserInput[] = [];
+  const boardWakes: ThreadPendingApproval[] = [];
 
   for (const request of projection.runtimeRequests) {
     if (request.status !== "pending") continue;
@@ -573,6 +598,17 @@ export function derivePendingThreadRequests(
           candidate.type === "user_input_request" && candidate.requestId === request.id,
       );
       if (item === undefined || item.type !== "user_input_request") continue;
+      if (request.responseCapability.type === "message" && request.responseCapability.boardWake) {
+        boardWakes.push({
+          requestId: request.id,
+          requestKind: "permission",
+          createdAt: DateTime.formatIso(request.createdAt),
+          detail: item.questions.map(({ question }) => question).join("\n\n"),
+          boardWake: true,
+          responseCapability: "live",
+        });
+        continue;
+      }
       userInputs.push({
         requestId: request.id,
         createdAt: DateTime.formatIso(request.createdAt),
@@ -615,7 +651,7 @@ export function derivePendingThreadRequests(
     });
   }
 
-  return { approvals, userInputs };
+  return { approvals, userInputs, ...(boardWakes.length === 0 ? {} : { boardWakes }) };
 }
 
 export function createQuestionHistoryProjector<
@@ -699,6 +735,7 @@ export function createQuestionHistoryProjector<
   };
 }
 
+/** What a thread asks above its composer: for one of its child threads, or for a board post. */
 export interface ChildThreadApproval {
   readonly thread: ScopedThreadRef;
   readonly title: string;
@@ -714,7 +751,11 @@ export function createChildThreadApprovalsAtom(input: {
   const family = Atom.family((key: string) => {
     let previous: ReadonlyArray<ChildThreadApproval> = [];
     return Atom.make((get) => {
-      const next = get(input.childThreadInputsAtom(parseThreadKey(key))).flatMap((child) => {
+      const own = parseThreadKey(key);
+      const boardWakes = (get(input.pendingRequestsAtom(own))?.boardWakes ?? []).map(
+        (approval) => ({ thread: own, title: "", approval }),
+      );
+      const children = get(input.childThreadInputsAtom(own)).flatMap((child) => {
         if (!child.hasPendingApprovals) return [];
         const thread = { environmentId: child.environmentId, threadId: child.id };
         // Only children asking for approval need a detail subscription.
@@ -724,6 +765,7 @@ export function createChildThreadApprovalsAtom(input: {
           approval,
         }));
       });
+      const next = [...boardWakes, ...children];
       if (
         next.length === previous.length &&
         next.every((entry, index) => {

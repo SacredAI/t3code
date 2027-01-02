@@ -78,6 +78,8 @@ export const boardStatusFrom = (hub: HubStatus): AgentBoardStatus => {
     );
     return session === undefined ? null : agentOf(session);
   };
+  // The hub shows a session's link only to its owner.
+  const own = new Set(hub.sessions.flatMap(({ opens, person }) => (opens === "" ? [] : [person])));
   return {
     now: hub.now * 1000,
     machines: hub.machines.map((machine) => ({
@@ -108,6 +110,9 @@ export const boardStatusFrom = (hub: HubStatus): AgentBoardStatus => {
     sessions: hub.sessions
       .filter(({ seen }) => hub.now - seen < WORKING_WITHIN)
       .map((session) => ({ ...agentOf(session), seenAt: session.seen * 1000 })),
+    teammates: [...new Set(hub.sessions.map(({ person }) => person.trim()))]
+      .filter((person) => person !== "" && !own.has(person))
+      .toSorted(),
   };
 };
 

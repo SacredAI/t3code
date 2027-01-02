@@ -599,12 +599,20 @@ export function createCaptainRequestAtoms(input: {
           ? []
           : captainRequests === null
             ? previous.filter((request) => isCaptainsOwn(request, captainRef))
-            : captainRequests.userInputs.filter(isOwnQuestion).map((question) => ({
-                kind: "question" as const,
-                key: `${key}:${question.requestId}`,
-                thread: captain,
-                question,
-              }));
+            : [
+                ...(captainRequests.boardWakes ?? []).map((approval) => ({
+                  kind: "approval" as const,
+                  key: `${key}:${approval.requestId}`,
+                  thread: captain,
+                  approval,
+                })),
+                ...captainRequests.userInputs.filter(isOwnQuestion).map((question) => ({
+                  kind: "question" as const,
+                  key: `${key}:${question.requestId}`,
+                  thread: captain,
+                  question,
+                })),
+              ];
       // Only threads that ask for something need a detail subscription.
       const asked = get(threadsFamily(key)).flatMap((thread): ReadonlyArray<CaptainRequest> => {
         const ref = { environmentId: thread.environmentId, threadId: thread.id };
@@ -612,7 +620,7 @@ export function createCaptainRequestAtoms(input: {
         const pending = get(input.pendingRequestsAtom(ref));
         const structure = get(input.quietThreadAtom(ref))?.projection;
         const requests: ReadonlyArray<CaptainRequest> = [
-          ...(pending?.approvals ?? []).map((approval) => ({
+          ...[...(pending?.approvals ?? []), ...(pending?.boardWakes ?? [])].map((approval) => ({
             kind: "approval" as const,
             ...of(approval.requestId),
             approval,

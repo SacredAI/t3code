@@ -72,7 +72,7 @@ export const deliveriesFrom = (
     post.reaches.flatMap(({ opens, directly }) => {
       const thread = threadBehind(opens);
       if (!directly || thread?.environmentId !== environmentId) return [];
-      const person = post.person.split("@")[0]?.trim() || null;
+      const person = post.person.trim() || null;
       return [
         {
           threadId: thread.threadId,

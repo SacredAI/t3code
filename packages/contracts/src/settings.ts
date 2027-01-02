@@ -85,7 +85,7 @@ import {
 } from "./agentTools.ts";
 
 import { TeamsChatWithoutReview, TeamsSettings } from "./teams.ts";
-import { AgentBoardSettings, AgentBoardWake } from "./agentBoard.ts";
+import { AgentBoardRule, AgentBoardSettings } from "./agentBoard.ts";
 
 export const TimestampFormat = Schema.Literals(["locale", "12-hour", "24-hour"]);
 export type TimestampFormat = typeof TimestampFormat.Type;
@@ -2434,7 +2434,16 @@ export const ServerSettingsPatch = Schema.Struct({
       ),
     }),
   ),
-  agentBoard: Schema.optionalKey(Schema.Struct({ wake: AgentBoardWake })),
+  agentBoard: Schema.optionalKey(
+    Schema.Struct({
+      enabled: Schema.optionalKey(Schema.Boolean),
+      teammates: Schema.optionalKey(AgentBoardRule),
+      // Merged per person; null removes one.
+      people: Schema.optionalKey(
+        Schema.Record(TrimmedNonEmptyString, Schema.NullOr(AgentBoardRule)),
+      ),
+    }),
+  ),
   telemetryTier: Schema.optionalKey(TelemetryTier),
   telemetryTierUpdatedAt: Schema.optionalKey(IsoDateTime),
   enableProviderUpdateChecks: Schema.optionalKey(Schema.Boolean),

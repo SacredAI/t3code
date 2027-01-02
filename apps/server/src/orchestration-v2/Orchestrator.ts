@@ -356,7 +356,6 @@ import {
   MAX_OVERDUE_ARM_MS,
 } from "./usageLimitRecovery.ts";
 import {
-  BOARD_WAKE_ANSWER,
   BOARD_WAKE_LIMIT,
   boardNotification,
   boardQuestion,
@@ -6099,16 +6098,16 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       thread.handoff?.state === "departing" ||
       thread.handoff?.state === "departed" ||
       thread.lineage.relationshipToParent === "subagent";
-    if (inactive || agentBoard.wake === "off") {
+    const decision = decideBoardWake(post, agentBoard, messages);
+    if (inactive || decision === "leave") {
       return yield* new OrchestratorDispatchError({
         commandId: command.commandId,
         commandType: command.type,
         cause: inactive
           ? "The thread is done, moved or run by another thread."
-          : "Agent board posts are set never to wake threads.",
+          : "Settings leave this post on the board.",
       });
     }
-    const decision = decideBoardWake(post, agentBoard.wake, messages);
     if (decision === "wake") {
       yield* dispatchMessage(
         {
@@ -6194,7 +6193,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         nativeRequestRef: null,
         kind: "user_input",
         status: "pending",
-        responseCapability: { type: "message" },
+        responseCapability: { type: "message", boardWake: true },
         createdAt: now,
         resolvedAt: null,
       },
@@ -16244,6 +16243,17 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           cause: "Only the user can let an agent board post wake this thread.",
         });
       }
+      if (
+        boardPost !== undefined &&
+        resolvedNodeStatus !== "cancelled" &&
+        command.decision !== "accept"
+      ) {
+        return yield* new OrchestratorDispatchError({
+          commandId: command.commandId,
+          commandType: command.type,
+          cause: "An agent board post is accepted or declined, not answered.",
+        });
+      }
       let answerModel: ModelSelection | undefined;
       const replies: string[] = [];
       if (
@@ -16280,7 +16290,9 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
             cause: "The provider for this project is disabled.",
           });
         }
-        const questionIds = new Set(approvalTurnItem.questions.map((question) => question.id));
+        if (boardPost !== undefined) replies.push(boardWakeText(boardPost));
+        const questions = boardPost === undefined ? approvalTurnItem.questions : [];
+        const questionIds = new Set(questions.map((question) => question.id));
         if (
           !Object.entries(answers ?? {}).every(
             ([questionId, answer]) =>
@@ -16293,7 +16305,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
             cause: "Answer each question before sending.",
           });
         }
-        for (const question of approvalTurnItem.questions) {
+        for (const question of questions) {
           const answer = answers?.[question.id];
           if (
             question.multiSelect === true &&
@@ -16558,7 +16570,6 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           ...(boardPost === undefined
             ? {}
             : {
-                text: boardWakeText(boardPost, answers?.[BOARD_WAKE_ANSWER]),
                 notification: boardNotification(boardPost, true),
                 createdBy: "agent" as const,
                 creationSource: "server" as const,

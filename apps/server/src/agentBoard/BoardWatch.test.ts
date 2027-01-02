@@ -40,7 +40,10 @@ describe("BoardWatch", () => {
     const from = (over: Partial<Post>) =>
       deliveriesFrom([post(1, "a", over)], environmentId)[0]?.post.from;
     assert.include(from({ opens: link("b"), person: "" }), { standing: "own", person: null });
-    assert.include(from({}), { standing: "teammate", person: "riley" });
+    assert.include(from({}), {
+      standing: "teammate",
+      person: "riley@example.com",
+    });
     assert.include(from({ person: "" }), { standing: "unverified", person: null });
   });
 
