@@ -1,15 +1,17 @@
 import {
   TEAMS_REVIEW_CHATS_DESCRIPTION,
-  TEAMS_REVIEW_CHATS_MIXED,
   TEAMS_REVIEW_CHATS_TITLE,
-  TEAMS_REVIEW_NOTE_PLACEHOLDER,
   teamsReviewChatChoices,
+  teamsReviewChatForAll,
+  teamsReviewChatReach,
+  teamsReviewNotePlaceholder,
+  type TeamsReviewChat,
   type TeamsReviewChatChange,
 } from "@t3tools/client-runtime/teams-settings";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
-import { TEAMS_NOTE_MAX_LENGTH, type TeamsSettings } from "@t3tools/contracts/teams";
+import { TEAMS_NOTE_MAX_LENGTH } from "@t3tools/contracts/teams";
 import { useGT, useMessages } from "gt-react-native";
-import { useState } from "react";
+import { Fragment, useState } from "react";
 
 import { ListActionRow } from "../../../components/ui/ListActionRow";
 import { ListInputRow } from "../../../components/ui/ListInputRow";
@@ -30,8 +32,7 @@ export function TeamsReviewChatsSection({
   chats,
   ...props
 }: TeamsReviewChatsProps & {
-  /** Null when the machines in scope have different lists. */
-  readonly chats: TeamsSettings["chatsWithoutReview"] | null;
+  readonly chats: ReadonlyArray<TeamsReviewChat>;
 }) {
   const gt = useGT();
   const m = useMessages();
@@ -41,20 +42,36 @@ export function TeamsReviewChatsSection({
     <SettingsSection
       separated
       title={m(TEAMS_REVIEW_CHATS_TITLE)}
-      footer={m(chats === null ? TEAMS_REVIEW_CHATS_MIXED : TEAMS_REVIEW_CHATS_DESCRIPTION)}
+      footer={m(TEAMS_REVIEW_CHATS_DESCRIPTION)}
     >
-      {Object.entries(chats ?? {}).map(([id, { name, note }]) => (
-        <NoteRow
+      {chats.map((chat) => {
+        const { id, name, note } = chat;
+        const reach = teamsReviewChatReach(chat, m);
+        const forAll = teamsReviewChatForAll(chat);
+        return (
           // A note saved elsewhere replaces the one shown here.
-          key={`${id} ${note}`}
-          name={name}
-          note={note}
-          disabled={disabled}
-          onSave={(next) => onChange({ [id]: { name, note: next } })}
-          onRemove={() => onChange({ [id]: null })}
-        />
-      ))}
-      {chats === null ? null : adding && !disabled ? (
+          <Fragment key={`${id} ${note}`}>
+            <NoteRow
+              name={name}
+              note={note}
+              disabled={disabled}
+              onSave={(next) => onChange({ [id]: { name, note: next } })}
+              onRemove={() => onChange({ [id]: null })}
+            />
+            {reach === null ? null : (
+              <ListActionRow
+                label={forAll === null ? reach : gt`Add to all machines`}
+                {...(forAll === null ? {} : { description: reach })}
+                disabled={disabled || forAll === null}
+                onPress={() => {
+                  if (forAll !== null) onChange(forAll);
+                }}
+              />
+            )}
+          </Fragment>
+        );
+      })}
+      {adding && !disabled ? (
         <AddChat
           {...props}
           chats={chats}
@@ -77,7 +94,7 @@ export function TeamsReviewChatsSection({
 
 function NoteRow(props: {
   readonly name: string;
-  readonly note: string;
+  readonly note: string | null;
   readonly disabled: boolean;
   readonly onSave: (note: string) => void;
   readonly onRemove: () => void;
@@ -85,18 +102,18 @@ function NoteRow(props: {
   const gt = useGT();
   const m = useMessages();
   const { name, note } = props;
-  const [text, setText] = useState(note);
+  const [text, setText] = useState(note ?? "");
   return (
     <ListInputRow
       label={name}
       accessibilityLabel={gt`What messages to ${{ name }} can be about`}
-      placeholder={m(TEAMS_REVIEW_NOTE_PLACEHOLDER)}
+      placeholder={teamsReviewNotePlaceholder(note, m)}
       value={text}
       onChangeText={(next) => setText(next.slice(0, TEAMS_NOTE_MAX_LENGTH))}
       disabled={props.disabled}
       returnKeyType="done"
       onEndEditing={() => {
-        if (text.trim() !== note) props.onSave(text);
+        if (text.trim() !== (note ?? "")) props.onSave(text);
       }}
       remove={{ label: gt`Remove ${{ name }}`, onPress: props.onRemove }}
     />
@@ -107,7 +124,7 @@ function AddChat({
   environmentId,
   chats,
   onChange,
-}: TeamsReviewChatsProps & { readonly chats: TeamsSettings["chatsWithoutReview"] }) {
+}: TeamsReviewChatsProps & { readonly chats: ReadonlyArray<TeamsReviewChat> }) {
   const gt = useGT();
   const m = useMessages();
   const [query, setQuery] = useState("");

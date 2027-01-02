@@ -1,18 +1,16 @@
 import { useAtomValue } from "@effect/atom-react";
 import {
   TEAMS_REVIEW_CHATS_DESCRIPTION,
-  TEAMS_REVIEW_CHATS_MIXED,
   TEAMS_REVIEW_CHATS_TITLE,
-  TEAMS_REVIEW_NOTE_PLACEHOLDER,
   teamsReviewChatChoices,
+  teamsReviewChatForAll,
+  teamsReviewChatReach,
+  teamsReviewNotePlaceholder,
+  type TeamsReviewChat,
   type TeamsReviewChatChange,
 } from "@t3tools/client-runtime/teams-settings";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
-import {
-  TEAMS_NOTE_MAX_LENGTH,
-  type TeamsChatWithoutReview,
-  type TeamsSettings,
-} from "@t3tools/contracts/teams";
+import { TEAMS_NOTE_MAX_LENGTH } from "@t3tools/contracts/teams";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { msg } from "gt-i18n";
 import { useEffect, useState } from "react";
@@ -36,46 +34,55 @@ export function TeamsReviewChatsSection({
   chats,
   ...props
 }: TeamsReviewChatsProps & {
-  /** Null when the machines in scope have different lists. */
-  readonly chats: TeamsSettings["chatsWithoutReview"] | null;
+  readonly chats: ReadonlyArray<TeamsReviewChat>;
 }) {
   const m = useMessages();
   const [adding, setAdding] = useState(false);
   const { disabled, onChange } = props;
 
-  const edit = async (id: string, { name, note }: TeamsChatWithoutReview) => {
+  const edit = async (chat: TeamsReviewChat) => {
+    const { id, name, note } = chat;
+    const forAll = teamsReviewChatForAll(chat);
     const action = await chooseOption(name, [
       { title: m(msg("Change note")), selected: false },
       { title: m(msg("Remove")), selected: false },
+      ...(forAll === null ? [] : [{ title: m(msg("Add to all machines")), selected: false }]),
     ]);
+    if (action === 2 && forAll !== null) return onChange(forAll);
     if (action === 1) return onChange({ [id]: null });
     if (action !== 0) return;
     const next = await prompt({
       title: m(msg`What messages to ${{ name }} can be about`),
-      placeholder: m(TEAMS_REVIEW_NOTE_PLACEHOLDER),
-      initialValue: note,
+      placeholder: teamsReviewNotePlaceholder(note, m),
+      initialValue: note ?? "",
       confirmText: m(msg("Save")),
     });
-    if (next === undefined) return;
+    // Saving the empty field of differing notes would allow any topic everywhere.
+    if (next === undefined || (note === null && next.trim() === "")) return;
     onChange({ [id]: { name, note: next.slice(0, TEAMS_NOTE_MAX_LENGTH) } });
   };
   return (
     <GroupedSection
       separated
       title={m(TEAMS_REVIEW_CHATS_TITLE)}
-      footer={m(chats === null ? TEAMS_REVIEW_CHATS_MIXED : TEAMS_REVIEW_CHATS_DESCRIPTION)}
+      footer={m(TEAMS_REVIEW_CHATS_DESCRIPTION)}
     >
-      {Object.entries(chats ?? {}).map(([id, chat]) => (
+      {chats.map((chat) => (
         <GroupedRow
-          key={id}
+          key={chat.id}
           title={chat.name}
-          subtitle={chat.note || m(TEAMS_REVIEW_NOTE_PLACEHOLDER)}
+          subtitle={[
+            chat.note || teamsReviewNotePlaceholder(chat.note, m),
+            teamsReviewChatReach(chat, m),
+          ]
+            .filter(Boolean)
+            .join(" · ")}
           disabled={disabled}
           chevron
-          onPress={() => void edit(id, chat)}
+          onPress={() => void edit(chat)}
         />
       ))}
-      {chats === null ? null : adding && !disabled ? (
+      {adding && !disabled ? (
         <AddChat
           {...props}
           chats={chats}
@@ -100,7 +107,7 @@ function AddChat({
   environmentId,
   chats,
   onChange,
-}: TeamsReviewChatsProps & { readonly chats: TeamsSettings["chatsWithoutReview"] }) {
+}: TeamsReviewChatsProps & { readonly chats: ReadonlyArray<TeamsReviewChat> }) {
   const m = useMessages();
   const [query, setQuery] = useState("");
   const [settledQuery, setSettledQuery] = useState("");

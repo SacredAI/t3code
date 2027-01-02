@@ -1,13 +1,15 @@
 import {
   TEAMS_REVIEW_CHATS_DESCRIPTION,
-  TEAMS_REVIEW_CHATS_MIXED,
   TEAMS_REVIEW_CHATS_TITLE,
-  TEAMS_REVIEW_NOTE_PLACEHOLDER,
   teamsReviewChatChoices,
+  teamsReviewChatForAll,
+  teamsReviewChatReach,
+  teamsReviewNotePlaceholder,
+  type TeamsReviewChat,
   type TeamsReviewChatChange,
 } from "@t3tools/client-runtime/teams-settings";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
-import { TEAMS_NOTE_MAX_LENGTH, type TeamsSettings } from "@t3tools/contracts/teams";
+import { TEAMS_NOTE_MAX_LENGTH } from "@t3tools/contracts/teams";
 import { T, useGT, useMessages } from "gt-react";
 import { PlusIcon, XIcon } from "lucide-react";
 import { useState } from "react";
@@ -44,8 +46,7 @@ export function TeamsReviewChatsRow({
   chats,
   ...props
 }: TeamsReviewChatsProps & {
-  /** Null when the machines in scope have different lists. */
-  readonly chats: TeamsSettings["chatsWithoutReview"] | null;
+  readonly chats: ReadonlyArray<TeamsReviewChat>;
 }) {
   const gt = useGT();
   const m = useMessages();
@@ -56,36 +57,59 @@ export function TeamsReviewChatsRow({
   return (
     <SettingsRow
       title={m(TEAMS_REVIEW_CHATS_TITLE)}
-      description={m(chats === null ? TEAMS_REVIEW_CHATS_MIXED : TEAMS_REVIEW_CHATS_DESCRIPTION)}
+      description={m(TEAMS_REVIEW_CHATS_DESCRIPTION)}
       {...LOCK}
-      control={chats === null ? null : <AddChat {...props} chats={chats} />}
+      control={<AddChat {...props} chats={chats} />}
     >
-      {chats === null || Object.keys(chats).length === 0 ? null : (
+      {chats.length === 0 ? null : (
         <div className="mt-3 max-w-2xl space-y-2 pb-3.5">
-          {Object.entries(chats).map(([id, { name, note }]) => (
-            <div key={id} className="flex min-w-0 items-center gap-2">
-              <span className="w-2/5 shrink-0 truncate text-sm">{name}</span>
-              <DraftInput
-                size="sm"
-                maxLength={TEAMS_NOTE_MAX_LENGTH}
-                value={note}
-                placeholder={m(TEAMS_REVIEW_NOTE_PLACEHOLDER)}
-                disabled={disabled}
-                aria-label={gt`What messages to ${{ name }} can be about`}
-                onCommit={(next) => onChange({ [id]: { name, note: next } })}
-              />
-              <Button
-                type="button"
-                size="icon-sm"
-                variant="ghost-destructive"
-                disabled={disabled}
-                onClick={() => onChange({ [id]: null })}
-                aria-label={gt`Remove ${{ name }}`}
-              >
-                <XIcon className="size-3.5" />
-              </Button>
-            </div>
-          ))}
+          {chats.map((chat) => {
+            const { id, name, note } = chat;
+            const reach = teamsReviewChatReach(chat, m);
+            const forAll = teamsReviewChatForAll(chat);
+            return (
+              <div key={id}>
+                <div className="flex min-w-0 items-center gap-2">
+                  <span className="w-2/5 shrink-0 truncate text-sm">{name}</span>
+                  <DraftInput
+                    size="sm"
+                    maxLength={TEAMS_NOTE_MAX_LENGTH}
+                    value={note ?? ""}
+                    placeholder={teamsReviewNotePlaceholder(note, m)}
+                    disabled={disabled}
+                    aria-label={gt`What messages to ${{ name }} can be about`}
+                    onCommit={(next) => onChange({ [id]: { name, note: next } })}
+                  />
+                  <Button
+                    type="button"
+                    size="icon-sm"
+                    variant="ghost-destructive"
+                    disabled={disabled}
+                    onClick={() => onChange({ [id]: null })}
+                    aria-label={gt`Remove ${{ name }}`}
+                  >
+                    <XIcon className="size-3.5" />
+                  </Button>
+                </div>
+                {reach === null ? null : (
+                  <div className="flex min-w-0 items-center gap-2 text-xs text-muted-foreground">
+                    <span className="min-w-0 truncate">{reach}</span>
+                    {forAll === null ? null : (
+                      <Button
+                        type="button"
+                        size="xs"
+                        variant="ghost"
+                        disabled={disabled}
+                        onClick={() => onChange(forAll)}
+                      >
+                        <T>Add to all machines</T>
+                      </Button>
+                    )}
+                  </div>
+                )}
+              </div>
+            );
+          })}
         </div>
       )}
     </SettingsRow>
@@ -97,7 +121,7 @@ function AddChat({
   chats,
   disabled,
   onChange,
-}: TeamsReviewChatsProps & { readonly chats: TeamsSettings["chatsWithoutReview"] }) {
+}: TeamsReviewChatsProps & { readonly chats: ReadonlyArray<TeamsReviewChat> }) {
   const gt = useGT();
   const m = useMessages();
   const [open, setOpen] = useState(false);

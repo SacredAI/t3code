@@ -13,7 +13,6 @@ import type {
   TeamsSignInPrompt,
   TeamsStatus,
 } from "@t3tools/contracts/teams";
-import * as Equal from "effect/Equal";
 import { mSource, msg, type M } from "gt-i18n";
 
 import { TEAMS_CHAT_TYPES } from "./composerThreadItems.ts";
@@ -34,19 +33,61 @@ export const TEAMS_REVIEW_CHATS_TITLE = msg("Chats that skip review");
 export const TEAMS_REVIEW_CHATS_DESCRIPTION = msg(
   "Agents can message just these chats under the same rules. Add a note, such as “only about code”, and they show you anything that doesn't fit it.",
 );
-export const TEAMS_REVIEW_CHATS_MIXED = msg(
-  "These machines have different lists. Pick one machine to change its list.",
-);
-export const TEAMS_REVIEW_NOTE_PLACEHOLDER = msg("Any topic");
+
+/** A chat that skips review on at least one environment in scope. */
+export interface TeamsReviewChat {
+  readonly id: string;
+  readonly name: string;
+  /** Null when the environments have different notes for it. */
+  readonly note: string | null;
+  /** The environments that have it, or null when all do. */
+  readonly onlyOn: ReadonlyArray<string> | null;
+}
+
+export const teamsReviewNotePlaceholder = (note: string | null, resolve: M = mSource): string =>
+  resolve(note === null ? msg("Different notes. Type one for every machine.") : msg("Any topic"));
+
+/** Where a chat skips review, when that isn't every environment in scope. */
+export const teamsReviewChatReach = (
+  { onlyOn }: TeamsReviewChat,
+  resolve: M = mSource,
+): string | null =>
+  onlyOn === null ? null : resolve(msg`Only on ${{ machines: onlyOn.join(", ") }}`);
+
+/** Saves a chat on every environment in scope, or null when their notes have to be settled first. */
+export const teamsReviewChatForAll = ({
+  id,
+  name,
+  note,
+  onlyOn,
+}: TeamsReviewChat): TeamsReviewChatChange | null =>
+  onlyOn === null || note === null ? null : { [id]: { name, note } };
+
+function teamsReviewChats(
+  environments: ReadonlyArray<TeamsScopeEnvironment>,
+): ReadonlyArray<TeamsReviewChat> {
+  const entries = environments.flatMap(({ label, settings }) =>
+    Object.entries(settings.chatsWithoutReview).map(([id, chat]) => ({ id, label, ...chat })),
+  );
+  return [...Map.groupBy(entries, ({ id }) => id)].map(([id, found]) => {
+    const { name, note } = found[0]!;
+    return {
+      id,
+      name,
+      note: found.every((entry) => entry.note === note) ? note : null,
+      onlyOn: found.length === environments.length ? null : found.map(({ label }) => label),
+    };
+  });
+}
 
 /** The chats a picker can add to those that skip review. */
 export const teamsReviewChatChoices = (
   chats: ReadonlyArray<TeamsChat>,
-  listed: TeamsSettings["chatsWithoutReview"],
+  listed: ReadonlyArray<TeamsReviewChat>,
   resolve: M = mSource,
 ) =>
   chats
-    .filter(({ id }) => !Object.hasOwn(listed, id))
+    .filter(({ id }) => !listed.some((chat) => chat.id === id))
     .map(({ id, name, type }) => ({
       id,
       name,
@@ -84,8 +125,7 @@ export interface TeamsScopeSummary {
   readonly sendFrom: EnvironmentId | null;
   readonly anyEnabled: boolean;
   readonly sendWithoutReview: boolean;
-  /** Null when the environments have different lists. */
-  readonly chatsWithoutReview: TeamsSettings["chatsWithoutReview"] | null;
+  readonly chatsWithoutReview: ReadonlyArray<TeamsReviewChat>;
 }
 
 /** Summarizes the Teams settings of the environments currently selected in the settings top bar. */
@@ -99,14 +139,13 @@ export function teamsScopeSummary(
       sendFrom: null,
       anyEnabled: false,
       sendWithoutReview: false,
-      chatsWithoutReview: {},
+      chatsWithoutReview: [],
     };
   }
   const sendFromMixed = environments.some(
     (environment) => environment.settings.sendFrom !== first.settings.sendFrom,
   );
   const enabled = environments.filter((environment) => environment.settings.sendFrom !== null);
-  const lists = enabled.map((environment) => environment.settings.chatsWithoutReview);
   return {
     sendFromMixed,
     sendFrom: sendFromMixed ? null : first.settings.sendFrom,
@@ -114,9 +153,7 @@ export function teamsScopeSummary(
     sendWithoutReview:
       enabled.length > 0 &&
       enabled.every((environment) => environment.settings.sendWithoutReview === true),
-    chatsWithoutReview: lists.every((list) => Equal.equals(list, lists[0]))
-      ? (lists[0] ?? {})
-      : null,
+    chatsWithoutReview: teamsReviewChats(enabled),
   };
 }
 

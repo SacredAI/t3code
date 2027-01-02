@@ -56,6 +56,10 @@ a message goes to. Whether it fits the note is the agent's judgement, which can 
 chat off the list if a stray message there would matter. Anyone who joins a listed group later gets
 these messages too.
 
+Each machine has its own list, which covers the agents running on it. With the Settings top bar set to
+**All environments**, you see every listed chat and your changes apply to all connected machines. A
+chat that only some machines have names them. Select **Add to all machines** to cover the rest.
+
 Full access is the default mode, and a message can't be taken back. This also covers threads you
 aren't watching, such as scheduled tasks. In Auto, the review sees the message and the names of its
 files, not what the pictures or videos show.
