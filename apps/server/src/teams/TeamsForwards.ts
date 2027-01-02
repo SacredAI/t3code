@@ -18,7 +18,6 @@ import { hostedThreadLink } from "@t3tools/shared/threadLinks";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import * as Digest from "effect/crypto/Digest";
-import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
@@ -112,7 +111,6 @@ const make = Effect.gen(function* () {
   const router = yield* makeRouter;
   const launches = yield* ThreadLaunch.ThreadLaunchService;
   const threads = yield* ThreadManagement.ThreadManagementService;
-  const random = yield* SecureRandom.SecureRandom;
   const digest = yield* Digest.Digest;
   const hosted = yield* hostedAppUrlConfig.pipe(
     Effect.catch((cause) =>
@@ -334,7 +332,8 @@ const make = Effect.gen(function* () {
       const forward = readForward(message, { ...owner, since });
       if (!forward) continue;
       const bytes = new TextEncoder().encode(`${owner.userId}\0${owner.chatId}\0${message.id}`);
-      const key = `teams-forward:${Hex.encode(yield* digest.digest(Digest.sha256, bytes))}`;
+      const deliveryId = Hex.encode(yield* digest.digest(Digest.sha256, bytes));
+      const key = `teams-forward:${deliveryId}`;
       const previous = deliveries[key];
       if (previous?.route === null || (yield* threads.hasReceipt(CommandId.make(key)))) continue;
       const created = DateTime.toEpochMillis(DateTime.makeUnsafe(message.createdDateTime));
@@ -381,9 +380,8 @@ const make = Effect.gen(function* () {
       const active = yield* account;
       if (active?.chatId !== owner.chatId || active.userId !== owner.userId) return;
       if ((yield* SubscriptionRef.get(config)) !== selection) return;
-      const result = yield* Effect.result(
-        launch(route, key, forwardPrompt(forward, yield* random.uuidV4())),
-      );
+      // A retry with the same request ID must send the same text, including its frame.
+      const result = yield* Effect.result(launch(route, key, forwardPrompt(forward, deliveryId)));
       if (Result.isFailure(result)) {
         // The reply may have been lost after acceptance. Keep this delivery in the next scan.
         through = Math.min(through, created);
