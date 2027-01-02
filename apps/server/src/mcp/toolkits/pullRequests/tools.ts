@@ -30,6 +30,7 @@ import {
   ThreadPullRequestLinkSource,
 } from "@t3tools/contracts/threadPullRequest";
 import * as Schema from "effect/Schema";
+import * as Digest from "effect/crypto/Digest";
 import * as McpSchema from "effect/ai/McpSchema";
 import * as Tool from "effect/ai/Tool";
 import * as Toolkit from "effect/ai/Toolkit";
@@ -51,6 +52,8 @@ import {
 } from "../../../pullRequest/pullRequestTarget.ts";
 import * as PullRequestService from "../../../pullRequest/PullRequestService.ts";
 import * as PullRequestReviewGuideService from "../../../pullRequest/PullRequestReviewGuideService.ts";
+
+import { CHECKLIST_RISKS, MERGE_CHOICES } from "@t3tools/shared/pullRequestChecklist";
 
 const dependencies = [
   McpInvocationContext.McpInvocationContext,
@@ -1019,6 +1022,61 @@ const QueuePullRequestTool = Tool.make("pull_request_queue", {
   .annotate(Tool.OpenWorld, true)
   .annotate(McpSchema.EnabledWhen, McpInvocationContext.hiddenWithoutForge);
 
+export const PullRequestStepsResult = Schema.Struct({
+  ...PullRequestIdentity,
+  done: Schema.Array(Schema.String),
+  next: Schema.String,
+});
+export type PullRequestStepsResult = typeof PullRequestStepsResult.Type;
+
+// No environmentId: a linked machine refuses these, since only its own user can approve there.
+const AskedPullRequestInput = {
+  number: ThreadPullRequestInput.fields.number,
+  repository: ThreadPullRequestInput.fields.repository,
+};
+
+const PullRequestChecklistTool = Tool.make("pull_request_checklist", {
+  description:
+    "The PR checklist button: tick the requester checklist, add the merge labels, mark ready, enable auto-merge. Only when the user asks. They always approve it on a card.",
+  parameters: Schema.Struct({
+    ...AskedPullRequestInput,
+    risk: Schema.optional(
+      Schema.Literals(CHECKLIST_RISKS).annotate({
+        description: "Final assessed risk. Default: keep as is.",
+      }),
+    ),
+  }),
+  success: PullRequestStepsResult,
+  failure: PullRequestToolError,
+  dependencies: [...forgeDependencies, Digest.Digest],
+})
+  .annotate(Tool.Title, "Run PR checklist")
+  .annotate(Tool.Readonly, false)
+  .annotate(Tool.Destructive, true)
+  .annotate(Tool.Idempotent, false)
+  .annotate(Tool.OpenWorld, true)
+  .annotate(McpSchema.EnabledWhen, McpInvocationContext.hiddenWithoutForge);
+
+const ApproveMergePullRequestTool = Tool.make("pull_request_approve_merge", {
+  description:
+    "The Approve & merge button: approve as the user and land the PR, with its stack below. Only when the user asks. They always approve it on a card.",
+  parameters: Schema.Struct({
+    ...AskedPullRequestInput,
+    method: Schema.Literals(MERGE_CHOICES).annotate({
+      description: "merge, or the merge queue: queue, urgent, super-urgent.",
+    }),
+  }),
+  success: PullRequestStepsResult,
+  failure: PullRequestToolError,
+  dependencies: [...forgeDependencies, Digest.Digest],
+})
+  .annotate(Tool.Title, "Approve and merge pull request")
+  .annotate(Tool.Readonly, false)
+  .annotate(Tool.Destructive, true)
+  .annotate(Tool.Idempotent, false)
+  .annotate(Tool.OpenWorld, true)
+  .annotate(McpSchema.EnabledWhen, McpInvocationContext.hiddenWithoutForge);
+
 export const CheckLogsResult = Schema.Struct({
   ...PullRequestIdentity,
   checks: Schema.Array(
@@ -1104,4 +1162,6 @@ export const PullRequestsToolkit = Toolkit.make(
   CheckLogsTool,
   RerunChecksTool,
   QueuePullRequestTool,
+  PullRequestChecklistTool,
+  ApproveMergePullRequestTool,
 );

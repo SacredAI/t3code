@@ -107,6 +107,7 @@ import {
 import { INLINE_PATCH_MAX_CHARS, patchFileName, patchFiles, savePatch } from "./patchFile.ts";
 import { shortenStatusComment } from "./shortenStatusComment.ts";
 
+import { approveMergeAsUser, checklistAsUser } from "./askedPullRequest.ts";
 import { approveAndQueue, QUEUED_PULL_REQUEST_NEXT } from "./queuePullRequest.ts";
 
 const ReadCursor = Schema.Union([
@@ -1952,6 +1953,24 @@ const make = Effect.gen(function* () {
           Effect.mapError(forgeFailure),
         );
         return { ...identityOf(target), state: "open" as const, next: QUEUED_PULL_REQUEST_NEXT };
+      }),
+    ),
+    pull_request_checklist: McpToolAccess.writesWithCapability((input) =>
+      Effect.gen(function* () {
+        const { target, ref } = yield* locate(input);
+        const result = yield* checklistAsUser(pullRequests, ref, input.risk ?? null).pipe(
+          Effect.mapError(forgeFailure),
+        );
+        return { ...identityOf(target), ...result };
+      }),
+    ),
+    pull_request_approve_merge: McpToolAccess.writesWithCapability((input) =>
+      Effect.gen(function* () {
+        const { target, ref } = yield* locate(input);
+        const result = yield* approveMergeAsUser(pullRequests, ref, input.method).pipe(
+          Effect.mapError(forgeFailure),
+        );
+        return { ...identityOf(target), ...result };
       }),
     ),
   } satisfies McpToolAccess.Handlers<typeof PullRequestsToolkit.tools>;

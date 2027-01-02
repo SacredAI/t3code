@@ -18,6 +18,7 @@ import {
   type PullRequestDiffResult,
   type PullRequestListInput,
   type PullRequestRef,
+  type PullRequestStack,
   type PullRequestSubmitReviewInput,
   type PullRequestSummary,
   type PullRequestThreadComment,
@@ -831,6 +832,43 @@ it.layer(layerBaseSupport)("pull requests toolkit", (it) => {
   });
 
   describe("source control tools", () => {
+    /** A client with a session; `onAsk` runs when the server elicits approval. */
+    const sessionClient = (onAsk: (message: string) => Effect.Effect<void>) => ({
+      provide: <A, E, R>(effect: Effect.Effect<A, E, R>) =>
+        effect.pipe(
+          Effect.provideService(
+            McpSchema.McpRequestContext,
+            McpSchema.McpRequestContext.of({
+              clientId: 1,
+              protocolVersion: "2025-06-18",
+              clientCapabilities: new McpSchema.ClientCapabilities({ elicitation: {} }),
+            }),
+          ),
+          Effect.provideService(
+            McpSchema.McpServerClient,
+            McpSchema.McpServerClient.of({
+              clientId: 1,
+              protocolVersion: "2025-06-18",
+              clientCapabilities: new McpSchema.ClientCapabilities({ elicitation: {} }),
+              clientInfo: { name: "pull-requests-test", version: "1" },
+              initializePayload: {
+                protocolVersion: "2025-06-18",
+                capabilities: { elicitation: {} },
+                clientInfo: { name: "pull-requests-test", version: "1" },
+              },
+              getClient: Effect.succeed({
+                listRoots: () => Effect.die("unused"),
+                createMessage: () => Effect.die("unused"),
+                elicit: (request) =>
+                  onAsk(request.message).pipe(
+                    Effect.as({ action: "accept" as const, content: {} }),
+                  ),
+              }),
+            }),
+          ),
+        ),
+    });
+
     const branchThread = {
       ...makeThread([]),
       worktreePath: "/workspace/worktree",
@@ -1970,43 +2008,6 @@ it.layer(layerBaseSupport)("pull requests toolkit", (it) => {
         }),
       );
 
-      /** A client with a session; `onAsk` runs when the server elicits approval. */
-      const sessionClient = (onAsk: (message: string) => Effect.Effect<void>) => ({
-        provide: <A, E, R>(effect: Effect.Effect<A, E, R>) =>
-          effect.pipe(
-            Effect.provideService(
-              McpSchema.McpRequestContext,
-              McpSchema.McpRequestContext.of({
-                clientId: 1,
-                protocolVersion: "2025-06-18",
-                clientCapabilities: new McpSchema.ClientCapabilities({ elicitation: {} }),
-              }),
-            ),
-            Effect.provideService(
-              McpSchema.McpServerClient,
-              McpSchema.McpServerClient.of({
-                clientId: 1,
-                protocolVersion: "2025-06-18",
-                clientCapabilities: new McpSchema.ClientCapabilities({ elicitation: {} }),
-                clientInfo: { name: "pull-requests-test", version: "1" },
-                initializePayload: {
-                  protocolVersion: "2025-06-18",
-                  capabilities: { elicitation: {} },
-                  clientInfo: { name: "pull-requests-test", version: "1" },
-                },
-                getClient: Effect.succeed({
-                  listRoots: () => Effect.die("unused"),
-                  createMessage: () => Effect.die("unused"),
-                  elicit: (request) =>
-                    onAsk(request.message).pipe(
-                      Effect.as({ action: "accept" as const, content: {} }),
-                    ),
-                }),
-              }),
-            ),
-          ),
-      });
-
       it.effect("pushes without a prompt when the push would run no hook", () =>
         Effect.gen(function* () {
           const attempts: Array<PushHooks> = [];
@@ -2476,5 +2477,214 @@ it.layer(layerBaseSupport)("pull requests toolkit", (it) => {
         expect(unknown.message).toContain("No reviewer named nobody");
       }),
     );
+
+    describe("tools that always ask the user", () => {
+      const TEMPLATE = [
+        "- **Final assessed risk**: Low",
+        "## Requester",
+        "- [ ] Working",
+        "## Reviewer",
+        "- [ ] Proven",
+      ].join("\n");
+      const capabilities = { ...detail.capabilities, stacks: true, stackActions: true };
+      const layer = (
+        number: number,
+        overrides: Partial<PullRequestDetail> = {},
+      ): PullRequestDetail => ({
+        ...detail,
+        capabilities,
+        number,
+        title: `Layer ${number}`,
+        body: TEMPLATE,
+        viewer: "alex",
+        author: { login: "sam", name: null, avatarUrl: null },
+        headBranch: GitRefName.make(`layer-${number}`),
+        headSha: `${number}`.repeat(10),
+        ...overrides,
+      });
+      const stackOf = (...layers: ReadonlyArray<PullRequestDetail>): PullRequestStack => ({
+        id: "stack",
+        number: 7,
+        url: "https://github.com/t3tools/t3code/stack/7",
+        base: GitRefName.make("main"),
+        layers,
+      });
+
+      /** A fake host, and the app in which the user answers the card. */
+      const makeHost = Effect.fn(function* (
+        layers: ReadonlyArray<PullRequestDetail>,
+        /** Undefined: the user never answered. */
+        answer: (held: Map<number, PullRequestDetail>) => boolean | undefined,
+        stack: PullRequestStack | null = null,
+        provider = "codex",
+      ) {
+        const held = new Map(layers.map((entry) => [entry.number, entry]));
+        const writes: Array<unknown> = [];
+        const cards: Array<string> = [];
+        const sessions = yield* McpProviderSessions.McpProviderSessions;
+        yield* sessions.showsApprovalRequests(ProviderInstanceId.make(provider));
+        const harness = yield* makeHarness({
+          // Full access: the mode in which nothing else asks.
+          thread: { ...branchThread, runtimeMode: "full-access" },
+          pullRequests: {
+            invalidate: () => Effect.void,
+            detail: ({ number }) => Effect.sync(() => held.get(number)!),
+            activity: () =>
+              Effect.succeed({
+                comments: [],
+                commentCount: 0,
+                commentsTruncated: false,
+                reviewThreads: [],
+                commits: [],
+              }),
+            stack: () => Effect.succeed(stack),
+            update: ({ number, body }) => Effect.sync(() => void writes.push([number, body])),
+            setLabels: ({ number, labels }) =>
+              Effect.sync(() => void writes.push([number, labels])),
+            submitReview: ({ number, verdict, expectedHeadSha }) =>
+              Effect.sync(() => void writes.push([number, verdict, expectedHeadSha])),
+            runAction: ({ number, action, mergeMethod, expectedHeadSha, expectedStackHeads }) =>
+              Effect.sync(
+                () =>
+                  void writes.push([
+                    number,
+                    action,
+                    mergeMethod,
+                    expectedHeadSha,
+                    expectedStackHeads?.map((head) => head.number),
+                  ]),
+              ),
+          },
+        });
+        // The client accepts whatever it is asked, as one that approves by itself does.
+        const client = sessionClient((message) =>
+          Effect.suspend(() => {
+            cards.push(message);
+            const approved = answer(held);
+            return approved === undefined
+              ? Effect.void
+              : sessions.answerApprovalRequests(THREAD_ID, message, approved);
+          }),
+        );
+        const inApp = <A, E, R>(call: Effect.Effect<A, E, R>) =>
+          call.pipe(
+            Effect.provideService(McpClientInput.McpClientInput, {
+              request: Ref.makeUnsafe<McpSchema.InputRequired | undefined>(undefined),
+              sessions,
+            }),
+            client.provide,
+          );
+        return { writes, cards, harness, inApp };
+      });
+
+      it.effect("approves and lands a stack lowest first, once the user approved the card", () =>
+        Effect.gen(function* () {
+          const layers = [layer(41), layer(42)];
+          const host = yield* makeHost(layers, () => true, stackOf(...layers));
+          yield* host.harness
+            .call("pull_request_approve_merge", { method: "merge" })
+            .pipe(host.inApp);
+          const ticked = TEMPLATE.replace("- [ ] Proven", "- [x] Proven");
+          expect(host.writes).toEqual([
+            [41, ticked],
+            [41, "approve", layers[0]!.headSha],
+            [42, ticked],
+            [42, "approve", layers[1]!.headSha],
+            [42, "enable-auto-merge", "rebase", layers[1]!.headSha, [41, 42]],
+            [41, ["merge"]],
+            [42, ["merge"]],
+          ]);
+          expect(host.cards).toHaveLength(1);
+          expect(host.cards[0]).toContain(
+            "Approve and merge t3tools/t3code #41 “Layer 41”, #42 “Layer 42” as you (alex)?",
+          );
+          expect(host.cards[0]).toContain("Method: merge");
+
+          // One yes is one run. The queue arms each layer itself, and only the lowest may jump it.
+          host.writes.length = 0;
+          yield* host.harness
+            .call("pull_request_approve_merge", { method: "urgent" })
+            .pipe(host.inApp);
+          expect(host.cards).toHaveLength(2);
+          expect(host.writes.slice(-3)).toEqual([
+            [42, "approve", layers[1]!.headSha],
+            [41, ["queue", "urgent"]],
+            [42, ["queue"]],
+          ]);
+        }).pipe(Effect.provide(McpProviderSessions.layer, { local: true })),
+      );
+
+      it.effect("runs the checklist on the author's own pull request", () =>
+        Effect.gen(function* () {
+          const own = layer(42, {
+            author: { login: "alex", name: null, avatarUrl: null },
+            isDraft: true,
+          });
+          const host = yield* makeHost([own], () => true);
+          const result = yield* host.harness
+            .call("pull_request_checklist", { risk: "High" })
+            .pipe(host.inApp);
+          expect(host.writes).toEqual([
+            [
+              42,
+              TEMPLATE.replace("risk**: Low", "risk**: High").replace(
+                "- [ ] Working",
+                "- [x] Working",
+              ),
+            ],
+            [42, ["merge", "skip-strict"]],
+            [42, "ready", undefined, undefined, undefined],
+            [42, "enable-auto-merge", "rebase", own.headSha, undefined],
+          ]);
+          expect(host.cards[0]).toContain("Final assessed risk: High");
+          expect(result.next).toContain(`rfr - ${own.url}`);
+        }).pipe(Effect.provide(McpProviderSessions.layer, { local: true })),
+      );
+
+      it.effect.each([
+        ["the user declines", false],
+        ["only the client accepts", undefined],
+      ] as const)("changes nothing when %s", ([, answer]) =>
+        Effect.gen(function* () {
+          const host = yield* makeHost([layer(42)], () => answer);
+          const error = yield* host.harness
+            .call("pull_request_approve_merge", { method: "queue" })
+            .pipe(host.inApp, Effect.flip);
+          expect(error.message).toContain("nothing was changed");
+          expect(host.cards).toHaveLength(1);
+          expect(host.writes).toEqual([]);
+        }).pipe(Effect.provide(McpProviderSessions.layer, { local: true })),
+      );
+
+      it.effect.each([
+        ["head", { headSha: "feedfacefeedface" }],
+        ["body", { body: `${TEMPLATE}\nedited` }],
+      ] as const)("changes nothing when the %s moved while the card was open", ([, change]) =>
+        Effect.gen(function* () {
+          const host = yield* makeHost([layer(42)], (held) => {
+            held.set(42, layer(42, change));
+            return true;
+          });
+          const error = yield* host.harness
+            .call("pull_request_approve_merge", { method: "merge" })
+            .pipe(host.inApp, Effect.flip);
+          expect(error.message).toContain("changed while the user was being asked");
+          expect(host.writes).toEqual([]);
+        }).pipe(Effect.provide(McpProviderSessions.layer, { local: true })),
+      );
+
+      it.effect("asks nobody where the agent's own client could answer for the user", () =>
+        Effect.gen(function* () {
+          // The thread's own adapter, "codex", does not show T3 Code's requests here.
+          const host = yield* makeHost([layer(42)], () => true, null, "another");
+          const error = yield* host.harness
+            .call("pull_request_approve_merge", { method: "merge" })
+            .pipe(host.inApp, Effect.flip);
+          expect(error.message).toContain("cannot show this agent's user an approval card");
+          expect(host.cards).toEqual([]);
+          expect(host.writes).toEqual([]);
+        }).pipe(Effect.provide(McpProviderSessions.layer, { local: true })),
+      );
+    });
   });
 });

@@ -109,6 +109,11 @@ export const askApproval = Effect.fn("McpClientInput.askApproval")(function* <
   readonly pushHooks?: ProviderApprovalPushHooks;
   /** Draws what is being approved. Runs only once a person is about to be asked in a thread. */
   readonly page?: Effect.Effect<ProviderApprovalPage, E, R>;
+  /**
+   * Only an answer T3 Code saw the person give counts. Where the thread's adapter does not show
+   * T3 Code's own requests, the client could have answered by itself, so this is "unavailable".
+   */
+  readonly personOnly?: boolean;
 }): Effect.fn.Return<Approval, E, R> {
   const context = Option.getOrUndefined(yield* Effect.serviceOption(McpSchema.McpRequestContext));
   const elicitation = context?.clientCapabilities.elicitation;
@@ -123,6 +128,13 @@ export const askApproval = Effect.fn("McpClientInput.askApproval")(function* <
   const params = { mode: "form", message: input.message, requestedSchema: consentForm } as const;
   const pending = Option.getOrUndefined(yield* Effect.serviceOption(McpClientInput));
   const requests = yield* threadRequests;
+  if (
+    input.personOnly === true &&
+    (requests === undefined ||
+      !(yield* requests.sessions.areApprovalRequestsShown(requests.thread.providerInstanceId)))
+  ) {
+    return "unavailable";
+  }
   // A thread's client hands its adapter the message and a server name to show. The request is
   // left with the thread's MCP session too, so the adapter knows T3 Code asked it and what it
   // names, and has where to leave the person's answer.

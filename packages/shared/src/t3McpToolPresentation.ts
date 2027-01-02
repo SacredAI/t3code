@@ -235,6 +235,16 @@ const T3_MCP_TOOL_DEFINITIONS = {
     "merge-pr",
     "pull-request",
   ),
+  pull_request_checklist: tool(
+    ["Run", "Running", "Ran", "the PR checklist"],
+    "update-pr",
+    "pull-request",
+  ),
+  pull_request_approve_merge: tool(
+    ["Approve and merge", "Approving and merging", "Approved and merged", "a pull request"],
+    "merge-pr",
+    "pull-request",
+  ),
   orchestrator_capabilities: tool(
     ["Get", "Getting", "Got", "orchestration capabilities"],
     "capabilities",
