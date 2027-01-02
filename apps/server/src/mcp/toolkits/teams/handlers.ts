@@ -1,4 +1,5 @@
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import { isManagedSettingPath } from "@t3tools/contracts/managedPolicy";
 import { OrchestratorMcpFailure } from "@t3tools/contracts/orchestratorMcp";
 import { isRuntimeModeAbove } from "@t3tools/contracts/providerPolicy";
 import { type TeamsChat, TeamsOutgoingMessage } from "@t3tools/contracts/teams";
@@ -180,15 +181,14 @@ const VIDEO_SHARING =
 const REVIEWS_IN_AUTO: ReadonlySet<string> = new Set(["claudeAgent", "codex"]);
 
 /**
- * Whether a new message may go out unseen. Full access sends, and in Auto the provider has reviewed
- * this call. Below them, that the user `toldToSend` is the agent's word, so it only counts for a
- * chat they tagged in this thread themselves.
+ * Whether the thread's mode lets a new message go out unseen. Full access sends, and in Auto the
+ * provider has reviewed this call. Below them, that the user `toldToSend` is the agent's word, so it
+ * only counts for a chat they tagged in this thread themselves.
  */
-const maySkipReview = Effect.fn("TeamsToolkit.maySkipReview")(function* (
+const modeSkipsReview = Effect.fn("TeamsToolkit.modeSkipsReview")(function* (
   chatId: string,
   toldToSend: boolean,
 ) {
-  if (!(yield* teamsSettings).sendWithoutReview) return false;
   // The mode can change while a card is open. Its answer still decides.
   const context = Option.getOrUndefined(yield* Effect.serviceOption(McpSchema.McpRequestContext));
   if (context?.inputResponses?.["teams-send"] !== undefined) return false;
@@ -215,6 +215,34 @@ const maySkipReview = Effect.fn("TeamsToolkit.maySkipReview")(function* (
     ({ createdBy, scheduledTaskId, text }) =>
       createdBy === "user" && scheduledTaskId === undefined && tagsTeamsChat(text, chatId),
   );
+});
+
+/**
+ * Whether a new message may go out unseen: to any chat, or only to those the user listed. Whether it
+ * fits a chat's note is the agent's word, so it has to repeat the current note to show it read it.
+ */
+const maySkipReview = Effect.fn("TeamsToolkit.maySkipReview")(function* (
+  chatId: string,
+  toldToSend: boolean,
+  noteCheck: { readonly note: string; readonly fits: boolean } | undefined,
+) {
+  const { sendWithoutReview, chatsWithoutReview } = yield* teamsSettings;
+  const { managedPolicy } = yield* Settings.ServerSettingsService;
+  // An organization that locks the setting off means every chat.
+  const listed =
+    !isManagedSettingPath(managedPolicy, "teams.sendWithoutReview") &&
+    Object.hasOwn(chatsWithoutReview, chatId)
+      ? chatsWithoutReview[chatId]
+      : undefined;
+  if (!sendWithoutReview && listed === undefined) return false;
+  if (!(yield* modeSkipsReview(chatId, toldToSend))) return false;
+  if (sendWithoutReview || listed === undefined || listed.note === "") return true;
+  if (noteCheck?.note.trim() !== listed.note) {
+    return yield* invalid(
+      `Not sent yet. The user lets messages to this chat skip their review only within this note: ${encodeJson(listed.note)}. Call this again with noteCheck.`,
+    );
+  }
+  return noteCheck.fits;
 });
 
 /** The page the user approves: everyone who gets the message, and the message as Teams shows it. */
@@ -346,7 +374,7 @@ export const layer = McpToolAccess.toLayer(TeamsToolkit, {
     }),
   ),
   teams_send: McpToolAccess.writes(
-    ({ chatId, title, message, plain, messageId, replyToMessageId, skipReview }) =>
+    ({ chatId, title, message, plain, messageId, replyToMessageId, skipReview, noteCheck }) =>
       Effect.gen(function* () {
         const target = yield* route;
         const teams = yield* Teams.Teams;
@@ -381,7 +409,7 @@ export const layer = McpToolAccess.toLayer(TeamsToolkit, {
         const others = chat.members.length === 1 ? "" : ` (${chat.members.length} other people)`;
         if (
           messageId !== undefined ||
-          !(yield* maySkipReview(chatId, skipReview === true && !hasMedia))
+          !(yield* maySkipReview(chatId, skipReview === true && !hasMedia, noteCheck))
         ) {
           const digest = yield* (yield* Digest.Digest)
             .digest(

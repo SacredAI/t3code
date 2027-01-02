@@ -37,16 +37,23 @@ to Teams again to grant `Files.ReadWrite`.
 
 ### Skip the review
 
-Turn on **Send without review** in **Settings → Microsoft Teams** (or **Settings → Tools → Microsoft
-Teams** on mobile). It's off by default. The thread's mode then decides:
+In **Settings → Microsoft Teams** (or **Settings → Tools → Microsoft Teams** on mobile), either add
+people and chats to **Chats that skip review**, or turn on **Send to any chat without review**. Both
+start off. For those chats, the thread's mode then decides:
 
 | Mode                                                                           | What goes straight out                                                          |
 | ------------------------------------------------------------------------------ | ------------------------------------------------------------------------------- |
-| **Full access**                                                                | New messages and replies to any chat, with pictures and videos                  |
+| **Full access**                                                                | New messages and replies, with pictures and videos                              |
 | **Auto** on Claude and Codex                                                   | The same, once the provider's automatic review allows it                        |
 | **Supervised**, **Auto-accept edits**, plan mode, and **Auto** on other agents | Text to a chat you tagged with `@` in that thread, when you say to just send it |
 
 You approve everything else, and always approve an edit to a message you sent.
+
+A chat on the list can have a note, such as "only about code" or "technical decisions I asked you to
+share". The agent sends what clearly fits the note and shows you the rest. T3 Code checks which chat
+a message goes to. Whether it fits the note is the agent's judgement, which can be wrong, so leave a
+chat off the list if a stray message there would matter. Anyone who joins a listed group later gets
+these messages too.
 
 Full access is the default mode, and a message can't be taken back. This also covers threads you
 aren't watching, such as scheduled tasks. In Auto, the review sees the message and the names of its
@@ -89,8 +96,8 @@ where an agent with full access could read it.
 ## Send from your other machines
 
 [Link each machine](./remote-access.md) to the one that is signed in, with full access. With the
-Settings top bar set to **All environments**, changing **Send from** or **Send without review**
-updates every connected machine at once; picking a single machine changes only that one. Agents on
+Settings top bar set to **All environments**, changing a Teams setting updates every
+connected machine at once; picking a single machine changes only that one. Agents on
 the signed-in machine can send too. You approve messages in the thread you're working in, wherever
 it runs. A machine without that link can't use Teams.
 

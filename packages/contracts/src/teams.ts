@@ -6,9 +6,21 @@ import {
   LoadBalancingWeights,
   ProjectId,
   TrimmedNonEmptyString,
+  TrimmedString,
 } from "./baseSchemas.ts";
 import { ModelSelection } from "./modelSelection.ts";
 import { OrchestrationV2UserInputQuestion } from "./userInputQuestion.ts";
+
+export const TEAMS_NOTE_MAX_LENGTH = 500;
+
+/** A chat the user lets agents message without showing them first. */
+export const TeamsChatWithoutReview = Schema.Struct({
+  /** Its name when the user picked it, for Settings. */
+  name: Schema.String,
+  /** What messages may be about, in the user's words. Empty allows anything. */
+  note: TrimmedString.check(Schema.isMaxLength(TEAMS_NOTE_MAX_LENGTH)),
+});
+export type TeamsChatWithoutReview = typeof TeamsChatWithoutReview.Type;
 
 export const TeamsSettings = Schema.Struct({
   /**
@@ -21,6 +33,10 @@ export const TeamsSettings = Schema.Struct({
    * reviews it. In the other modes, only to a chat the user tagged, when they say to send it.
    */
   sendWithoutReview: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
+  /** While `sendWithoutReview` is off, the only chats that work as if it were on, by chat id. */
+  chatsWithoutReview: Schema.Record(TrimmedNonEmptyString, TeamsChatWithoutReview).pipe(
+    Schema.withDecodingDefaultKey(Effect.succeed({})),
+  ),
 });
 export type TeamsSettings = typeof TeamsSettings.Type;
 

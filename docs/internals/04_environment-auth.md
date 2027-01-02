@@ -75,9 +75,10 @@ must stay under the workspace root after resolving symlinks.
 
 [Teams previews](../../apps/server/src/mcp/toolkits/teams/media.ts) read media before approval.
 Below Full access, resolve files inside the thread's worktree or project root, or verify that the
-thread owns the attachment. Approval covers the exact bytes. Only then, or when the user's
-**Send without review** setting covers the thread's mode, may the server forward them to the
-sending machine or share a video through OneDrive.
+thread owns the attachment. Approval covers the exact bytes. Only then, or when the user's settings
+let this chat skip review in the thread's mode, may the server forward them to the sending machine
+or share a video through OneDrive. Whether a message fits a chat's note is the agent's word, so the
+note never widens which chats skip review.
 
 In Auto, `teams_send` relies on the provider's review. An allow rule skips that review, so
 [Claude](../../apps/server/src/orchestration-v2/Adapters/ClaudeAdapter.ts) must not pre-approve the tool.

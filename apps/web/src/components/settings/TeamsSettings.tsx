@@ -61,6 +61,7 @@ import {
   SettingsSection,
 } from "./settingsLayout";
 import { useSettingsScope } from "./SettingsScopeContext";
+import { TeamsReviewChatsRow } from "./TeamsReviewChatsRow";
 
 const OFF = "off";
 const MIXED = "__mixed__";
@@ -137,6 +138,7 @@ function TeamsSettings({
     path: "teams.sendWithoutReview",
     canWrite: (id) => readEnvironmentScope(id, AuthSettingsWriteScope),
   });
+  const sendingEnvironment = environments.find(({ settings }) => settings.sendFrom !== null);
   const accountRows = teamsAccountMachines({
     environments,
     sendFrom: summary.sendFrom,
@@ -218,6 +220,21 @@ function TeamsSettings({
               aria-label={m(TEAMS_SKIP_REVIEW_TITLE)}
             />
           }
+        />
+      )}
+      {sendingEnvironment === undefined || summary.sendWithoutReview ? null : (
+        <TeamsReviewChatsRow
+          environmentId={sendingEnvironment.environmentId}
+          chats={summary.chatsWithoutReview}
+          disabled={skipReviewTargets.length === 0}
+          onChange={(chatsWithoutReview) => {
+            for (const targetId of skipReviewTargets) {
+              void updateSettings({
+                environmentId: targetId,
+                input: { patch: { teams: { chatsWithoutReview } } },
+              });
+            }
+          }}
         />
       )}
       {accountRows.map((row) => (

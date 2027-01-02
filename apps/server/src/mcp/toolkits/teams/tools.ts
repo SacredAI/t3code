@@ -206,6 +206,12 @@ const TeamsSendTool = Tool.make("teams_send", {
       description:
         "The user said to just send this message, without showing them. T3 may still show the card.",
     }),
+    noteCheck: Schema.optional(
+      Schema.Struct({ note: Schema.String, fits: Schema.Boolean }),
+    ).annotate({
+      description:
+        "Only after this tool answers with the user's note for the chat: that note word for word, and whether this message clearly fits it. If unsure, false.",
+    }),
   }),
   success: Schema.Struct({ sentTo: Schema.String, ...TeamsSentMessage.fields }),
 })

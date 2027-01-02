@@ -453,6 +453,7 @@ export function applyServerSettingsPatch(
     sourceControlHosts: sourceControlHostsPatch,
     usagePriceOverrides: usagePriceOverridesPatch,
     usageModelAliases: usageModelAliasesPatch,
+    teams: teamsPatch,
     mcpServers: mcpServersPatch,
     removeProjectMcpServer,
     setProjectMcpServer: projectMcpServer,
@@ -733,6 +734,18 @@ export function applyServerSettingsPatch(
             current.usageModelAliases,
             usageModelAliasesPatch,
           ),
+        }
+      : {}),
+    ...(teamsPatch !== undefined
+      ? {
+          teams: {
+            ...current.teams,
+            ...teamsPatch,
+            chatsWithoutReview: mergeSettingsEntries(
+              current.teams.chatsWithoutReview,
+              teamsPatch.chatsWithoutReview ?? {},
+            ),
+          },
         }
       : {}),
     // Each server is replaced whole: deepMerge would mix a stdio and an http

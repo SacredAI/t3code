@@ -88,6 +88,19 @@ describe("fallbackTextGenerationModelSelection", () => {
 });
 
 describe("serverSettings helpers", () => {
+  it("keeps the other Teams chats that skip review when one changes", () => {
+    const patch = (
+      current: typeof DEFAULT_SERVER_SETTINGS,
+      teams: NonNullable<Parameters<typeof applyServerSettingsPatch>[1]["teams"]>,
+    ) => applyServerSettingsPatch(current, { teams });
+    const riley = { name: "Riley", note: "Only about code" };
+    const both = patch(DEFAULT_SERVER_SETTINGS, {
+      chatsWithoutReview: { riley, standup: { name: "Standup", note: "" } },
+    });
+    const one = patch(both, { chatsWithoutReview: { standup: null } });
+    expect(patch(one, { sendFrom: null }).teams.chatsWithoutReview).toEqual({ riley });
+  });
+
   it("translates a shipped client's idle compaction switch into a mode", () => {
     const off = applyServerSettingsPatch(DEFAULT_SERVER_SETTINGS, { idleCompaction: "off" });
     expect([off.idleCompaction, off.compactIdleThreads]).toEqual(["off", false]);

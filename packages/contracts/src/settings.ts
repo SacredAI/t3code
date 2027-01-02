@@ -84,7 +84,7 @@ import {
   McpServers,
 } from "./agentTools.ts";
 
-import { TeamsSettings } from "./teams.ts";
+import { TeamsChatWithoutReview, TeamsSettings } from "./teams.ts";
 import { AgentBoardSettings, AgentBoardWake } from "./agentBoard.ts";
 
 export const TimestampFormat = Schema.Literals(["locale", "12-hour", "24-hour"]);
@@ -2428,6 +2428,10 @@ export const ServerSettingsPatch = Schema.Struct({
     Schema.Struct({
       sendFrom: Schema.optionalKey(Schema.NullOr(EnvironmentId)),
       sendWithoutReview: Schema.optionalKey(Schema.Boolean),
+      // Merged per chat, so quick edits cannot undo each other; null removes one.
+      chatsWithoutReview: Schema.optionalKey(
+        Schema.Record(TrimmedNonEmptyString, Schema.NullOr(TeamsChatWithoutReview)),
+      ),
     }),
   ),
   agentBoard: Schema.optionalKey(Schema.Struct({ wake: AgentBoardWake })),

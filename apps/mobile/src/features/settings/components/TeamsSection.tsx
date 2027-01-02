@@ -51,6 +51,7 @@ import { useAtomCommand } from "../../../state/use-atom-command";
 import type { SettingsTarget } from "../settings-environment-filter";
 import { SettingsSection } from "./SettingsSection";
 import { SettingsSwitchRow } from "./SettingsSwitchRow";
+import { TeamsReviewChatsSection } from "./TeamsReviewChatsSection";
 
 const OFF = "off";
 
@@ -103,6 +104,7 @@ export function TeamsSection(props: {
         path: "teams.sendWithoutReview",
         canWrite: (id) => readEnvironmentScope(id, AuthSettingsWriteScope),
       });
+  const sendingEnvironment = environments.find(({ settings }) => settings.sendFrom !== null);
   const lockedPolicy =
     single !== undefined && isManagedSettingPath(single.managedPolicy, "teams.sendFrom")
       ? single.managedPolicy
@@ -208,6 +210,21 @@ export function TeamsSection(props: {
           />
         )}
       </SettingsSection>
+      {sendingEnvironment === undefined || summary.sendWithoutReview ? null : (
+        <TeamsReviewChatsSection
+          environmentId={sendingEnvironment.environmentId}
+          chats={summary.chatsWithoutReview}
+          disabled={skipReviewTargets.length === 0}
+          onChange={(chatsWithoutReview) => {
+            for (const targetId of skipReviewTargets) {
+              void update({
+                environmentId: targetId,
+                input: { patch: { teams: { chatsWithoutReview } } },
+              });
+            }
+          }}
+        />
+      )}
       {accountRows.map((entry) => (
         <Fragment key={entry.environmentId}>
           <TeamsAccountSection

@@ -29,6 +29,7 @@ import * as ServerConfig from "../../../config.ts";
 import * as ServerSecretStore from "../../../auth/ServerSecretStore.ts";
 import * as HtmlRender from "../../../htmlRender/HtmlRender.ts";
 import * as ThreadManagement from "../../../orchestration-v2/ThreadManagementService.ts";
+import * as ServerSettings from "../../../serverSettings.ts";
 import * as ThreadViewers from "../../../orchestration-v2/ThreadViewers.ts";
 import * as ProviderRegistry from "../../../provider/ProviderRegistry.ts";
 import * as HostResources from "../../../resourceTelemetry/HostResources.ts";
@@ -192,6 +193,7 @@ const harnessLayer = (
   sendFrom: EnvironmentId = environmentId,
   sendWithoutReview = false,
   driver = "codex",
+  note?: string,
 ) =>
   McpToolAccess.HandlersLayer.layer(TeamsHandlers.layer).pipe(
     Layer.provideMerge(
@@ -228,7 +230,13 @@ const harnessLayer = (
     Layer.provideMerge(
       McpToolkitSupport.makeMcpTestBaseLayer({
         name: "mcp-teams",
-        settings: { teams: { sendFrom, sendWithoutReview } },
+        settings: {
+          teams: {
+            sendFrom,
+            sendWithoutReview,
+            chatsWithoutReview: note === undefined ? {} : { [riley.id]: { name: "Riley", note } },
+          },
+        },
         providerRegistry: Layer.effect(
           ProviderRegistry.ProviderRegistry,
           Effect.map(ProviderRegistry.ProviderRegistry, (registry) => ({
@@ -642,6 +650,7 @@ it.effect("restricts reviewed pictures to this worktree and this thread's attach
 
 const auto = { runtimeMode: "auto" } as const;
 const edits = { runtimeMode: "auto-accept-edits" } as const;
+const fits = (note: string, fits: boolean) => ({ noteCheck: { note, fits } });
 
 it.effect.each<{
   readonly name: string;
@@ -650,7 +659,16 @@ it.effect.each<{
   readonly ceiling?: RuntimeMode;
   readonly driver?: string;
   readonly media?: "png" | "mp4";
-  readonly input?: { readonly skipReview?: boolean; readonly messageId?: string };
+  /** An organization locks sending without review off. */
+  readonly locked?: boolean;
+  /** Lists Riley's chat, and only that one, with this note. */
+  readonly note?: string;
+  readonly input?: {
+    readonly chatId?: string;
+    readonly skipReview?: boolean;
+    readonly messageId?: string;
+    readonly noteCheck?: { readonly note: string; readonly fits: boolean };
+  };
   readonly said?: Partial<OrchestrationV2ConversationMessage>;
   readonly reply?: string;
   readonly sends: number;
@@ -667,6 +685,23 @@ it.effect.each<{
   { name: "Full access in plan mode", modes: { interactionMode: "plan" }, input: {}, sends: 0 },
   { name: "Full access under a lower ceiling", ceiling: "auto-accept-edits", input: {}, sends: 0 },
   { name: "Full access after the user declined", reply: "decline", sends: 0 },
+  { name: "a listed chat", note: "", input: {}, sends: 1 },
+  { name: "a listed chat under a locked policy", note: "", locked: true, input: {}, sends: 0 },
+  { name: "a chat that isn't listed", note: "", input: { chatId: standup.id }, sends: 0 },
+  {
+    name: "a listed chat, in a lower mode with no say-so",
+    note: "",
+    modes: edits,
+    input: {},
+    sends: 0,
+  },
+  { name: "a message that fits the note", note: "Code", input: fits("Code", true), sends: 1 },
+  {
+    name: "a message that doesn't fit the note",
+    note: "Code",
+    input: fits("Code", false),
+    sends: 0,
+  },
   { name: "a lower mode, for a chat the user tagged", modes: edits, sends: 1 },
   { name: "a lower mode, a picture", modes: edits, media: "png", sends: 0 },
   { name: "a lower mode, not told to skip it", modes: edits, input: {}, sends: 0 },
@@ -691,7 +726,9 @@ it.effect.each<{
 ])(
   "without review, $name sends $sends",
   ({
-    allowed = true,
+    locked = false,
+    note,
+    allowed = note === undefined,
     modes,
     ceiling,
     driver,
@@ -705,6 +742,7 @@ it.effect.each<{
     return Effect.gen(function* () {
       yield* signIn;
       const real = yield* ThreadManagement.ThreadManagementService;
+      const settings = yield* ServerSettings.ServerSettingsService;
       const message = { role: "user", createdBy: "user", text: tag, ...said };
       const root = yield* (yield* FileSystem.FileSystem).makeTempDirectoryScoped();
       const file = (yield* Path.Path).join(root, `file.${media}`);
@@ -724,6 +762,13 @@ it.effect.each<{
           ...(reply === undefined ? {} : { reply: { action: reply, state: "teams-send" } }),
         },
       ).pipe(
+        Effect.provideService(ServerSettings.ServerSettingsService, {
+          ...settings,
+          managedPolicy: {
+            organization: "Acme",
+            lockedSettings: locked ? ["teams.sendWithoutReview"] : [],
+          },
+        }),
         Effect.provideService(
           ThreadManagement.ThreadManagementService,
           ThreadManagement.ThreadManagementService.of({
@@ -743,9 +788,28 @@ it.effect.each<{
       );
       expect(microsoft.sent).toHaveLength(sends);
       expect(questionOf(asked) === undefined).toBe(sends === 1);
-    }).pipe(Effect.provide(harnessLayer(microsoft, environmentId, allowed, driver)));
+    }).pipe(Effect.provide(harnessLayer(microsoft, environmentId, allowed, driver, note)));
   },
 );
+
+it.effect("tells the agent a chat's note before it can send there unseen", () => {
+  const microsoft = makeMicrosoft();
+  return Effect.gen(function* () {
+    yield* signIn;
+    for (const input of [{}, fits("Anything", true)]) {
+      const { result, asked } = yield* call("teams_send", {
+        chatId: riley.id,
+        message: "Hello",
+        ...input,
+      });
+      expect(result).toMatchObject({ message: expect.stringContaining('"Only about \\"code\\""') });
+      expect(asked).toBeUndefined();
+    }
+    expect(microsoft.sent).toEqual([]);
+  }).pipe(
+    Effect.provide(harnessLayer(microsoft, environmentId, false, "codex", 'Only about "code"')),
+  );
+});
 
 it.effect("asks here, then sends over the link to the machine that is signed in", () => {
   const microsoft = makeMicrosoft();

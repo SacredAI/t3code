@@ -204,7 +204,7 @@ export interface ComposerTeamsChatItem {
 }
 
 const COMPOSER_TEAMS_CHAT_RESULT_LIMIT = 5;
-const TEAMS_CHAT_TYPES = {
+export const TEAMS_CHAT_TYPES = {
   oneOnOne: msg("Teams chat"),
   group: msg("Teams group chat"),
   meeting: msg("Teams meeting chat"),

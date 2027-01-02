@@ -5,14 +5,18 @@ import { findProviderModel } from "@t3tools/shared/listedModels";
 import { getProviderOptionCurrentLabel } from "@t3tools/shared/model";
 import { canRunForwards, forwardEffortDescriptor } from "@t3tools/shared/teamsForwards";
 import type { ServerConfig } from "@t3tools/contracts/server";
+import type { ServerSettingsPatch } from "@t3tools/contracts/settings";
 import type {
   TeamsAccount,
+  TeamsChat,
   TeamsSettings,
   TeamsSignInPrompt,
   TeamsStatus,
 } from "@t3tools/contracts/teams";
+import * as Equal from "effect/Equal";
 import { mSource, msg, type M } from "gt-i18n";
 
+import { TEAMS_CHAT_TYPES } from "./composerThreadItems.ts";
 import type { EnvironmentPresentation } from "./connection/presentation.ts";
 import { type AtomCommandResult, squashAtomCommandFailure } from "./state/runtime.ts";
 
@@ -21,10 +25,39 @@ export const TEAMS_DESCRIPTION = msg(
   "Agents can read your chats and channels, and send messages as you. Each message says an AI wrote it.",
 );
 
-export const TEAMS_SKIP_REVIEW_TITLE = msg("Send without review");
+export const TEAMS_SKIP_REVIEW_TITLE = msg("Send to any chat without review");
 export const TEAMS_SKIP_REVIEW_DESCRIPTION = msg(
   "In Full access, agents can message any chat without showing you first. In Auto, Claude and Codex check each message for you. In other modes, tag a chat and tell the agent to just send it. You always review edits.",
 );
+
+export const TEAMS_REVIEW_CHATS_TITLE = msg("Chats that skip review");
+export const TEAMS_REVIEW_CHATS_DESCRIPTION = msg(
+  "Agents can message just these chats under the same rules. Add a note, such as “only about code”, and they show you anything that doesn't fit it.",
+);
+export const TEAMS_REVIEW_CHATS_MIXED = msg(
+  "These machines have different lists. Pick one machine to change its list.",
+);
+export const TEAMS_REVIEW_NOTE_PLACEHOLDER = msg("Any topic");
+
+/** The chats a picker can add to those that skip review. */
+export const teamsReviewChatChoices = (
+  chats: ReadonlyArray<TeamsChat>,
+  listed: TeamsSettings["chatsWithoutReview"],
+  resolve: M = mSource,
+) =>
+  chats
+    .filter(({ id }) => !Object.hasOwn(listed, id))
+    .map(({ id, name, type }) => ({
+      id,
+      name,
+      // A group can carry the same name as the chat with one of its members.
+      label: type === "oneOnOne" ? name : `${name} · ${resolve(TEAMS_CHAT_TYPES[type])}`,
+    }));
+
+/** What to save when one chat is added, gets a new note, or is removed with null. */
+export type TeamsReviewChatChange = NonNullable<
+  NonNullable<ServerSettingsPatch["teams"]>["chatsWithoutReview"]
+>;
 
 /** Whether an environment's agents can send Teams messages, so its composer offers chats to tag. */
 export const tagsTeamsChats = (
@@ -51,6 +84,8 @@ export interface TeamsScopeSummary {
   readonly sendFrom: EnvironmentId | null;
   readonly anyEnabled: boolean;
   readonly sendWithoutReview: boolean;
+  /** Null when the environments have different lists. */
+  readonly chatsWithoutReview: TeamsSettings["chatsWithoutReview"] | null;
 }
 
 /** Summarizes the Teams settings of the environments currently selected in the settings top bar. */
@@ -59,12 +94,19 @@ export function teamsScopeSummary(
 ): TeamsScopeSummary {
   const first = environments[0];
   if (first === undefined) {
-    return { sendFromMixed: false, sendFrom: null, anyEnabled: false, sendWithoutReview: false };
+    return {
+      sendFromMixed: false,
+      sendFrom: null,
+      anyEnabled: false,
+      sendWithoutReview: false,
+      chatsWithoutReview: {},
+    };
   }
   const sendFromMixed = environments.some(
     (environment) => environment.settings.sendFrom !== first.settings.sendFrom,
   );
   const enabled = environments.filter((environment) => environment.settings.sendFrom !== null);
+  const lists = enabled.map((environment) => environment.settings.chatsWithoutReview);
   return {
     sendFromMixed,
     sendFrom: sendFromMixed ? null : first.settings.sendFrom,
@@ -72,6 +114,9 @@ export function teamsScopeSummary(
     sendWithoutReview:
       enabled.length > 0 &&
       enabled.every((environment) => environment.settings.sendWithoutReview === true),
+    chatsWithoutReview: lists.every((list) => Equal.equals(list, lists[0]))
+      ? (lists[0] ?? {})
+      : null,
   };
 }
 
