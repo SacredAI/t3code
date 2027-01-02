@@ -11,6 +11,7 @@ and that replies come to you.
 
 When you set **Send from**, Codex uses T3 Code's Teams tools for both reading and sending.
 Setting it to **Off** restores your usual Codex connector settings. Changes apply on the next turn.
+Claude can still read through its Microsoft 365 connector, but can't send Teams messages with it.
 
 - Messages go out as a card with an optional title. Ask for a plain message if you'd rather not.
 - Messages are short by default, with a picture or video and the pull request link if there are any.

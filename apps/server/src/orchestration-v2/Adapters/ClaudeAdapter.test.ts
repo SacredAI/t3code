@@ -7166,6 +7166,45 @@ describe("ClaudeAdapter MCP apps, startup status & elicitations", () => {
     }).pipe(Effect.provide(Layer.merge(layerAdapterTest, ServerSettings.layerTest()))),
   );
 
+  it.effect("blocks the Claude Teams connector's sends only while T3 handles Teams", () =>
+    Effect.gen(function* () {
+      const settings = yield* ServerSettings.ServerSettingsService;
+      const h = yield* makeClaudeHarness();
+      yield* h.startTurn("Tell Riley");
+      const decide = (tool: string) =>
+        Effect.promise((signal) =>
+          h.claude.latestOptions()!.hooks!.PreToolUse![0]!.hooks[0]!(
+            {
+              hook_event_name: "PreToolUse",
+              session_id: "session",
+              transcript_path: "/tmp/transcript.jsonl",
+              cwd: "/tmp",
+              tool_name: `mcp__claude_ai_Microsoft_365__${tool}`,
+              tool_input: {},
+              tool_use_id: tool,
+              agent_id: "subagent",
+            },
+            tool,
+            { signal },
+          ),
+        ).pipe(
+          Effect.map((output) =>
+            "hookSpecificOutput" in output &&
+            output.hookSpecificOutput?.hookEventName === "PreToolUse"
+              ? output.hookSpecificOutput.permissionDecision
+              : "allow",
+          ),
+        );
+      assert.equal(yield* decide("teams_send_channel_message"), "allow");
+      yield* settings.updateSettings({ teams: { sendFrom: EnvironmentId.make("teams-host") } });
+      for (const tool of ["send_chat_message", "send_channel_message", "reply_channel_message"]) {
+        assert.equal(yield* decide(`teams_${tool}`), "deny", tool);
+      }
+      assert.equal(yield* decide("outlook_send_mail"), "allow");
+      yield* h.finishTurn();
+    }).pipe(Effect.provide(Layer.merge(layerAdapterTest, ServerSettings.layerTest()))),
+  );
+
   // regression: #38284 #38541 MCP app model context rides on turns/steers once and resends after compaction
   it.effect(
     "sends MCP app model context with turns, deduplicates, rides on steers, and resends after compaction",

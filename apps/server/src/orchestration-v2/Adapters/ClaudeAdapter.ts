@@ -3512,6 +3512,13 @@ const readClaudeAppendSystemPromptFile = Effect.fnUntraced(function* (input: {
 
 const CLAUDE_TEAMS_SEND_TOOL = "mcp__t3-code__teams_send";
 
+// The account's own connector sends without T3's approval or AI label.
+const CLAUDE_TEAMS_CONNECTOR_SENDS: ReadonlySet<string> = new Set(
+  ["send_chat_message", "send_channel_message", "reply_channel_message"].map(
+    (name) => `mcp__claude_ai_Microsoft_365__teams_${name}`,
+  ),
+);
+
 // Auto mode reviews only calls that no rule allows, so a wildcard would send Teams messages unread.
 export const CLAUDE_T3_MCP_ALLOWED_TOOLS: ReadonlyArray<string> = Array.from(
   T3_MCP_TOOL_NAMES,
@@ -17758,6 +17765,20 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
           const onPreToolUse: HookCallback = (hookInput) =>
             runPromise(
               Effect.gen(function* () {
+                if (
+                  hookInput.hook_event_name === "PreToolUse" &&
+                  CLAUDE_TEAMS_CONNECTOR_SENDS.has(hookInput.tool_name) &&
+                  Option.isSome(serverSettings) &&
+                  (yield* serverSettings.value.getSettings).teams.sendFrom !== null
+                ) {
+                  return {
+                    hookSpecificOutput: {
+                      hookEventName: "PreToolUse" as const,
+                      permissionDecision: "deny" as const,
+                      permissionDecisionReason: `T3 Code sends this user's Teams messages. Use ${CLAUDE_TEAMS_SEND_TOOL} instead. It cannot post to channels.`,
+                    },
+                  };
+                }
                 if (
                   hookInput.hook_event_name !== "PreToolUse" ||
                   // Claude reads the steer between its own calls, not a subagent's.
